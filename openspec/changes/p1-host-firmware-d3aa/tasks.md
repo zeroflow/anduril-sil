@@ -67,7 +67,7 @@ maintainer checkpoint: ask before every push.
 
 ## 10. Integration
 
-- [ ] 10.1 Run the full set from a clean `build/`: `make fw fw-ubsan test-c test e2e check-avr`; verify every target exits 0, the AVR hex for D3AA is byte-identical, and `git -C ~/anduril status` and its branch are unchanged since 1.2
+- [x] 10.1 Run the full set from a clean `build/`: `make fw fw-ubsan test-c test e2e check-avr`; verify every target exits 0, the AVR hex for D3AA is byte-identical, and `git -C ~/anduril status` and its branch are unchanged since 1.2
 - [ ] 10.2 Commit the final state in both repos, and ask the maintainer before pushing `sil-host` to gitea and before creating or pushing an anduril-sil remote; verify `anduril.lock` names the commit that was built and tested
 
 ## Workflow follow-up
