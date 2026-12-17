@@ -116,7 +116,7 @@ voltage reference, clock prescaler and ADC control) and `sleep` (0 awake,
 #### Scenario: Aux colour
 
 - **WHEN** the D3AA firmware shows an aux colour in its post-off voltage display
-- **THEN** the port output changes for the red, green and blue aux pins match the colour the firmware selected, in write order
+- **THEN** the output changes of the red, green and blue aux channels (port pins, or the PWM compare registers on a target that draws the display as PWM, such as the D3AA) match the colour the firmware selected, in write order
 
 ### Requirement: Run end is announced
 

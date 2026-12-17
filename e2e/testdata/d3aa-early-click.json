@@ -1,0 +1,5 @@
+{
+  "initial": [{"ch": "vbat", "v": 3.7}, {"ch": "temp", "v": 25}, {"ch": "button", "v": 0}],
+  "events": [{"t_ms": 3000, "ch": "button", "v": 1}, {"t_ms": 3100, "ch": "button", "v": 0}],
+  "end_ms": 6000
+}
