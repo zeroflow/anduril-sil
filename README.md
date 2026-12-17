@@ -60,9 +60,9 @@ that a change in it is noticed. They are not requirements:
 - `e2e/d3aa_test.go` `TestD3AAEarlyClickStepsDown`: a click within about
   4 s of power-up reaches level 50 and then steps down, because the
   temperature low-pass starts from 0 and reads about 213 C until it settles.
-  This is finding 1 of the host-build spike
-  ([`spike/host-build/FINDINGS.md`](spike/host-build/FINDINGS.md), section
-  4.3, "Finding (Anduril behaviour, not the harness)"; recommendation 7 is to
-  report it upstream). The spike directory is removed when change
-  `p1-host-firmware-d3aa` is archived; the finding then lives in the archived
-  spike change `spike-host-build-d3aa` and the git history.
+  This is finding 1 of the host-build spike (`spike/host-build/FINDINGS.md`,
+  section 4.3, "Finding (Anduril behaviour, not the harness)"; recommendation 7
+  is to report it upstream). The spike directory was removed when change
+  `p1-host-firmware-d3aa` was archived; read the file with
+  `git show ef6a91a:spike/host-build/FINDINGS.md`, and see the archived spike
+  change `openspec/changes/archive/2026-12-17-spike-host-build-d3aa/`.

@@ -62,7 +62,7 @@ const (
 	level50  = 0x0A00
 )
 
-// The spike's D7 scenario (spike/host-build/out/d3aa-trace.txt): boot blink
+// The spike's D7 scenario (spike/host-build, removed after ef6a91a): boot blink
 // about 50 ms, standby about 4625 ms, level 50 about 8358 ms, standby again
 // about 15219 ms.
 func TestD3AAClick(t *testing.T) {
@@ -252,7 +252,8 @@ func TestD3AAEEPROMPersists(t *testing.T) {
 }
 
 // Documents current Anduril behaviour, not a requirement (README: "Known
-// firmware behaviour"; spike/host-build/FINDINGS.md section 4.3, finding 1 of the spike):
+// firmware behaviour"; git show ef6a91a:spike/host-build/FINDINGS.md section 4.3,
+// finding 1 of the spike):
 // a click within about 4 s of power-up reaches level 50 and then steps down,
 // because the temperature low-pass starts from 0 and reads about 213 C until
 // it settles. If Anduril fixes this, this test fails and should be inverted.

@@ -1,0 +1,187 @@
+# mcu-runtime Specification
+
+## Purpose
+
+Simulates the avr32dd20 inside the host firmware process: virtual time, the
+clocks, the PIT, the ADC, pin interrupts, sleep and register side effects. The
+unmodified Anduril code then behaves as on the chip, deterministically and
+faster than real time.
+
+## Requirements
+
+### Requirement: Virtual time moves only at time points
+
+Sim time SHALL advance only when the firmware delays, sleeps, spins on a
+hooked busy-wait, or passes `HOST_IDLE()`. Code between two time points SHALL
+take zero sim time. Given the same inputs at the same sim times, two runs
+SHALL produce identical register histories.
+
+#### Scenario: Repeat run is identical
+
+- **WHEN** the same scenario runs twice against the same build
+- **THEN** both runs report the same sequence of output changes with the same sim timestamps
+
+### Requirement: Delays follow the configured CPU clock
+
+A busy-wait delay SHALL take sim time according to the CPU clock that the
+registers select: the main oscillator frequency and the main clock prescaler,
+including changes made at run time.
+
+#### Scenario: One second of delay at 12 MHz
+
+- **GIVEN** the CPU clock is set to 12 MHz with the prescaler off
+- **WHEN** the firmware busy-waits for 12,000,000 CPU cycles
+- **THEN** sim time advances by exactly 1000 ms
+
+#### Scenario: Prescaler halves the rate
+
+- **GIVEN** the prescaler is set to divide by 2
+- **WHEN** the same number of delay loop iterations runs
+- **THEN** twice the sim time passes
+
+### Requirement: Periodic interrupt follows the RTC registers
+
+The periodic tick SHALL fire at the period that the RTC PIT registers select
+from a 32.768 kHz clock. It SHALL restart when the period changes.
+
+#### Scenario: Default tick rate
+
+- **GIVEN** the PIT is configured with a period of 512 RTC cycles
+- **WHEN** 1000 ms of sim time pass with interrupts enabled
+- **THEN** exactly 64 tick interrupts are delivered
+
+### Requirement: Interrupts are delivered only while enabled
+
+Pending interrupts SHALL be delivered only at time points, only while the
+global interrupt flag is set, and in vector order. Interrupts that become
+pending while the flag is clear SHALL stay pending and be delivered after it
+is set again.
+
+#### Scenario: Interrupt held while disabled
+
+- **GIVEN** interrupts are disabled and a tick becomes pending
+- **WHEN** the firmware enables interrupts
+- **THEN** that one pending tick is delivered at the next time point
+
+### Requirement: ADC conversions read the simulated inputs
+
+A conversion SHALL start when the firmware starts it while the ADC is
+enabled. It SHALL complete after the conversion time that the ADC registers
+imply, and raise its interrupt. The battery channel SHALL read the battery
+voltage input through the target's divider against the selected reference.
+The temperature sensor SHALL read the temperature input through the factory
+calibration values.
+
+#### Scenario: Battery reading
+
+- **GIVEN** the battery voltage input is 3.7 V
+- **WHEN** the D3AA firmware measures the battery
+- **THEN** the converted result corresponds to 3.7 V within one ADC step after the target's divider formula
+
+#### Scenario: Temperature reading
+
+- **GIVEN** the temperature input is 25 C
+- **WHEN** the firmware converts the temperature sensor channel
+- **THEN** the firmware's computed temperature is 25 C within one degree
+
+#### Scenario: ADC stops in power-down
+
+- **GIVEN** the ADC is free-running
+- **WHEN** the firmware enters power-down sleep
+- **THEN** no further conversion completes until it wakes
+
+### Requirement: Button edges raise pin change interrupts
+
+A change of the button input SHALL update the switch pin level. If the pin's
+configured sense condition matches, it SHALL set the pin's interrupt flag and
+raise the port interrupt. It SHALL wake the MCU from any sleep mode that the
+pin's sense mode allows.
+
+#### Scenario: Press wakes from power-down
+
+- **GIVEN** the firmware is in power-down sleep
+- **WHEN** the button input goes to pressed
+- **THEN** the port interrupt is delivered at that sim time and the switch pin reads low
+
+### Requirement: Register writes take effect in write order
+
+Writes to registers with side effects SHALL take effect individually and in
+the order the firmware makes them. This covers port set/clear/toggle
+strobes, virtual-port aliases, write-1-to-clear flags and command registers.
+Several writes between two time points SHALL NOT collapse into the last one.
+
+#### Scenario: Strobe sequence on one port
+
+- **WHEN** the firmware writes `OUTSET = 0x01`, then `OUTSET = 0x02`, then `OUTCLR = 0x01` to one port with no time point in between
+- **THEN** that port's output register reads `0x02` afterwards, and every intermediate value is reported as an output change in order
+
+#### Scenario: Write-1-to-clear flag
+
+- **GIVEN** a port pin interrupt flag is set
+- **WHEN** the firmware writes 1 to that flag bit
+- **THEN** the flag reads 0 and other flag bits keep their value
+
+### Requirement: Sleep modes are honoured
+
+Entering sleep SHALL advance sim time to the next event that can wake the
+selected sleep mode: idle wakes on any interrupt; standby and power-down wake
+only on sources enabled for them. The runtime SHALL report each entry into
+and exit from standby and power-down as output changes.
+
+#### Scenario: Standby reported
+
+- **WHEN** the D3AA firmware goes to standby after boot
+- **THEN** a power-down sleep entry is reported with its sim time, and the next wake-up is reported when the PIT or the button wakes it
+
+### Requirement: Busy-waits without a time point make progress
+
+A loop that polls the switch pin repeatedly without a time point, or calls
+`HOST_SPIN()`, SHALL advance sim time to the next pending event. That event
+is either the next interrupt or the end of the current time grant. Such a
+loop SHALL NOT hang the process.
+
+#### Scenario: Boot voltage measurement
+
+- **WHEN** the D3AA firmware waits for the first ADC result during boot
+- **THEN** the conversion completes in sim time and boot continues
+
+### Requirement: Hangs end the run with a reason
+
+The runtime SHALL end the run with a distinct reason when 10 s of sim time
+pass without a main-loop pass or a non-idle sleep, when the wall-clock time
+between two time points exceeds a configurable limit, or when the firmware
+requests a software reset. Scripted input changes SHALL NOT count as
+progress.
+
+#### Scenario: Missing ADC result
+
+- **GIVEN** the ADC is configured never to complete (test switch)
+- **WHEN** the firmware boots
+- **THEN** the run ends with reason `no_progress` at about 10 s of sim time
+
+#### Scenario: Software reset
+
+- **WHEN** the firmware writes the software reset bit
+- **THEN** the run ends with reason `reset` at that sim time
+
+### Requirement: EEPROM persists across runs
+
+The firmware's EEPROM SHALL be backed by a file named at start-up. If the file
+is absent, the EEPROM SHALL read as erased (all `0xFF`). Writes SHALL be in the
+file when the run ends for any reason.
+
+#### Scenario: Setting survives a restart
+
+- **GIVEN** a run changed a setting that Anduril stores in EEPROM and ended
+- **WHEN** a new run starts with the same EEPROM file
+- **THEN** the firmware starts with the changed setting
+
+### Requirement: Flash reads by integer address are defined
+
+A program-memory read at an integer address SHALL return a byte from a fixed,
+deterministic flash image instead of dereferencing host memory.
+
+#### Scenario: Pseudo-random seed
+
+- **WHEN** the firmware reads program memory at integer addresses for its random seed
+- **THEN** the reads succeed and return the same bytes in every run
