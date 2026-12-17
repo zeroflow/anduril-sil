@@ -42,7 +42,7 @@ maintainer checkpoint: ask before every push.
 
 - [x] 6.1 Write `protocol/PROTOCOL.md` in anduril-sil (grammar section and error classes copied from esphome-sil, the D4 message table, session, grants, inputs, outputs, run end, exit codes) and copy `protocol/vectors/frames.tsv`; verify every message in the D4 table appears in PROTOCOL.md and `openspec validate p1-host-firmware-d3aa` still passes
 - [x] 6.2 Create `go.mod` (`github.com/zeroflow/anduril-sil`, go 1.27), copy `internal/bus/codec.go` and `codec_test.go` from esphome-sil with the vector path adjusted; verify `go test ./internal/bus/` passes
-- [ ] 6.3 Port `sim_protocol.h` to a C99 codec in `arch/host/runtime/simbus_codec.{c,h}` with a test that reads a vectors file path from argv; verify it passes against anduril-sil `protocol/vectors/frames.tsv` (the build of the test is called from anduril-sil `make test-c`), then commit on `sil-host` and in anduril-sil
+- [x] 6.3 Port `sim_protocol.h` to a C99 codec in `arch/host/runtime/simbus_codec.{c,h}` with a test that reads a vectors file path from argv; verify it passes against anduril-sil `protocol/vectors/frames.tsv` (the build of the test is called from anduril-sil `make test-c`), then commit on `sil-host` and in anduril-sil
 
 ## 7. Lockstep session (D3, D4, D6)
 
