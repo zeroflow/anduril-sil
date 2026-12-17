@@ -1,0 +1,26 @@
+--- a/fsm/main.h	2026-12-17 21:25:43.010854847 +0100
++++ b/fsm/main.h	2026-12-17 21:25:43.019146844 +0100
+@@ -8,3 +8,12 @@
+ // needs to run frequently to execute the logic for WDT and ADC and stuff
+ void handle_deferred_interrupts();
+ 
++// host build hooks (SiL): no-ops on AVR
++// HOST_SPIN(): inside busy-waits on a flag that only an ISR sets
++// HOST_IDLE(): once per main-loop pass
++#ifndef HOST_SPIN
++#define HOST_SPIN()
++#endif
++#ifndef HOST_IDLE
++#define HOST_IDLE()
++#endif
+--- a/fsm/main.c	2026-12-17 21:25:43.010815011 +0100
++++ b/fsm/main.c	2026-12-17 21:25:43.019165157 +0100
+@@ -84,6 +84,8 @@
+         // give the recipe some time slices
+         loop();
+ 
++        HOST_IDLE();
++
+     }
+ }
+ 
