@@ -1,0 +1,5 @@
+# Anduril fork commit that anduril-sil builds and tests (bin/build-fw.sh).
+# repo: the fork checkout; ANDURIL_DIR overrides it. The build reads the
+# commit with git archive and never touches the checkout.
+repo = ~/anduril-fork
+commit = 04a0c1bac4e3312a2a9d86bfd6d59523defb8c1a

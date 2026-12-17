@@ -2,9 +2,11 @@
 package fwtest
 
 import (
+	"bytes"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"sync"
 	"syscall"
 	"testing"
@@ -29,57 +31,62 @@ func RepoRoot(t testing.TB) string {
 	}
 }
 
-// AndurilDir is the fork checkout: $ANDURIL_DIR, default ~/anduril-fork.
-func AndurilDir() string {
-	if d := os.Getenv("ANDURIL_DIR"); d != "" {
-		return d
-	}
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, "anduril-fork")
-}
-
 var (
-	fakeOnce sync.Once
-	fakePath string
-	fakeErr  string
+	mu    sync.Mutex
+	built = map[string]string{}
 )
 
-// FakeFW returns the test firmware (fork arch/host/test/fake_fw.c), built
-// once per test binary with the fork's bin/build-host.sh --fake into
-// build/fake. $ASIL_FAKE_FW names a prebuilt binary instead. Test binaries
-// of several packages may build at once, so the build holds a file lock.
+// Firmware returns the host firmware for target ("hank/emisar-d3aa", or
+// "fake" for the fork's arch/host/test/fake_fw.c), built from the commit in
+// anduril.lock by bin/build-fw.sh, once per test binary. Test binaries of
+// several packages may build at once, so the build holds a file lock.
+func Firmware(t testing.TB, target string, ubsan bool) string {
+	t.Helper()
+	root := RepoRoot(t)
+	key := target
+	args := []string{target}
+	if target == "fake" {
+		args = []string{"--fake"}
+	}
+	if ubsan {
+		key += "-ubsan"
+		args = append(args, "--ubsan")
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if p, ok := built[key]; ok {
+		return p
+	}
+	if err := os.MkdirAll(filepath.Join(root, "build"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	lock, err := os.OpenFile(filepath.Join(root, "build", "build-fw.lock"), os.O_CREATE|os.O_RDWR, 0o644)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	var stderr bytes.Buffer
+	cmd := exec.Command(filepath.Join(root, "bin", "build-fw.sh"), args...)
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		t.Fatalf("bin/build-fw.sh %s: %v\n%s", strings.Join(args, " "), err, stderr.String())
+	}
+	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	p := lines[len(lines)-1]
+	built[key] = p
+	return p
+}
+
+// FakeFW returns the fake test firmware; $ASIL_FAKE_FW names a prebuilt
+// binary instead.
 func FakeFW(t testing.TB) string {
 	t.Helper()
 	if p := os.Getenv("ASIL_FAKE_FW"); p != "" {
 		return p
 	}
-	root := RepoRoot(t)
-	fakeOnce.Do(func() {
-		out := filepath.Join(root, "build", "fake")
-		if err := os.MkdirAll(out, 0o755); err != nil {
-			fakeErr = err.Error()
-			return
-		}
-		lock, err := os.OpenFile(filepath.Join(root, "build", "fake.lock"), os.O_CREATE|os.O_RDWR, 0o644)
-		if err != nil {
-			fakeErr = err.Error()
-			return
-		}
-		defer lock.Close()
-		if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
-			fakeErr = err.Error()
-			return
-		}
-		cmd := exec.Command(filepath.Join(AndurilDir(), "bin", "build-host.sh"), "--fake", "--out", out)
-		cmd.Dir = AndurilDir()
-		if b, err := cmd.CombinedOutput(); err != nil {
-			fakeErr = "build-host.sh --fake: " + err.Error() + "\n" + string(b)
-			return
-		}
-		fakePath = filepath.Join(out, "anduril-host")
-	})
-	if fakeErr != "" {
-		t.Fatal(fakeErr)
-	}
-	return fakePath
+	return Firmware(t, "fake", false)
 }

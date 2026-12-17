@@ -53,8 +53,8 @@ maintainer checkpoint: ask before every push.
 
 ## 8. anduril-sil firmware build (D9)
 
-- [ ] 8.1 Add `anduril.lock` (repo, commit = current `sil-host` HEAD) and `bin/build-fw.sh TARGET [--ubsan]` (git archive into `build/<sha>/<target>[-ubsan]/src`, DFP copy, fork `bin/build-host.sh`, skip when up to date, build record with commit and target); verify `bin/build-fw.sh hank/emisar-d3aa` and `--ubsan` produce binaries and records, and `~/anduril-fork` `git status` is unchanged by the build
-- [ ] 8.2 Add a `Makefile` with `fw`, `fw-ubsan`, `test-c`, `test`, `e2e`, `check-avr`; document them in `README.md` (what the repo is, prerequisites, the commands); verify each documented target runs as written
+- [x] 8.1 Add `anduril.lock` (repo, commit = current `sil-host` HEAD) and `bin/build-fw.sh TARGET [--ubsan]` (git archive into `build/<sha>/<target>[-ubsan]/src`, DFP copy, fork `bin/build-host.sh`, skip when up to date, build record with commit and target); verify `bin/build-fw.sh hank/emisar-d3aa` and `--ubsan` produce binaries and records, and `~/anduril-fork` `git status` is unchanged by the build
+- [x] 8.2 Add a `Makefile` with `fw`, `fw-ubsan`, `test-c`, `test`, `e2e`, `check-avr`; document them in `README.md` (what the repo is, prerequisites, the commands); verify each documented target runs as written
 
 ## 9. Scenario driver and end-to-end checks (D6, specs)
 
