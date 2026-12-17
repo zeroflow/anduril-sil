@@ -1,4 +1,3 @@
-// Package bus implements the sim-bus: flat NDJSON frames over a Unix socket.
 package bus
 
 import (
