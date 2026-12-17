@@ -58,7 +58,7 @@ maintainer checkpoint: ask before every push.
 
 ## 9. Scenario driver and end-to-end checks (D6, specs)
 
-- [ ] 9.1 Implement `internal/scenario` (JSON scenario: initial inputs, timed input changes, end time; driver that grants to each change and the end; NDJSON trace without `done`) and `cmd/asil-drive`; verify unit tests with the fake firmware, including identical traces for per-change grants and 1 ms grants
+- [x] 9.1 Implement `internal/scenario` (JSON scenario: initial inputs, timed input changes, end time; driver that grants to each change and the end; NDJSON trace without `done`) and `cmd/asil-drive`; verify unit tests with the fake firmware, including identical traces for per-change grants and 1 ms grants
 - [ ] 9.2 Add `e2e/testdata/d3aa-click.json` (3.7 V, 25 C, erased EEPROM, clicks of 100 ms at 8000 and 10000 ms, end 20000 ms) and an e2e test that checks: handshake names `hank/emisar-d3aa` and the lock commit; boot blink; `sleep` 3 after boot; after click 1 `reg.dac0_data` nonzero, PD5 and PA6 high; after click 2 DAC 0, PD5 and PA6 low, `sleep` 3 again; verify the test passes and the timings agree with `spike/host-build/out/d3aa-trace.txt` (boot blink about 50 ms, standby about 4625 ms, level 50 about 8358 ms)
 - [ ] 9.3 Add e2e checks for determinism (two runs byte-identical), grant size (per-change vs 1 ms grants identical), `--test-no-adc` (`end` `no_progress`, exit 4 at about 10 s), and the UBSan build (same trace, no report); verify all pass
 - [ ] 9.4 Add the aux colour e2e check: during the post-off voltage display, the `reg.porta_out`/`reg.porta_dir`/`PINnCTRL` changes on PA0/PA2/PA3 match the colour `voltage_to_rgb()` gives for 3.7 V, in write order; verify it passes (the spike could not see this)
