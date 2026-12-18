@@ -1,0 +1,14 @@
+# Nichia NVSW519A (519A), one LED, at Tj 25 C. Schema: plant/README.md.
+schema = 1
+source = "Nichia STS-DA1-6102D datasheet, Vf and relative flux graphs (read by eye, about 2-3 % of full scale); flux scaled to the maker's 1540 lm for the D3AA on 14500 (3 LEDs at 2 A, out the front)"
+# Forward current. The datasheet graphs start at about 100 mA; the 1 mA
+# point is an estimate (diode fit of the 105 and 250 mA points).
+i_a = [0.0, 0.001, 0.105, 0.25, 0.5, 1.0, 1.4, 2.0, 2.4]
+vf_v = [2.35, 2.45, 2.68, 2.76, 2.85, 2.95, 3.00, 3.11, 3.18]
+# Flux of one LED: the datasheet's relative flux (1.0 at 1.4 A; 0.39 at
+# 0.5 A, 0.74 at 1 A, 1.35 at 2 A, 1.57 at 2.4 A, proportional to the
+# current below 0.5 A) times 380 lm, so that 3 LEDs at 2 A give 1540 lm.
+flux_lm = [0.0, 0.3, 32.0, 76.0, 148.0, 281.0, 380.0, 513.0, 597.0]
+# Luminous efficacy of radiation of a phosphor-converted white LED, to turn
+# flux into optical power. Estimate (about 280 to 300 lm/W for CRI 80 to 90).
+lm_per_w = 290.0

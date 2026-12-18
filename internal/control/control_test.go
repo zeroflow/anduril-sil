@@ -136,7 +136,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Errorf("watch request arrived as %+v", f.watch)
 	}
 	want := []string{
-		`{"t":5,"k":"snapshot","seq":9,"schema":0,"instance":"a","pid":0,"phase":"","target":"","commit":"","mode":"","speed":0,"inputs":null,"outputs":null,"boots":0,"fw_pid":0,"last_end":null,"lag_us":0,"skipped_us":0}`,
+		`{"t":5,"k":"snapshot","seq":9,"schema":0,"instance":"a","pid":0,"phase":"","target":"","commit":"","mode":"","speed":0,"inputs":null,"outputs":null,"boots":0,"fw_pid":0,"last_end":null,"lag_us":0,"skipped_us":0,"plant":null}`,
 		`{"t":6,"k":"out","seq":10,"ch":"sleep","v":0}`,
 		`{"t":6,"k":"stopped"}`,
 	}
@@ -224,12 +224,12 @@ func TestUnreachable(t *testing.T) {
 }
 
 func TestCheckInput(t *testing.T) {
-	for _, ok := range []Value{{"vbat", 0}, {"vbat", 10}, {"temp", -40}, {"temp", 150}, {"button", 0}, {"button", 1}} {
+	for _, ok := range []Value{{"vbat", 0}, {"vbat", 10}, {"temp", -40}, {"temp", 150}, {"button", 0}, {"button", 1}, {"ambient", -40}, {"ambient", 60}} {
 		if err := CheckInput(ok.Ch, ok.V); err != nil {
 			t.Errorf("CheckInput(%v) = %v", ok, err)
 		}
 	}
-	for _, bad := range []Value{{"vbat", -0.1}, {"vbat", 10.1}, {"temp", 151}, {"button", 0.5}, {"button", 2}} {
+	for _, bad := range []Value{{"vbat", -0.1}, {"vbat", 10.1}, {"temp", 151}, {"button", 0.5}, {"button", 2}, {"ambient", 60.1}, {"ambient", -41}} {
 		if err := CheckInput(bad.Ch, bad.V); code(err) != "value_out_of_range" {
 			t.Errorf("CheckInput(%v) = %v", bad, err)
 		}

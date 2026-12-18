@@ -1,0 +1,401 @@
+package plant
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+
+	"github.com/zeroflow/anduril-sil/internal/apperr"
+)
+
+// Directories of the model kinds, relative to the repo root.
+const (
+	DirLights    = "plant/lights"
+	DirLEDs      = "plant/leds"
+	DirBatteries = "plant/batteries"
+)
+
+// Ranges of the plant's start values (asil-instance "Plant boot inputs").
+const (
+	MinSOC, MaxSOC         = 0.0, 1.0
+	MinAmbient, MaxAmbient = -40.0, 60.0
+	DefaultSOC             = 1.0
+	DefaultAmbient         = 25.0
+)
+
+// Library reads the model files of one repo checkout.
+type Library struct {
+	Root string
+}
+
+var idRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+
+// invalid is the invalid_model error for one parameter of one file.
+func invalid(file, param, why string) error {
+	msg := fmt.Sprintf("model file %s: %s", file, why)
+	if param != "" {
+		msg = fmt.Sprintf("model file %s: %s: %s", file, param, why)
+	}
+	return apperr.Failed("invalid_model", msg, map[string]any{"file": file, "param": param})
+}
+
+// ids lists the model ids of a kind (file names without .toml), sorted.
+func (l Library) ids(dir string) []string {
+	ents, _ := os.ReadDir(filepath.Join(l.Root, dir))
+	out := []string{}
+	for _, e := range ents {
+		if n, ok := strings.CutSuffix(e.Name(), ".toml"); ok && !e.IsDir() {
+			out = append(out, n)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// decode reads dir/id.toml strictly into v, or answers unknown_model.
+func (l Library) decode(dir, kind, id string, v any) (string, error) {
+	rel := filepath.Join(dir, id+".toml")
+	var data []byte
+	err := os.ErrNotExist
+	if idRE.MatchString(id) {
+		data, err = os.ReadFile(filepath.Join(l.Root, rel))
+	}
+	if errors.Is(err, os.ErrNotExist) {
+		known := l.ids(dir)
+		return rel, apperr.Failed("unknown_model", fmt.Sprintf("unknown %s model %q; known: %s", kind, id, strings.Join(known, ", ")),
+			map[string]any{"kind": kind, "id": id, "candidates": known})
+	}
+	if err != nil {
+		return rel, invalid(rel, "", err.Error())
+	}
+	dec := toml.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		var sm *toml.StrictMissingError
+		var de *toml.DecodeError
+		switch {
+		case errors.As(err, &sm) && len(sm.Errors) > 0:
+			key := strings.Join(sm.Errors[0].Key(), ".")
+			return rel, invalid(rel, key, "unknown parameter")
+		case errors.As(err, &de):
+			line, _ := de.Position()
+			return rel, invalid(rel, strings.Join(de.Key(), "."), fmt.Sprintf("line %d: %s", line, strings.TrimPrefix(de.Error(), "toml: ")))
+		}
+		return rel, invalid(rel, "", err.Error())
+	}
+	return rel, nil
+}
+
+// checker collects the first validation failure of one file.
+type checker struct {
+	file string
+	err  error
+}
+
+func (c *checker) fail(param, format string, args ...any) {
+	if c.err == nil {
+		c.err = invalid(c.file, param, fmt.Sprintf(format, args...))
+	}
+}
+
+func (c *checker) schema(v int) {
+	if v != Schema {
+		c.fail("schema", "must be %d, got %d", Schema, v)
+	}
+}
+
+func (c *checker) str(param, v string) {
+	if v == "" {
+		c.fail(param, "missing")
+	}
+}
+
+func finite(v float64) bool { return !math.IsNaN(v) && !math.IsInf(v, 0) }
+
+// positive: > 0.
+func (c *checker) positive(param string, v float64) {
+	if !finite(v) || v <= 0 {
+		c.fail(param, "must be greater than 0, got %g", v)
+	}
+}
+
+// nonNegative: >= 0.
+func (c *checker) nonNegative(param string, v float64) {
+	if !finite(v) || v < 0 {
+		c.fail(param, "must not be negative, got %g", v)
+	}
+}
+
+// axis: at least two points, strictly increasing.
+func (c *checker) axis(param string, xs []float64) {
+	if len(xs) < 2 {
+		c.fail(param, "needs at least 2 points")
+		return
+	}
+	for i := 1; i < len(xs); i++ {
+		if !finite(xs[i]) || !finite(xs[i-1]) || xs[i] <= xs[i-1] {
+			c.fail(param, "points must be increasing (point %d: %g after %g)", i, xs[i], xs[i-1])
+			return
+		}
+	}
+}
+
+// curve: the same length as its axis, finite, not negative and, with
+// monotone, never decreasing.
+func (c *checker) curve(param string, ys []float64, n int, monotone bool) {
+	if len(ys) != n {
+		c.fail(param, "has %d points, its axis has %d", len(ys), n)
+		return
+	}
+	for i, y := range ys {
+		if !finite(y) || y < 0 {
+			c.fail(param, "point %d must not be negative, got %g", i, y)
+			return
+		}
+		if monotone && i > 0 && y < ys[i-1] {
+			c.fail(param, "must not decrease (point %d: %g after %g)", i, y, ys[i-1])
+			return
+		}
+	}
+}
+
+func (c *checker) pin(param string, p Pin) {
+	c.str(param+".ch", p.Ch)
+	if p.Bit > 15 {
+		c.fail(param+".bit", "must be 0 to 15, got %d", p.Bit)
+	}
+	if p.Level != 0 && p.Level != 1 {
+		c.fail(param+".level", "must be 0 or 1, got %d", p.Level)
+	}
+}
+
+// Light loads the light model whose target is target. found is false when
+// no model names it.
+func (l Library) Light(target string) (light Light, found bool, err error) {
+	var hits []Light
+	for _, id := range l.ids(DirLights) {
+		var m Light
+		rel, err := l.decode(DirLights, "light", id, &m)
+		if err != nil {
+			return Light{}, false, err
+		}
+		m.ID = id
+		if err := validateLight(rel, &m); err != nil {
+			return Light{}, false, err
+		}
+		if m.Target == target {
+			hits = append(hits, m)
+		}
+	}
+	switch len(hits) {
+	case 0:
+		return Light{}, false, nil
+	case 1:
+		return hits[0], true, nil
+	}
+	return Light{}, false, invalid(DirLights, "target", fmt.Sprintf("light models %s and %s both name target %s", hits[0].ID, hits[1].ID, target))
+}
+
+// LED loads the LED model id.
+func (l Library) LED(id string) (LED, error) {
+	var m LED
+	rel, err := l.decode(DirLEDs, "LED", id, &m)
+	if err != nil {
+		return LED{}, err
+	}
+	m.ID = id
+	return m, validateLED(rel, &m)
+}
+
+// Battery loads the battery model id.
+func (l Library) Battery(id string) (Battery, error) {
+	var m Battery
+	rel, err := l.decode(DirBatteries, "battery", id, &m)
+	if err != nil {
+		return Battery{}, err
+	}
+	m.ID = id
+	return m, validateBattery(rel, &m)
+}
+
+// BatteryIDs lists the battery model ids.
+func (l Library) BatteryIDs() []string { return l.ids(DirBatteries) }
+
+func validateLight(file string, m *Light) error {
+	c := &checker{file: file}
+	c.schema(m.Schema)
+	c.str("target", m.Target)
+	c.str("source", m.Source)
+	if m.Driver != DriverDACRanges {
+		c.fail("driver", "unknown driver kind %q (known: %s)", m.Driver, DriverDACRanges)
+	}
+	d := m.DAC
+	c.str("dac.data_ch", d.DataCh)
+	c.str("dac.vref_ch", d.VrefCh)
+	if d.Bits < 1 || d.Bits > 16 {
+		c.fail("dac.bits", "must be 1 to 16, got %d", d.Bits)
+	}
+	if d.Shift > 15 {
+		c.fail("dac.shift", "must be 0 to 15, got %d", d.Shift)
+	}
+	c.positive("dac.scale", d.Scale)
+	if len(d.VrefV) == 0 {
+		c.fail("dac.vref_v", "missing")
+	}
+	for k, v := range d.VrefV {
+		if _, err := strconv.ParseUint(k, 0, 16); err != nil {
+			c.fail("dac.vref_v", "key %q is not a register value", k)
+		}
+		c.positive("dac.vref_v."+k, v)
+	}
+	for name, p := range m.Enable {
+		c.pin("enable."+name, p)
+	}
+	if len(m.Ranges) == 0 {
+		c.fail("ranges", "missing")
+	}
+	for i, r := range m.Ranges {
+		p := fmt.Sprintf("ranges[%d]", i)
+		if r.When != nil {
+			c.pin(p+".when", *r.When)
+		}
+		c.positive(p+".rsense_ohm", r.RsenseOhm)
+	}
+	if e := m.Boost.Efficiency; !finite(e) || e <= 0 || e > 1 {
+		c.fail("boost.efficiency", "must be in (0, 1], got %g", e)
+	}
+	c.positive("boost.i_in_max_a", m.Boost.IInMaxA)
+	c.nonNegative("boost.vin_min_v", m.Boost.VinMinV)
+	if h := m.Boost.VinHiccupV; h < 0 || h > m.Boost.VinMinV {
+		c.fail("boost.vin_hiccup_v", "must be in [0, vin_min_v], got %g", h)
+	}
+	c.str("led.model", m.LED.Model)
+	if m.LED.Series < 1 {
+		c.fail("led.series", "must be at least 1, got %d", m.LED.Series)
+	}
+	t := m.Thermal
+	c.positive("thermal.c_head_j_per_k", t.CHeadJPerK)
+	c.positive("thermal.c_driver_j_per_k", t.CDriverJPerK)
+	c.positive("thermal.k_head_driver_w_per_k", t.KHeadDriverWPerK)
+	c.positive("thermal.k_driver_ambient_w_per_k", t.KDriverAmbientWPerK)
+	if c.err == nil && t.minTau() < 0.1 {
+		c.fail("thermal", "the smallest time constant C/k is %.3g s, below 0.1 s (the 10 ms plant tick would be unstable)", t.minTau())
+	}
+	c.str("battery.default", m.Battery.Default)
+	if len(m.Battery.FormFactors) == 0 {
+		c.fail("battery.form_factors", "missing")
+	}
+	return c.err
+}
+
+func validateLED(file string, m *LED) error {
+	c := &checker{file: file}
+	c.schema(m.Schema)
+	c.str("source", m.Source)
+	c.axis("i_a", m.IA)
+	if c.err == nil && m.IA[0] != 0 {
+		c.fail("i_a", "must start at 0, got %g", m.IA[0])
+	}
+	c.curve("vf_v", m.VfV, len(m.IA), true)
+	if c.err == nil && m.VfV[0] <= 0 {
+		c.fail("vf_v", "must be greater than 0, got %g at 0 A", m.VfV[0])
+	}
+	c.curve("flux_lm", m.FluxLm, len(m.IA), true)
+	c.positive("lm_per_w", m.LmPerW)
+	return c.err
+}
+
+func validateBattery(file string, m *Battery) error {
+	c := &checker{file: file}
+	c.schema(m.Schema)
+	c.str("source", m.Source)
+	c.str("form_factor", m.FormFactor)
+	c.positive("capacity_ah", m.CapacityAh)
+	c.axis("soc", m.SOC)
+	if c.err == nil && (m.SOC[0] != 0 || m.SOC[len(m.SOC)-1] != 1) {
+		c.fail("soc", "must run from 0 to 1, got %g to %g", m.SOC[0], m.SOC[len(m.SOC)-1])
+	}
+	c.curve("ocv_v", m.OCVV, len(m.SOC), true)
+	switch {
+	case m.RiOhm != nil && m.RiOhmSOC != nil:
+		c.fail("ri_ohm", "give ri_ohm or ri_ohm_soc, not both")
+	case m.RiOhm != nil:
+		c.nonNegative("ri_ohm", *m.RiOhm)
+	case m.RiOhmSOC != nil:
+		c.curve("ri_ohm_soc", m.RiOhmSOC, len(m.SOC), false)
+	default:
+		c.fail("ri_ohm", "missing (or ri_ohm_soc)")
+	}
+	c.nonNegative("rc_r_ohm", m.RcROhm)
+	c.positive("rc_tau_s", m.RcTauS)
+	return c.err
+}
+
+// Choice is what `up` or a scenario asks of the plant: a battery id (""
+// for the light's default), the state of charge and the ambient
+// temperature.
+type Choice struct {
+	Battery string
+	SOC     float64
+	Ambient float64
+}
+
+// CheckRanges answers value_out_of_range for the state of charge or the
+// ambient temperature.
+func (ch Choice) CheckRanges() error {
+	if !finite(ch.SOC) || ch.SOC < MinSOC || ch.SOC > MaxSOC {
+		return apperr.Failed("value_out_of_range", fmt.Sprintf("soc=%g is out of range (%g to %g)", ch.SOC, MinSOC, MaxSOC),
+			map[string]any{"ch": "soc", "v": ch.SOC, "min": MinSOC, "max": MaxSOC})
+	}
+	if !finite(ch.Ambient) || ch.Ambient < MinAmbient || ch.Ambient > MaxAmbient {
+		return apperr.Failed("value_out_of_range", fmt.Sprintf("ambient=%g is out of range (%g to %g)", ch.Ambient, MinAmbient, MaxAmbient),
+			map[string]any{"ch": "ambient", "v": ch.Ambient, "min": MinAmbient, "max": MaxAmbient})
+	}
+	return nil
+}
+
+// Resolve loads the plant for target: its light model, the LED and the
+// battery, checked against each other. found is false when no light model
+// names the target (the caller decides whether that is an error).
+func (l Library) Resolve(target string, ch Choice) (cfg *Config, found bool, err error) {
+	if err := ch.CheckRanges(); err != nil {
+		return nil, false, err
+	}
+	light, found, err := l.Light(target)
+	if err != nil || !found {
+		return nil, found, err
+	}
+	led, err := l.LED(light.LED.Model)
+	if err != nil {
+		return nil, true, err
+	}
+	id := ch.Battery
+	if id == "" {
+		id = light.Battery.Default
+	}
+	bat, err := l.Battery(id)
+	if err != nil {
+		return nil, true, err
+	}
+	if !slices.Contains(light.Battery.FormFactors, bat.FormFactor) {
+		return nil, true, apperr.Failed("battery_incompatible",
+			fmt.Sprintf("battery %s is a %s cell; light %s takes %s", bat.ID, bat.FormFactor, light.ID, strings.Join(light.Battery.FormFactors, ", ")),
+			map[string]any{"battery": bat.ID, "form_factor": bat.FormFactor, "light": light.ID, "accepted": light.Battery.FormFactors})
+	}
+	return &Config{Light: light, LED: led, Battery: bat, SOC: ch.SOC, Ambient: ch.Ambient}, true, nil
+}
+
+// NoLightModel is the no_light_model error for target.
+func NoLightModel(target string) error {
+	return apperr.Failed("no_light_model", fmt.Sprintf("no light model in %s names target %s; the plant cannot run for it (--plant none)", DirLights, target),
+		map[string]any{"target": target})
+}

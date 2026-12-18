@@ -9,22 +9,26 @@ package apperr
 // code is no longer used.
 var Registry = map[string]int{
 	// Exit 1: the user can fix it (bad name or argument, wrong state).
-	"already_running":    ExitFailed,
-	"button_busy":        ExitFailed,
-	"firmware_ended":     ExitFailed, // asil run: the firmware ended with a reason other than bye
-	"halted":             ExitFailed,
-	"instance_ambiguous": ExitFailed,
-	"instance_busy":      ExitFailed,
-	"invalid_argument":   ExitFailed,
-	"invalid_name":       ExitFailed,
-	"invalid_scenario":   ExitFailed,
-	"not_running":        ExitFailed,
-	"repo_not_found":     ExitFailed, // set ASIL_REPO or run inside the repo
-	"stopping":           ExitFailed,
-	"target_mismatch":    ExitFailed,
-	"unknown_channel":    ExitFailed,
-	"value_out_of_range": ExitFailed,
-	"wrong_mode":         ExitFailed,
+	"already_running":      ExitFailed,
+	"button_busy":          ExitFailed,
+	"firmware_ended":       ExitFailed, // asil run: the firmware ended with a reason other than bye
+	"halted":               ExitFailed,
+	"battery_incompatible": ExitFailed, // the light does not take the battery's form factor
+	"instance_ambiguous":   ExitFailed,
+	"instance_busy":        ExitFailed,
+	"invalid_argument":     ExitFailed,
+	"invalid_model":        ExitFailed, // a plant model file does not parse or holds an invalid value
+	"invalid_name":         ExitFailed,
+	"invalid_scenario":     ExitFailed,
+	"no_light_model":       ExitFailed, // --plant on for a target that no light model names
+	"not_running":          ExitFailed,
+	"repo_not_found":       ExitFailed, // set ASIL_REPO or run inside the repo
+	"stopping":             ExitFailed,
+	"target_mismatch":      ExitFailed,
+	"unknown_channel":      ExitFailed,
+	"unknown_model":        ExitFailed, // a battery or LED id without a model file
+	"value_out_of_range":   ExitFailed,
+	"wrong_mode":           ExitFailed,
 
 	// Exit 2: infrastructure (build, sockets, files, internal failures).
 	"build_failed":           ExitInfra,

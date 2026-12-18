@@ -211,7 +211,7 @@ func playManual(t *testing.T, name, file string, upArgs ...string) run {
 	if err != nil {
 		t.Fatal(err)
 	}
-	Up(t, name, append([]string{"--manual"}, upArgs...)...)
+	Up(t, name, append([]string{"--manual", "--plant", "none"}, upArgs...)...) // the scenario files fix vbat and temp
 	w := StartWatch(t, name)
 	if num(w.Snap, "t") != 0 {
 		t.Fatalf("snapshot at t=%d, want 0", num(w.Snap, "t"))
@@ -456,4 +456,3 @@ func TestAsilRunIdentical(t *testing.T) {
 		t.Errorf("asil run trace (%d bytes) differs from the scenario driver's (%d bytes)", len(got), len(want))
 	}
 }
-

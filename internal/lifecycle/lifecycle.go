@@ -20,6 +20,7 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/clock"
 	"github.com/zeroflow/anduril-sil/internal/control"
 	"github.com/zeroflow/anduril-sil/internal/instance"
+	"github.com/zeroflow/anduril-sil/internal/plant"
 )
 
 // Defaults of up (design D10, asil-instance "Boot inputs").
@@ -41,15 +42,31 @@ const (
 	logTail     = 40
 )
 
-// UpOptions are the flags of `asil up`.
+// Plant modes of up (asil-instance "Plant mode at up").
+const (
+	PlantAuto = "auto"
+	PlantOn   = "on"
+	PlantNone = "none"
+)
+
+// UpOptions are the flags of `asil up`. A nil pointer is a flag that was
+// not given.
 type UpOptions struct {
-	Name        string
-	Target      string
-	FW          string
-	Manual      bool
-	Speed       float64
-	VBat        float64
-	Temp        float64
+	Name   string
+	Target string
+	FW     string
+	Manual bool
+	Speed  float64
+	// Plant is auto (the default: on when the target has a light model),
+	// on or none.
+	Plant string
+	// VBat and Temp are the fixed boot inputs without a plant.
+	VBat *float64
+	Temp *float64
+	// Battery, SOC and Ambient choose the plant's cell and start state.
+	Battery     string
+	SOC         *float64
+	Ambient     *float64
 	FreshEEPROM bool
 	WallLimitS  int
 	// Args are extra firmware arguments (tests).
@@ -64,6 +81,8 @@ type UpResult struct {
 	Commit   string  `json:"commit"`
 	Mode     string  `json:"mode"`
 	Speed    float64 `json:"speed"`
+	// Plant is the plant the instance runs with; null without one.
+	Plant *plant.Summary `json:"plant"`
 }
 
 // ServeCommand builds the supervisor process for an instance; tests replace
@@ -90,10 +109,104 @@ func (o *UpOptions) validate() error {
 	if o.WallLimitS < 0 {
 		return apperr.Failed("invalid_argument", "--wall-limit must not be negative", map[string]any{"wall_limit_s": o.WallLimitS})
 	}
-	if err := control.CheckInput("vbat", o.VBat); err != nil {
-		return err
+	if o.Plant == "" {
+		o.Plant = PlantAuto
 	}
-	return control.CheckInput("temp", o.Temp)
+	if o.Plant != PlantAuto && o.Plant != PlantOn && o.Plant != PlantNone {
+		return apperr.Failed("invalid_argument", fmt.Sprintf("--plant must be auto, on or none, got %q", o.Plant), map[string]any{"plant": o.Plant})
+	}
+	if o.Plant == PlantNone && o.plantFlags() != "" {
+		return apperr.Failed("invalid_argument", "--"+o.plantFlags()+" needs the plant; it does not go with --plant none", map[string]any{"flag": o.plantFlags()})
+	}
+	if o.Plant == PlantOn && o.fixedFlags() != "" {
+		return o.errFixed()
+	}
+	for ch, v := range map[string]*float64{"vbat": o.VBat, "temp": o.Temp} {
+		if v != nil {
+			if err := control.CheckInput(ch, *v); err != nil {
+				return err
+			}
+		}
+	}
+	return o.choice().CheckRanges()
+}
+
+// plantFlags names the first plant flag given ("" for none).
+func (o *UpOptions) plantFlags() string {
+	switch {
+	case o.Battery != "":
+		return "battery"
+	case o.SOC != nil:
+		return "soc"
+	case o.Ambient != nil:
+		return "ambient"
+	}
+	return ""
+}
+
+// fixedFlags names the first fixed-input flag given ("" for none).
+func (o *UpOptions) fixedFlags() string {
+	switch {
+	case o.VBat != nil:
+		return "vbat"
+	case o.Temp != nil:
+		return "temp"
+	}
+	return ""
+}
+
+func (o *UpOptions) errFixed() error {
+	f := o.fixedFlags()
+	return apperr.Failed("invalid_argument", "--"+f+" is driven by the plant; use --battery, --soc and --ambient, or --plant none",
+		map[string]any{"flag": f})
+}
+
+func (o *UpOptions) choice() plant.Choice {
+	ch := plant.Choice{Battery: o.Battery, SOC: plant.DefaultSOC, Ambient: plant.DefaultAmbient}
+	if o.SOC != nil {
+		ch.SOC = *o.SOC
+	}
+	if o.Ambient != nil {
+		ch.Ambient = *o.Ambient
+	}
+	return ch
+}
+
+// resolvePlant loads the plant of o.Target from the repo's model files
+// (nil without a plant), and checks the flags against the outcome.
+func (o *UpOptions) resolvePlant() (*plant.Config, error) {
+	if o.Plant == PlantNone {
+		return nil, nil
+	}
+	repo, err := RepoRoot()
+	if err != nil {
+		return nil, err
+	}
+	cfg, found, err := plant.Library{Root: repo}.Resolve(o.Target, o.choice())
+	switch {
+	case err != nil:
+		return nil, err
+	case !found && o.Plant == PlantOn:
+		return nil, plant.NoLightModel(o.Target)
+	case !found && o.plantFlags() != "":
+		return nil, apperr.Failed("invalid_argument", fmt.Sprintf("--%s needs the plant, and no light model names target %s", o.plantFlags(), o.Target),
+			map[string]any{"flag": o.plantFlags(), "target": o.Target})
+	case found && o.fixedFlags() != "":
+		return nil, o.errFixed()
+	}
+	return cfg, nil
+}
+
+// fixed returns the fixed boot inputs (defaults for flags not given).
+func (o *UpOptions) fixed() (vbat, temp float64) {
+	vbat, temp = DefaultVBat, DefaultTemp
+	if o.VBat != nil {
+		vbat = *o.VBat
+	}
+	if o.Temp != nil {
+		temp = *o.Temp
+	}
+	return vbat, temp
 }
 
 // Up starts instance o.Name and returns once its firmware has completed the
@@ -104,6 +217,10 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 		return UpResult{}, err
 	}
 	if err := o.validate(); err != nil {
+		return UpResult{}, err
+	}
+	pc, err := o.resolvePlant()
+	if err != nil {
 		return UpResult{}, err
 	}
 	if err := p.CheckSocketPath(); err != nil {
@@ -131,8 +248,9 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 	if err != nil {
 		return UpResult{}, err
 	}
+	vbat, temp := o.fixed()
 	spec := instance.Spec{Schema: 1, Instance: p.Name, Firmware: fw, Target: o.Target, Manual: o.Manual, Speed: o.Speed,
-		VBat: o.VBat, Temp: o.Temp, WallLimitS: o.WallLimitS, EEPROM: p.EEPROM(), Args: o.Args}
+		VBat: vbat, Temp: temp, WallLimitS: o.WallLimitS, EEPROM: p.EEPROM(), Args: o.Args, Plant: pc}
 	if err := instance.WriteSpec(p, spec); err != nil {
 		return UpResult{}, err
 	}
@@ -146,7 +264,12 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 		instance.RemoveRunDir(p)
 		return UpResult{}, err
 	}
-	return UpResult{Instance: p.Name, PID: srv.cmd.Process.Pid, Target: st.Target, Commit: st.Commit, Mode: st.Mode, Speed: st.Speed}, nil
+	res := UpResult{Instance: p.Name, PID: srv.cmd.Process.Pid, Target: st.Target, Commit: st.Commit, Mode: st.Mode, Speed: st.Speed}
+	if pc != nil {
+		sum := pc.Summary()
+		res.Plant = &sum
+	}
+	return res, nil
 }
 
 // bindEEPROM checks identity.json against target (target_mismatch) and

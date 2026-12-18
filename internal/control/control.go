@@ -76,6 +76,48 @@ type Status struct {
 	// above the limit.
 	LagUs     int64 `json:"lag_us"`
 	SkippedUs int64 `json:"skipped_us"`
+	// Plant is the plant's state; nil (null) when the instance runs
+	// without one.
+	Plant *PlantStatus `json:"plant"`
+}
+
+// PlantStatus is the plant part of Status (asil-instance "Plant state in
+// status"): the models, the ambient temperature and the latest value of
+// every plant.* channel.
+type PlantStatus struct {
+	Light   string  `json:"light"`
+	Battery string  `json:"battery"`
+	Ambient float64 `json:"ambient"`
+	ILedCmd float64 `json:"i_led_cmd"`
+	ILed    float64 `json:"i_led"`
+	Lumens  float64 `json:"lumens"`
+	VBat    float64 `json:"vbat"`
+	IBat    float64 `json:"i_bat"`
+	SOC     float64 `json:"soc"`
+	THead   float64 `json:"t_head"`
+	TDriver float64 `json:"t_driver"`
+}
+
+// Fold sets the field of a plant.* channel (others are ignored).
+func (p *PlantStatus) Fold(ch string, v float64) {
+	switch ch {
+	case "plant.i_led_cmd":
+		p.ILedCmd = v
+	case "plant.i_led":
+		p.ILed = v
+	case "plant.lumens":
+		p.Lumens = v
+	case "plant.vbat":
+		p.VBat = v
+	case "plant.i_bat":
+		p.IBat = v
+	case "plant.soc":
+		p.SOC = v
+	case "plant.t_head":
+		p.THead = v
+	case "plant.t_driver":
+		p.TDriver = v
+	}
 }
 
 // End is how a firmware process ended.
@@ -91,11 +133,14 @@ type DownResult struct {
 	Stopped  bool   `json:"stopped"`
 }
 
-// Input channels and their ranges (asil-sim-control "Set inputs").
+// Input channels and their ranges (asil-sim-control "Set inputs" and
+// "Ambient temperature"). vbat and temp go to the firmware unless a plant
+// drives them; ambient goes to the plant.
 var Inputs = []InputRange{
 	{"vbat", 0, 10},
 	{"temp", -40, 150},
 	{"button", 0, 1},
+	{"ambient", -40, 60},
 }
 
 // InputRange is the valid range of one input channel.

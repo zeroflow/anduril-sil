@@ -36,6 +36,7 @@ import (
 	"strconv"
 
 	"github.com/zeroflow/anduril-sil/internal/bus"
+	"github.com/zeroflow/anduril-sil/internal/plant"
 )
 
 // Input is one input value.
@@ -56,6 +57,29 @@ type Scenario struct {
 	Initial []Input `json:"initial"`
 	Events  []Event `json:"events"`
 	EndMs   int64   `json:"end_ms"`
+	// Plant, when present, runs the plant of the run's target: it drives
+	// vbat and temp, and events may change ambient.
+	Plant *PlantBlock `json:"plant,omitempty"`
+}
+
+// PlantBlock chooses the plant's battery and start state; absent values
+// take the defaults of asil up.
+type PlantBlock struct {
+	Battery string   `json:"battery"`
+	SOC     *float64 `json:"soc"`
+	Ambient *float64 `json:"ambient"`
+}
+
+// Choice is the block as a plant choice.
+func (b *PlantBlock) Choice() plant.Choice {
+	ch := plant.Choice{Battery: b.Battery, SOC: plant.DefaultSOC, Ambient: plant.DefaultAmbient}
+	if b.SOC != nil {
+		ch.SOC = *b.SOC
+	}
+	if b.Ambient != nil {
+		ch.Ambient = *b.Ambient
+	}
+	return ch
 }
 
 // Load reads and validates a scenario file.
@@ -87,14 +111,33 @@ func (sc *Scenario) Validate() error {
 	if sc.EndMs <= 0 {
 		return errors.New("scenario: end_ms must be > 0")
 	}
+	// with a plant, vbat and temp are the plant's; ambient needs one
+	owned := func(ch string) error {
+		switch {
+		case sc.Plant != nil && (ch == plant.ChVBat || ch == plant.ChTemp):
+			return fmt.Errorf("the plant drives %s; set ambient instead, or drop the plant block", ch)
+		case sc.Plant == nil && ch == plant.ChAmbient:
+			return errors.New("ambient needs a plant block")
+		}
+		return nil
+	}
 	for i, in := range sc.Initial {
 		if in.Ch == "" {
 			return fmt.Errorf("scenario: initial[%d] has no ch", i)
+		}
+		if err := owned(in.Ch); err != nil {
+			return fmt.Errorf("scenario: initial[%d]: %w", i, err)
+		}
+		if in.Ch == plant.ChAmbient {
+			return fmt.Errorf("scenario: initial[%d]: the start ambient goes into the plant block", i)
 		}
 	}
 	for i, ev := range sc.Events {
 		if ev.Ch == "" {
 			return fmt.Errorf("scenario: events[%d] has no ch", i)
+		}
+		if err := owned(ev.Ch); err != nil {
+			return fmt.Errorf("scenario: events[%d]: %w", i, err)
 		}
 		if ev.TMs < 0 || ev.TMs > sc.EndMs {
 			return fmt.Errorf("scenario: events[%d] at %d ms is outside 0..end_ms (%d)", i, ev.TMs, sc.EndMs)
@@ -119,6 +162,9 @@ type Options struct {
 	// Hello, when set, receives the firmware's hello once the handshake is
 	// done (asil run reports its target and commit).
 	Hello *bus.Hello
+	// Plant is the resolved plant of a scenario with a plant block (the
+	// caller loads the models); nil without one.
+	Plant *plant.Config
 }
 
 // Run starts fw, plays the scenario and writes the trace. It returns how the
@@ -129,9 +175,29 @@ func Run(ctx context.Context, fw string, sc *Scenario, trace io.Writer, opt Opti
 	defer w.Flush()
 
 	s := bus.NewSession(bus.Options{Stderr: opt.Stderr})
-	for _, in := range sc.Initial {
-		s.Set(in.Ch, in.V)
-		writeIn(w, 0, in.Ch, in.V)
+	var p *plant.Plant
+	if opt.Plant != nil {
+		// the plant's boot inputs first, then the file's, then ambient and
+		// the plant's debug values (the supervisor's order at boot)
+		p = plant.New(opt.Plant)
+		in, dbg := p.Boot()
+		for _, v := range in {
+			s.Set(v.Ch, v.V)
+			writeIn(w, 0, v.Ch, v.V)
+		}
+		for _, in := range sc.Initial {
+			s.Set(in.Ch, in.V)
+			writeIn(w, 0, in.Ch, in.V)
+		}
+		writeIn(w, 0, plant.ChAmbient, opt.Plant.Ambient)
+		for _, v := range dbg {
+			writeOutV(w, 0, v.Ch, v.V)
+		}
+	} else {
+		for _, in := range sc.Initial {
+			s.Set(in.Ch, in.V)
+			writeIn(w, 0, in.Ch, in.V)
+		}
 	}
 	args := append([]string{}, opt.Args...)
 	if opt.EEPROM != "" {
@@ -152,7 +218,11 @@ func Run(ctx context.Context, fw string, sc *Scenario, trace io.Writer, opt Opti
 		// events due now take effect before the next grant
 		for next < len(sc.Events) && sc.Events[next].TMs*1000 == now {
 			ev := sc.Events[next]
-			s.Set(ev.Ch, ev.V)
+			if ev.Ch == plant.ChAmbient {
+				p.SetAmbient(now, ev.V)
+			} else {
+				s.Set(ev.Ch, ev.V)
+			}
 			writeIn(w, now, ev.Ch, ev.V)
 			next++
 		}
@@ -166,9 +236,15 @@ func Run(ctx context.Context, fw string, sc *Scenario, trace io.Writer, opt Opti
 		if opt.GrantUs > 0 && now+opt.GrantUs < until {
 			until = now + opt.GrantUs
 		}
+		if p != nil {
+			until = min(until, (now/plant.TickUs+1)*plant.TickUs)
+		}
 		outs, err := s.RunUntil(until)
 		for _, o := range outs {
 			writeOut(w, o)
+			if p != nil {
+				p.Observe(o.T, o.Ch, float64(o.V))
+			}
 		}
 		var ended *bus.EndedError
 		if errors.As(err, &ended) {
@@ -181,6 +257,17 @@ func Run(ctx context.Context, fw string, sc *Scenario, trace io.Writer, opt Opti
 			return end, err
 		}
 		now = until
+		if p != nil && now%plant.TickUs == 0 {
+			// the plant steps at the boundary before the events of its time
+			in, dbg := p.Step(now)
+			for _, v := range dbg {
+				writeOutV(w, now, v.Ch, v.V)
+			}
+			for _, v := range in {
+				s.Set(v.Ch, v.V)
+				writeIn(w, now, v.Ch, v.V)
+			}
+		}
 	}
 	end, err := s.Stop()
 	writeEnd(w, end)
@@ -196,6 +283,10 @@ func writeIn(w *bufio.Writer, t int64, ch string, v float64) {
 
 func writeOut(w *bufio.Writer, o bus.Out) {
 	fmt.Fprintf(w, `{"t":%d,"k":"out","ch":%s,"v":%s}`+"\n", o.T, quote(o.Ch), FormatV(float64(o.V)))
+}
+
+func writeOutV(w *bufio.Writer, t int64, ch string, v float64) {
+	fmt.Fprintf(w, `{"t":%d,"k":"out","ch":%s,"v":%s}`+"\n", t, quote(ch), FormatV(v))
 }
 
 func writeEnd(w *bufio.Writer, e bus.End) {

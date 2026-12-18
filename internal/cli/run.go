@@ -8,6 +8,7 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/apperr"
 	"github.com/zeroflow/anduril-sil/internal/bus"
 	"github.com/zeroflow/anduril-sil/internal/lifecycle"
+	"github.com/zeroflow/anduril-sil/internal/plant"
 	"github.com/zeroflow/anduril-sil/internal/scenario"
 )
 
@@ -35,6 +36,8 @@ type RunResult struct {
 	Target string `json:"target"`
 	Commit string `json:"commit"`
 	Trace  string `json:"trace"`
+	// Plant is the plant the scenario ran with; null without one.
+	Plant *plant.Summary `json:"plant"`
 }
 
 // Run implements `asil run`.
@@ -45,6 +48,23 @@ func (c *RunCmd) Run(env *runEnv) error {
 	}
 	if c.GrantUs < 0 {
 		return apperr.Failed("invalid_argument", "--grant-us must not be negative", map[string]any{"grant_us": c.GrantUs})
+	}
+	var pc *plant.Config
+	if sc.Plant != nil {
+		// the models are loaded before anything is built (plant-model
+		// "Plant in scenario files")
+		repo, err := lifecycle.RepoRoot()
+		if err != nil {
+			return err
+		}
+		cfg, found, err := plant.Library{Root: repo}.Resolve(c.Target, sc.Plant.Choice())
+		if err != nil {
+			return err
+		}
+		if !found {
+			return plant.NoLightModel(c.Target)
+		}
+		pc = cfg
 	}
 	tmp, err := os.MkdirTemp("", "asil-run-")
 	if err != nil {
@@ -62,7 +82,7 @@ func (c *RunCmd) Run(env *runEnv) error {
 	}
 	var stderr bytes.Buffer
 	var hello bus.Hello
-	opt := scenario.Options{GrantUs: c.GrantUs, EEPROM: c.EEPROM, Stderr: &stderr, Hello: &hello}
+	opt := scenario.Options{GrantUs: c.GrantUs, EEPROM: c.EEPROM, Stderr: &stderr, Hello: &hello, Plant: pc}
 	if c.TestNoADC {
 		opt.Args = append(opt.Args, "--test-no-adc")
 	}
@@ -78,6 +98,10 @@ func (c *RunCmd) Run(env *runEnv) error {
 			map[string]any{"reason": end.Reason, "t": end.T, "status": end.Status, "trace": tracePath})
 	}
 	res := RunResult{End: RunEnd{end.Reason, end.T, end.Status}, Target: hello.Name, Commit: hello.Commit, Trace: tracePath}
+	if pc != nil {
+		sum := pc.Summary()
+		res.Plant = &sum
+	}
 	if end.Reason != "bye" {
 		return apperr.Failed("firmware_ended", "the firmware ended with "+end.Reason+" before the scenario's end",
 			map[string]any{"reason": end.Reason, "t": end.T, "status": end.Status, "trace": tracePath})

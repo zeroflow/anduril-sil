@@ -1,0 +1,17 @@
+# Low self-discharge NiMH AA (Panasonic Eneloop BK-3MCC type), about 1.9 Ah.
+# Schema: plant/README.md.
+schema = 1
+source = "HKJ, Eneloop AA BK-3MCC 1900mAh test, lygte-info.dk (0.1 A curve, read from the graph); Panasonic BK-3MCC datasheet (Farnell)"
+form_factor = "AA"
+# 1.95 Ah at 0.1 A, 1.90 at 1 A, 1.85 at 2 A, 1.75 at 5 A.
+capacity_ah = 1.9
+soc = [0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+# The 0.1 A curve plus 0.02 V for the rest voltage (estimate: 10 to 30 mV).
+ocv_v = [0.97, 1.19, 1.23, 1.26, 1.275, 1.285, 1.295, 1.30, 1.305, 1.32, 1.35, 1.44]
+# DC resistance about 30-40 mOhm at mid charge (estimate from the gap
+# between the 0.2 A and 2 A curves; 25 mOhm AC per datasheet); higher when
+# nearly empty (estimate).
+ri_ohm_soc = [0.090, 0.055, 0.045, 0.038, 0.035, 0.035, 0.035, 0.035, 0.035, 0.035, 0.035, 0.035]
+# RC pair: estimate (see li-ion-14500.toml).
+rc_r_ohm = 0.015
+rc_tau_s = 30.0

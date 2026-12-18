@@ -5,7 +5,10 @@ firmware. It runs the real, unmodified Anduril UI and FSM sources for a
 target as an x86-64 Linux program against a simulated MCU, and drives it
 from Go in deterministic virtual time. A scenario of button presses,
 battery voltage and temperature runs in milliseconds and gives the same
-trace every time.
+trace every time. For the Emisar D3AA a plant model closes the loop: the
+LED current the firmware commands drains a simulated cell and heats the
+light, and the firmware reads back the sagging voltage and the rising
+temperature.
 
 Three parts:
 
@@ -18,7 +21,8 @@ Three parts:
   the simulator grants sim time with `run`, the firmware runs exactly that
   far, reports its output changes with their sim times, and answers `done`.
   The contract is [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md).
-- **Go side.** `internal/bus` (codec and lockstep session), the `asil`
+- **Go side.** `internal/bus` (codec and lockstep session), the plant
+  (`internal/plant`, models in [`plant/`](plant/README.md)), the `asil`
   command line (`cmd/asil`), and the e2e tests in `e2e/`.
 
 Background: [`docs/initial-idea.md`](docs/initial-idea.md). The change that
@@ -64,25 +68,30 @@ on stdout plus one line on stderr; `--quiet` keeps stderr empty on success.
 
 ```sh
 make asil
-build/asil up demo --manual          # build hank/emisar-d3aa, boot it, wait for the handshake
+build/asil up demo --manual --battery nimh-aa   # build hank/emisar-d3aa, boot it with the plant
 build/asil status demo
 build/asil watch demo --kind in,out > build/demo.ndjson &   # follows until down
 build/asil step 8s                   # manual time: advance 8 s of sim time
 build/asil press 1C                  # one click: the main LED turns on
-build/asil set vbat=3.2 temp=45
+build/asil set ambient=35            # the plant's surroundings, in C
 build/asil press 1H --hold 2000      # a held press of 2 s: ramp up
-build/asil list
+build/asil step 60s                  # the cell drains, the light heats up
+build/asil status demo               # "plant": lumens, vbat, soc, temperatures
 build/asil down demo
+build/asil up fixed --manual --plant none --vbat 3.2   # no plant: vbat and temp by hand
+build/asil set vbat=3.0 temp=45
+build/asil list
+build/asil down fixed
 build/asil run e2e/testdata/d3aa-click.json --trace build/click.ndjson
 ```
 
 | Command | What it does |
 |---|---|
-| `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--vbat` (3.7), `--temp` (25), `--fresh-eeprom`, `--wall-limit` (10s). |
+| `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--fresh-eeprom`, `--wall-limit` (10s); `--plant auto\|on\|none` (below); with the plant `--battery` (the light's default cell), `--soc` (0–1, default 1) and `--ambient` (−40–60 C, default 25); without it `--vbat` (3.7) and `--temp` (25). |
 | `down [NAME]` | Stop the instance; `stopped:false` when it was not running. |
-| `status [NAME]` | Phase (`starting`, `ready`, `halted`, `stopping`), sim time, inputs, last outputs, boots, the last firmware end, and real-time lag. |
+| `status [NAME]` | Phase (`starting`, `ready`, `halted`, `stopping`), sim time, inputs, last outputs, boots, the last firmware end, real-time lag, and `plant` (light, battery, ambient and the last `plant.*` values; `null` without a plant). |
 | `list` | The live instances. |
-| `set CH=V...` | Set `button` (0/1), `vbat` (0–10 V) and `temp` (−40–150 C) at one sim time. |
+| `set CH=V...` | Set `button` (0/1), and without a plant `vbat` (0–10 V) and `temp` (−40–150 C), with one `ambient` (−40–60 C), at one sim time. The other mode's channels fail with `wrong_mode`. |
 | `press SEQ` | Press the button in click notation (below). |
 | `step DURATION` | Manual mode only: advance sim time by a Go duration (`100ms`, `8s`). |
 | `watch [NAME]` | A `snapshot` line, then one line per event (`in`, `out`, `boot`, `end`, `phase`), then a `stopped` line. `--kind in,out`, `--ch PATTERN` (shell pattern), `--count N`. |
@@ -120,6 +129,44 @@ removed on `down`.
 `bin/build-fw.sh`. The repo is `$ASIL_REPO` if set, else the first directory
 with `anduril.lock` and `go.mod` above the working directory, else above
 the `asil` executable.
+
+## Plant
+
+`up` runs the plant when the target has a light model in `plant/lights/`
+(`--plant auto`, the default); `--plant on` fails with `no_light_model`
+without one, and `--plant none` turns it off. **Breaking for scripts from
+before the plant:** `asil up` of a D3AA instance without flags now starts
+with the plant, so `vbat` and `temp` come from it; pass `--plant none` to
+set them by hand. `--target fake` has no light model and runs without one.
+
+Every 10 ms of sim time the plant takes the firmware's output changes of
+that tick (DAC code, reference, the range and enable pins), computes the
+commanded LED current, solves the boost, cell and LEDs for it, integrates
+charge and heat, and sets `vbat` and `temp` for the next tick. It emits its
+state as `out` events on the `plant.*` channels, only on change:
+`plant.i_led_cmd` and `plant.i_led` (mA), `plant.lumens`, `plant.vbat` (V),
+`plant.i_bat` (mA), `plant.soc` (0–1), `plant.t_head` and `plant.t_driver`
+(C). `watch --ch 'plant.*'` follows them.
+
+Lights, LEDs and cells are TOML files under [`plant/`](plant/README.md),
+read when an instance starts: a new cell is one new file, no rebuild.
+`--battery` takes a file name from `plant/batteries/` that the light
+accepts (`battery_incompatible` otherwise). A scenario file takes the same
+choice as an optional block, `"plant": {"battery": "nimh-aa", "soc": 0.5,
+"ambient": 25}`; it then may not set `vbat` or `temp` but may change
+`ambient`, and without it `asil run` behaves as before.
+
+Limits of the model:
+
+- No brown-out. When the cell cannot carry the load, the boost hiccups at
+  its undervoltage threshold and the MCU keeps running at any voltage; a
+  real light may reset instead.
+- The D3AA's boot-time weak-battery check (`detect_weak_battery` in the
+  fork's `hwdef.c`) loads the cell and measures within a few milliseconds,
+  inside one plant tick, so it reads the unloaded voltage and never sees
+  the sag. Weak cells are caught later by the running low-voltage check.
+- Parameters marked as estimates in the model files are not measured; the
+  e2e tests check directions and orders (falls, rises, below), not values.
 
 ## Known firmware behaviour
 

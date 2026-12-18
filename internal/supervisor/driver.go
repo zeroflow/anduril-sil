@@ -18,6 +18,7 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/clock"
 	"github.com/zeroflow/anduril-sil/internal/control"
 	"github.com/zeroflow/anduril-sil/internal/events"
+	"github.com/zeroflow/anduril-sil/internal/plant"
 )
 
 // Session is the part of bus.Session the driver uses, so that tests can
@@ -57,9 +58,11 @@ type DriverConfig struct {
 	Speed    float64 // real-time factor, > 0 (ignored in manual mode)
 	VBat     float64
 	Temp     float64
-	Clock    clock.Clock
-	Broker   *events.Broker
-	Log      *slog.Logger
+	// Plant, when set, drives vbat and temp (VBat and Temp are ignored).
+	Plant  *plant.Config
+	Clock  clock.Clock
+	Broker *events.Broker
+	Log    *slog.Logger
 	// Command returns the firmware command for one boot (the session
 	// appends --bus PATH).
 	Command func() *exec.Cmd
@@ -91,6 +94,12 @@ type Driver struct {
 	presses []*pending
 	halted  bool
 	boots   int
+
+	// The plant (nil without one), the sim time of its last step and its
+	// debug values to emit at the first boot.
+	plant     *plant.Plant
+	plantT    int64
+	plantBoot []plant.Value
 
 	// Real time.
 	wallStart time.Duration
@@ -130,6 +139,15 @@ func NewDriver(cfg DriverConfig) *Driver {
 		done:   make(chan struct{}),
 		inputs: map[string]float64{"vbat": cfg.VBat, "temp": cfg.Temp, "button": 0},
 	}
+	if cfg.Plant != nil {
+		d.plant = plant.New(cfg.Plant)
+		in, dbg := d.plant.Boot()
+		for _, v := range in {
+			d.inputs[v.Ch] = v.V
+		}
+		d.inputs[plant.ChAmbient] = cfg.Plant.Ambient
+		d.plantBoot = dbg
+	}
 	d.st = control.Status{
 		Schema:   control.SchemaVersion,
 		Instance: cfg.Instance,
@@ -139,6 +157,10 @@ func NewDriver(cfg DriverConfig) *Driver {
 		Speed:    cfg.Speed,
 		Inputs:   map[string]float64{},
 		Outputs:  map[string]float64{},
+	}
+	if cfg.Plant != nil {
+		sum := cfg.Plant.Summary()
+		d.st.Plant = &control.PlantStatus{Light: sum.Light, Battery: sum.Battery, Ambient: sum.Ambient}
 	}
 	return d
 }
@@ -243,6 +265,10 @@ func (d *Driver) copyStatus() control.Status {
 		e := *d.st.LastEnd
 		st.LastEnd = &e
 	}
+	if d.st.Plant != nil {
+		p := *d.st.Plant
+		st.Plant = &p
+	}
 	return st
 }
 
@@ -267,8 +293,14 @@ func (d *Driver) emit(ev events.Event) {
 	switch ev.K {
 	case "in":
 		d.st.Inputs[ev.Ch] = ev.V
+		if ev.Ch == plant.ChAmbient && d.st.Plant != nil {
+			d.st.Plant.Ambient = ev.V
+		}
 	case "out":
 		d.st.Outputs[ev.Ch] = clean(ev.V)
+		if d.st.Plant != nil {
+			d.st.Plant.Fold(ev.Ch, clean(ev.V))
+		}
 	case "boot":
 		d.st.Boots, d.st.Target, d.st.Commit = ev.Boots, ev.Target, ev.Commit
 	case "end":
@@ -329,6 +361,16 @@ func (d *Driver) boot() error {
 	for _, ch := range inputOrder {
 		d.emit(events.Event{T: d.now, K: "in", Ch: ch, V: d.inputs[ch]})
 	}
+	if d.plant != nil {
+		d.emit(events.Event{T: d.now, K: "in", Ch: plant.ChAmbient, V: d.inputs[plant.ChAmbient]})
+		if d.boots > 0 {
+			d.plant.ResetOutputs(d.now) // a new firmware process starts from reset values
+		}
+		for _, v := range d.plantBoot {
+			d.emit(events.Event{T: d.now, K: "out", Ch: v.Ch, V: v.V})
+		}
+		d.plantBoot = nil
+	}
 	d.boots++
 	h := s.Hello()
 	d.emit(events.Event{T: d.now, K: "boot", Boots: d.boots, Target: h.Name, Commit: h.Commit})
@@ -343,9 +385,13 @@ func (d *Driver) grant(until int64) (int, error) {
 	outs, err := d.sess.RunUntil(until - d.offset)
 	for _, o := range outs {
 		d.emit(events.Event{T: d.offset + o.T, K: "out", Ch: o.Ch, V: float64(o.V)})
+		if d.plant != nil {
+			d.plant.Observe(d.offset+o.T, o.Ch, float64(o.V))
+		}
 	}
 	if err == nil {
 		d.now = until
+		d.plantTick()
 		return len(outs), nil
 	}
 	var ended *bus.EndedError
@@ -371,6 +417,34 @@ func (d *Driver) grant(until int64) (int, error) {
 	}
 	d.halt()
 	return len(outs), errHalted(d.Status().LastEnd)
+}
+
+// plantTick steps the plant at a tick boundary (design D1): the firmware's
+// outputs up to the boundary are emitted; the plant steps; its debug
+// outputs are emitted; the new vbat and temp are set on the session and
+// emitted. Queued inputs of the same time are applied after it.
+func (d *Driver) plantTick() {
+	if d.plant == nil || d.now%plant.TickUs != 0 || d.now <= d.plantT {
+		return
+	}
+	d.plantT = d.now
+	in, dbg := d.plant.Step(d.now)
+	for _, v := range dbg {
+		d.emit(events.Event{T: d.now, K: "out", Ch: v.Ch, V: v.V})
+	}
+	for _, v := range in {
+		d.sess.Set(v.Ch, v.V)
+		d.inputs[v.Ch] = v.V
+		d.emit(events.Event{T: d.now, K: "in", Ch: v.Ch, V: v.V})
+	}
+}
+
+// capTick ends a grant at the next plant tick boundary at the latest.
+func (d *Driver) capTick(until int64) int64 {
+	if d.plant == nil {
+		return until
+	}
+	return min(until, (d.now/plant.TickUs+1)*plant.TickUs)
 }
 
 // halt moves the instance to halted: the queue is dropped and waiting
@@ -420,7 +494,11 @@ func (d *Driver) applyDue() {
 	for len(d.queue) > 0 && d.queue[0].t <= d.now {
 		q := d.queue[0]
 		d.queue = d.queue[1:]
-		d.sess.Set(q.ch, q.v)
+		if q.ch == plant.ChAmbient {
+			d.plant.SetAmbient(d.now, q.v)
+		} else {
+			d.sess.Set(q.ch, q.v)
+		}
 		d.inputs[q.ch] = q.v
 		d.emit(events.Event{T: d.now, K: "in", Ch: q.ch, V: q.v})
 		if q.press != nil {
@@ -466,7 +544,7 @@ func (d *Driver) advanceTo(target int64) (int, error) {
 		if len(d.queue) > 0 && d.queue[0].t < until {
 			until = d.queue[0].t
 		}
-		k, err := d.grant(until)
+		k, err := d.grant(d.capTick(until))
 		n += k
 		if err != nil {
 			return n, err
@@ -496,7 +574,7 @@ func (d *Driver) tick() {
 		if len(d.queue) > 0 && d.queue[0].t < until {
 			until = d.queue[0].t
 		}
-		if _, err := d.grant(until); err != nil {
+		if _, err := d.grant(d.capTick(until)); err != nil {
 			return
 		}
 	}
@@ -521,6 +599,9 @@ func (d *Driver) Set(ctx context.Context, r control.SetRequest) (control.SetResu
 		if rerr = d.refuse(); rerr != nil {
 			return
 		}
+		if rerr = d.checkMode(r.Values); rerr != nil {
+			return
+		}
 		for _, v := range r.Values {
 			d.enqueue(queued{t: d.now, ch: v.Ch, v: v.V})
 		}
@@ -532,6 +613,22 @@ func (d *Driver) Set(ctx context.Context, r control.SetRequest) (control.SetResu
 		return control.SetResult{}, err
 	}
 	return res, rerr
+}
+
+// checkMode refuses vbat and temp while the plant drives them, and ambient
+// without a plant (wrong_mode), before any value is applied.
+func (d *Driver) checkMode(values []control.Value) error {
+	for _, v := range values {
+		switch {
+		case d.plant != nil && (v.Ch == plant.ChVBat || v.Ch == plant.ChTemp):
+			return apperr.Failed("wrong_mode", fmt.Sprintf("%s is driven by the plant; set ambient instead, or start the instance with --plant none", v.Ch),
+				map[string]any{"ch": v.Ch})
+		case d.plant == nil && v.Ch == plant.ChAmbient:
+			return apperr.Failed("wrong_mode", "ambient needs the plant; this instance runs without one (--plant none or a target without a light model)",
+				map[string]any{"ch": v.Ch})
+		}
+	}
+	return nil
 }
 
 // Step advances sim time in manual mode.

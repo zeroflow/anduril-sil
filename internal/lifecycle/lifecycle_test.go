@@ -51,7 +51,7 @@ func isolate(t *testing.T) {
 }
 
 func fakeUp(t *testing.T, name string) UpOptions {
-	return UpOptions{Name: name, Target: "fake", FW: fwtest.FakeFW(t), Manual: true, Speed: 1, VBat: 3.7, Temp: 25, WallLimitS: 10}
+	return UpOptions{Name: name, Target: "fake", FW: fwtest.FakeFW(t), Manual: true, Speed: 1, VBat: f(3.7), Temp: f(25), WallLimitS: 10}
 }
 
 func TestUpStatusDown(t *testing.T) {
@@ -62,7 +62,7 @@ func TestUpStatusDown(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _, _ = Down(ctx, "a") })
-	if res.Instance != "a" || res.PID == 0 || res.Target != "fake" || res.Commit == "" || res.Mode != "manual" || res.Speed != 1 {
+	if res.Instance != "a" || res.PID == 0 || res.Target != "fake" || res.Commit == "" || res.Mode != "manual" || res.Speed != 1 || res.Plant != nil {
 		t.Errorf("up result %+v", res)
 	}
 	p, _ := instance.PathsFor("a")
@@ -117,7 +117,7 @@ func TestTargetMismatch(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := fakeUp(t, "a")
-	o.Target = DefaultTarget
+	o.Target, o.Plant = DefaultTarget, PlantNone // the fake firmware under the D3AA name
 	if _, err := Up(ctx, o); code(err) != "target_mismatch" || apperr.ExitCode(err) != 1 {
 		t.Fatalf("up with another target = %v", err)
 	}
@@ -156,6 +156,10 @@ func TestServeFailed(t *testing.T) {
 	}
 }
 
+func f(v float64) *float64 { return &v }
+
+const d3aa = "hank/emisar-d3aa"
+
 func TestUpValidation(t *testing.T) {
 	isolate(t)
 	ctx := context.Background()
@@ -164,8 +168,20 @@ func TestUpValidation(t *testing.T) {
 		code string
 	}{
 		{func(o *UpOptions) { o.Name = "Bad_Name" }, "invalid_name"},
-		{func(o *UpOptions) { o.VBat = 11 }, "value_out_of_range"},
-		{func(o *UpOptions) { o.Temp = -41 }, "value_out_of_range"},
+		{func(o *UpOptions) { o.VBat = f(11) }, "value_out_of_range"},
+		{func(o *UpOptions) { o.Temp = f(-41) }, "value_out_of_range"},
+		// plant flags (asil-instance "Plant mode at up", "Plant boot inputs")
+		{func(o *UpOptions) { o.Plant = "maybe" }, "invalid_argument"},
+		{func(o *UpOptions) { o.Plant = PlantOn }, "invalid_argument"}, // with --vbat
+		{func(o *UpOptions) { o.Plant, o.VBat, o.Temp = PlantOn, nil, nil }, "no_light_model"},
+		{func(o *UpOptions) { o.Plant, o.Battery = PlantNone, "nimh-aa" }, "invalid_argument"},
+		{func(o *UpOptions) { o.Plant, o.SOC = PlantNone, f(0.5) }, "invalid_argument"},
+		{func(o *UpOptions) { o.Ambient = f(30) }, "invalid_argument"}, // auto, fake has no light model
+		{func(o *UpOptions) { o.SOC = f(1.5) }, "value_out_of_range"},
+		{func(o *UpOptions) { o.Ambient = f(61) }, "value_out_of_range"},
+		// the D3AA has a light model: the plant is on by default
+		{func(o *UpOptions) { o.Target = d3aa }, "invalid_argument"}, // with --vbat
+		{func(o *UpOptions) { o.Target, o.VBat, o.Temp, o.Battery = d3aa, nil, nil, "nimh" }, "unknown_model"},
 		{func(o *UpOptions) { o.Speed = 1001 }, "invalid_argument"},
 		{func(o *UpOptions) { o.FW = "/nonexistent" }, "invalid_argument"},
 	} {

@@ -79,6 +79,10 @@ func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) erro
 	// instance can be found and stopped.
 	rf := instance.RunFile{Schema: 1, Instance: name, PID: os.Getpid(), RunDir: p.RunDir, APISock: p.APISock(),
 		Target: spec.Target, Mode: mode, Speed: spec.Speed}
+	if spec.Plant != nil {
+		sum := spec.Plant.Summary()
+		rf.Plant = &sum
+	}
 	if err := instance.WriteRunFile(p, rf); err != nil {
 		return err
 	}
@@ -103,7 +107,7 @@ func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) erro
 		downReq: make(chan struct{}), stopped: make(chan struct{}), clock: opt.Clock}
 	s.d = NewDriver(DriverConfig{
 		Instance: name, PID: os.Getpid(), Manual: spec.Manual, Speed: spec.Speed,
-		VBat: spec.VBat, Temp: spec.Temp, Clock: opt.Clock, Broker: s.broker, Log: log,
+		VBat: spec.VBat, Temp: spec.Temp, Plant: spec.Plant, Clock: opt.Clock, Broker: s.broker, Log: log,
 		Command:    func() *exec.Cmd { return exec.Command(spec.Firmware, args...) },
 		NewSession: newSession,
 	})

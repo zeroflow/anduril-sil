@@ -1,0 +1,191 @@
+// Package plant is the physical model of a light that closes the loop with
+// the simulated firmware (change p2-plant-d3aa): the driver turns register
+// outputs into an LED current, the LED gives light and heat, a boost
+// converter draws the power from a battery with internal resistance and
+// limited capacity, and two thermal nodes heat up. The battery voltage and
+// the driver-board temperature go back to the firmware as its vbat and temp
+// inputs.
+//
+// The models are data: TOML files under plant/ in the repo (model.go and
+// load.go). The plant itself (plant.go, physics.go) is a pure function of
+// its state, the output changes of one tick and the tick length.
+package plant
+
+import "math"
+
+// Schema is the schema value of every model file of this version.
+const Schema = 1
+
+// Pin is a condition on one bit of an output channel.
+type Pin struct {
+	Ch    string `toml:"ch" json:"ch"`
+	Bit   uint   `toml:"bit" json:"bit"`
+	Level int    `toml:"level" json:"level"`
+}
+
+// holds reports whether the bit of v is at the pin's level.
+func (p Pin) holds(v float64) bool {
+	on := uint64(v)&(1<<p.Bit) != 0
+	return on == (p.Level == 1)
+}
+
+// DAC is the DAC part of a dac-ranges driver: the data register (a
+// left-aligned value of Bits bits, Shift bits up), the reference register
+// whose masked value selects a voltage, and the scale from DAC volts to
+// sense volts.
+type DAC struct {
+	DataCh   string             `toml:"data_ch" json:"data_ch"`
+	Shift    uint               `toml:"shift" json:"shift"`
+	Bits     uint               `toml:"bits" json:"bits"`
+	VrefCh   string             `toml:"vref_ch" json:"vref_ch"`
+	VrefMask uint               `toml:"vref_mask" json:"vref_mask"`
+	VrefV    map[string]float64 `toml:"vref_v" json:"vref_v"`
+	Scale    float64            `toml:"scale" json:"scale"`
+}
+
+// Range is one current range: its sense resistor, selected when When holds
+// (the first matching range wins; a range without When always matches).
+type Range struct {
+	When      *Pin    `toml:"when" json:"when,omitempty"`
+	RsenseOhm float64 `toml:"rsense_ohm" json:"rsense_ohm"`
+}
+
+// Boost is the boost converter between battery and LED.
+type Boost struct {
+	Efficiency float64 `toml:"efficiency" json:"efficiency"`
+	IInMaxA    float64 `toml:"i_in_max_a" json:"i_in_max_a"`
+	VinMinV    float64 `toml:"vin_min_v" json:"vin_min_v"`
+	// VinHiccupV is the average cell voltage while the boost hiccups at
+	// its UVLO threshold: it cuts out only after the cell has collapsed
+	// below VinMinV, so the average sits below the threshold.
+	VinHiccupV float64 `toml:"vin_hiccup_v" json:"vin_hiccup_v"`
+}
+
+// LEDRef names the LED model and how many LEDs are in series.
+type LEDRef struct {
+	Model  string `toml:"model" json:"model"`
+	Series int    `toml:"series" json:"series"`
+}
+
+// Thermal holds the two lumped nodes: head (LEDs) and driver board (boost,
+// MCU temperature sensor).
+type Thermal struct {
+	CHeadJPerK          float64 `toml:"c_head_j_per_k" json:"c_head_j_per_k"`
+	CDriverJPerK        float64 `toml:"c_driver_j_per_k" json:"c_driver_j_per_k"`
+	KHeadDriverWPerK    float64 `toml:"k_head_driver_w_per_k" json:"k_head_driver_w_per_k"`
+	KDriverAmbientWPerK float64 `toml:"k_driver_ambient_w_per_k" json:"k_driver_ambient_w_per_k"`
+}
+
+// minTau returns the smallest thermal time constant C/k of the two nodes.
+func (t Thermal) minTau() float64 {
+	head := t.CHeadJPerK / t.KHeadDriverWPerK
+	driver := t.CDriverJPerK / (t.KHeadDriverWPerK + t.KDriverAmbientWPerK)
+	return math.Min(head, driver)
+}
+
+// BatterySlot is what cells a light takes and which one it ships with.
+type BatterySlot struct {
+	Default     string   `toml:"default" json:"default"`
+	FormFactors []string `toml:"form_factors" json:"form_factors"`
+}
+
+// Light is a light model (plant/lights/ID.toml).
+type Light struct {
+	ID      string         `toml:"-" json:"id"`
+	Schema  int            `toml:"schema" json:"-"`
+	Target  string         `toml:"target" json:"target"`
+	Driver  string         `toml:"driver" json:"driver"`
+	Source  string         `toml:"source" json:"source"`
+	DAC     DAC            `toml:"dac" json:"dac"`
+	Enable  map[string]Pin `toml:"enable" json:"enable"`
+	Ranges  []Range        `toml:"ranges" json:"ranges"`
+	Boost   Boost          `toml:"boost" json:"boost"`
+	LED     LEDRef         `toml:"led" json:"led"`
+	Thermal Thermal        `toml:"thermal" json:"thermal"`
+	Battery BatterySlot    `toml:"battery" json:"battery"`
+}
+
+// DriverDACRanges is the only driver kind of this version: a DAC sets the
+// sense voltage, and pins select one of several sense resistors.
+const DriverDACRanges = "dac-ranges"
+
+// LED is an LED model (plant/leds/ID.toml): forward voltage and luminous
+// flux of one LED over its current, and the luminous efficacy of its
+// radiation (lm per optical W) to turn flux into optical power.
+type LED struct {
+	ID     string    `toml:"-" json:"id"`
+	Schema int       `toml:"schema" json:"-"`
+	Source string    `toml:"source" json:"source"`
+	IA     []float64 `toml:"i_a" json:"i_a"`
+	VfV    []float64 `toml:"vf_v" json:"vf_v"`
+	FluxLm []float64 `toml:"flux_lm" json:"flux_lm"`
+	LmPerW float64   `toml:"lm_per_w" json:"lm_per_w"`
+}
+
+// Battery is a cell model (plant/batteries/ID.toml): open-circuit voltage
+// over state of charge, internal resistance (a scalar or a table over the
+// same axis), one RC pair and the capacity.
+type Battery struct {
+	ID         string    `toml:"-" json:"id"`
+	Schema     int       `toml:"schema" json:"-"`
+	Source     string    `toml:"source" json:"source"`
+	FormFactor string    `toml:"form_factor" json:"form_factor"`
+	CapacityAh float64   `toml:"capacity_ah" json:"capacity_ah"`
+	SOC        []float64 `toml:"soc" json:"soc"`
+	OCVV       []float64 `toml:"ocv_v" json:"ocv_v"`
+	RiOhm      *float64  `toml:"ri_ohm" json:"ri_ohm,omitempty"`
+	RiOhmSOC   []float64 `toml:"ri_ohm_soc" json:"ri_ohm_soc,omitempty"`
+	RcROhm     float64   `toml:"rc_r_ohm" json:"rc_r_ohm"`
+	RcTauS     float64   `toml:"rc_tau_s" json:"rc_tau_s"`
+}
+
+// OCV is the open-circuit voltage at state of charge soc (clamped to the
+// curve's ends).
+func (b *Battery) OCV(soc float64) float64 { return interp(b.SOC, b.OCVV, soc, false) }
+
+// Ri is the internal resistance at state of charge soc.
+func (b *Battery) Ri(soc float64) float64 {
+	if b.RiOhm != nil {
+		return *b.RiOhm
+	}
+	return interp(b.SOC, b.RiOhmSOC, soc, false)
+}
+
+// Config is a resolved plant: the light, its LED and the chosen battery,
+// with the start state. It is self-contained (spec.json carries it), so a
+// running instance does not change when a model file is edited.
+type Config struct {
+	Light   Light   `json:"light"`
+	LED     LED     `json:"led"`
+	Battery Battery `json:"battery"`
+	SOC     float64 `json:"soc"`
+	Ambient float64 `json:"ambient"`
+}
+
+// interp is piecewise-linear interpolation of ys over the increasing axis
+// xs. Outside the axis it holds the end values, or with extrapolate it
+// continues the end segments.
+func interp(xs, ys []float64, x float64, extrapolate bool) float64 {
+	n := len(xs)
+	if n == 1 {
+		return ys[0]
+	}
+	i := 1
+	switch {
+	case x <= xs[0]:
+		if !extrapolate {
+			return ys[0]
+		}
+	case x >= xs[n-1]:
+		if !extrapolate {
+			return ys[n-1]
+		}
+		i = n - 1
+	default:
+		for xs[i] < x {
+			i++
+		}
+	}
+	x0, x1, y0, y1 := xs[i-1], xs[i], ys[i-1], ys[i]
+	return y0 + (y1-y0)*(x-x0)/(x1-x0)
+}

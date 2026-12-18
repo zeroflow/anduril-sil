@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -116,6 +117,37 @@ func TestContract(t *testing.T) {
 	}
 	if v := one(t, 1, "up", "Bad_Name", "--target", "fake"); errCode(v) != "invalid_name" {
 		t.Errorf("up bad name: %v", v)
+	}
+	// plant flags: all fail before anything is built or started
+	for _, c := range []struct {
+		code string
+		args []string
+	}{
+		{"invalid_argument", []string{"up", "a", "--plant", "maybe"}},
+		{"invalid_argument", []string{"up", "a", "--vbat", "3.0"}},
+		{"invalid_argument", []string{"up", "a", "--plant", "none", "--battery", "nimh-aa"}},
+		{"value_out_of_range", []string{"up", "a", "--soc", "1.5"}},
+		{"value_out_of_range", []string{"up", "a", "--ambient", "70"}},
+		{"unknown_model", []string{"up", "a", "--battery", "nimh"}},
+		{"battery_incompatible", []string{"up", "a", "--battery", "samsung-50s"}},
+		{"no_light_model", []string{"up", "a", "--target", "fake", "--plant", "on"}},
+		{"value_out_of_range", []string{"set", "ambient=70"}},
+	} {
+		v := one(t, 1, c.args...)
+		if errCode(v) != c.code {
+			t.Errorf("asil %v: %v, want %s", c.args, v, c.code)
+		}
+		d, _ := v["error"].(map[string]any)["detail"].(map[string]any)
+		switch c.code {
+		case "unknown_model":
+			if !strings.Contains(fmt.Sprint(d["candidates"]), "nimh-aa") {
+				t.Errorf("candidates %v", d["candidates"])
+			}
+		case "battery_incompatible":
+			if d["form_factor"] != "21700" || !strings.Contains(fmt.Sprint(d["accepted"]), "14500") {
+				t.Errorf("detail %v", d)
+			}
+		}
 	}
 
 	// --quiet success: stdout one value, stderr empty

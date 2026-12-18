@@ -42,7 +42,7 @@ type CLI struct {
 	Down   DownCmd   `cmd:"" help:"Stop an instance (stopped:false when it was not running)."`
 	Status StatusCmd `cmd:"" help:"Print an instance's status."`
 	List   ListCmd   `cmd:"" help:"List the live instances."`
-	Set    SetCmd    `cmd:"" help:"Set inputs (button, vbat, temp) at one sim time: asil set vbat=3.2 temp=45."`
+	Set    SetCmd    `cmd:"" help:"Set inputs (button, vbat, temp; ambient with a plant) at one sim time: asil set vbat=3.2 temp=45."`
 	Press  PressCmd  `cmd:"" help:"Press the button in click notation: NC (N clicks) or NH (N-1 clicks and a hold), N 1..20."`
 	Step   StepCmd   `cmd:"" help:"Advance sim time of a manual instance (Go duration: 8s, 100ms)."`
 	Watch  WatchCmd  `cmd:"" help:"Follow an instance as NDJSON: a snapshot line, one line per event, a stopped line."`
@@ -259,14 +259,18 @@ func parseMs(flag, s string) (int64, error) {
 type UpCmd struct {
 	Name string `arg:"" optional:"" help:"Instance name."`
 	InstanceFlag
-	Target      string  `default:"hank/emisar-d3aa" help:"Firmware target (fake: the fork's test firmware)."`
-	FW          string  `name:"fw" help:"Use this firmware binary instead of building --target."`
-	Manual      bool    `help:"Manual time: sim time moves only on step and press."`
-	Speed       float64 `default:"1" help:"Real-time speed factor (0.01 to 1000)."`
-	VBat        float64 `name:"vbat" default:"3.7" help:"Battery voltage at boot (V)."`
-	Temp        float64 `default:"25" help:"Temperature at boot (C)."`
-	FreshEEPROM bool    `name:"fresh-eeprom" help:"Start from an erased EEPROM (also allows a target change)."`
-	WallLimit   string  `default:"10s" help:"The firmware's --wall-limit (whole seconds, 0 = off)."`
+	Target      string   `default:"hank/emisar-d3aa" help:"Firmware target (fake: the fork's test firmware)."`
+	FW          string   `name:"fw" help:"Use this firmware binary instead of building --target."`
+	Manual      bool     `help:"Manual time: sim time moves only on step and press."`
+	Speed       float64  `default:"1" help:"Real-time speed factor (0.01 to 1000)."`
+	Plant       string   `default:"auto" enum:"auto,on,none" help:"Plant: auto (on when the target has a light model), on or none (fixed vbat and temp)."`
+	Battery     string   `help:"Plant: battery model id (default: the light model's)."`
+	SOC         *float64 `name:"soc" help:"Plant: state of charge at boot, 0 to 1 (default 1)."`
+	Ambient     *float64 `help:"Plant: ambient temperature, -40 to 60 C (default 25)."`
+	VBat        *float64 `name:"vbat" help:"Without a plant: battery voltage at boot (V, default 3.7)."`
+	Temp        *float64 `help:"Without a plant: temperature at boot (C, default 25)."`
+	FreshEEPROM bool     `name:"fresh-eeprom" help:"Start from an erased EEPROM (also allows a target change)."`
+	WallLimit   string   `default:"10s" help:"The firmware's --wall-limit (whole seconds, 0 = off)."`
 }
 
 // Run implements `asil up`.
@@ -287,6 +291,7 @@ func (c *UpCmd) Run(env *runEnv) error {
 	}
 	res, err := lifecycle.Up(env.context, lifecycle.UpOptions{
 		Name: name, Target: c.Target, FW: c.FW, Manual: c.Manual, Speed: c.Speed,
+		Plant: c.Plant, Battery: c.Battery, SOC: c.SOC, Ambient: c.Ambient,
 		VBat: c.VBat, Temp: c.Temp, FreshEEPROM: c.FreshEEPROM, WallLimitS: int((ms + 999) / 1000),
 	})
 	env.result = res
@@ -364,7 +369,7 @@ func (c *ListCmd) Run(env *runEnv) error {
 
 // SetCmd is `asil set`.
 type SetCmd struct {
-	Values []string `arg:"" help:"CH=V pairs: button (0/1), vbat (V), temp (C)."`
+	Values []string `arg:"" help:"CH=V pairs: button (0/1), vbat (V), temp (C); with a plant ambient (C) instead of vbat and temp."`
 	InstanceFlag
 }
 

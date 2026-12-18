@@ -24,6 +24,7 @@ import (
 
 	"github.com/zeroflow/anduril-sil/internal/apperr"
 	"github.com/zeroflow/anduril-sil/internal/clock"
+	"github.com/zeroflow/anduril-sil/internal/plant"
 )
 
 // MaxNameLen is the longest instance name.
@@ -213,6 +214,8 @@ type RunFile struct {
 	Target   string  `json:"target"`
 	Mode     string  `json:"mode"`
 	Speed    float64 `json:"speed"`
+	// Plant is the resolved plant; nil without one.
+	Plant *plant.Summary `json:"plant,omitempty"`
 }
 
 // WriteRunFile writes run.json atomically (tmp + rename, 0600).
@@ -341,6 +344,9 @@ type Spec struct {
 	EEPROM string `json:"eeprom"`
 	// Args are extra firmware arguments (tests).
 	Args []string `json:"args,omitempty"`
+	// Plant is the resolved plant (models and start state); nil runs
+	// without one, with VBat and Temp fixed.
+	Plant *plant.Config `json:"plant,omitempty"`
 }
 
 // WriteSpec writes spec.json into the run dir.
