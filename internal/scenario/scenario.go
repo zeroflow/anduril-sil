@@ -116,6 +116,9 @@ type Options struct {
 	Args []string
 	// Stderr receives the firmware's stderr; nil captures it into End.Stderr.
 	Stderr io.Writer
+	// Hello, when set, receives the firmware's hello once the handshake is
+	// done (asil run reports its target and commit).
+	Hello *bus.Hello
 }
 
 // Run starts fw, plays the scenario and writes the trace. It returns how the
@@ -137,6 +140,9 @@ func Run(ctx context.Context, fw string, sc *Scenario, trace io.Writer, opt Opti
 	if err := s.Start(ctx, exec.CommandContext(ctx, fw, args...)); err != nil {
 		end, _ := s.Stop()
 		return end, err
+	}
+	if opt.Hello != nil {
+		*opt.Hello = s.Hello()
 	}
 
 	endUs := sc.EndMs * 1000

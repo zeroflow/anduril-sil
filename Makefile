@@ -4,7 +4,11 @@
 
 TARGET ?= hank/emisar-d3aa
 
-.PHONY: fw fw-ubsan test-c test e2e check-avr
+.PHONY: asil fw fw-ubsan test-c test e2e check-avr
+
+# the asil command line
+asil:
+	go build -o build/asil ./cmd/asil
 
 # host firmware for TARGET, plain and with UBSan
 fw:

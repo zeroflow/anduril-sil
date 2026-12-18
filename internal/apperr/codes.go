@@ -1,0 +1,52 @@
+package apperr
+
+// Registry lists every error code the asil CLI and its libraries emit, with its exit class
+// (ExitFailed = 1 user-fixable, ExitInfra = 2 infrastructure). Success is the only exit 0.
+//
+// Scripts branch on the code and the exit class, so this is the single list:
+// TestRegistryMatchesCallSites scans internal/ and cmd/ and fails when a call site uses an
+// unregistered code, a different class, both classes, a non-literal code, or when a registered
+// code is no longer used.
+var Registry = map[string]int{
+	// Exit 1: the user can fix it (bad name or argument, wrong state).
+	"already_running":    ExitFailed,
+	"button_busy":        ExitFailed,
+	"firmware_ended":     ExitFailed, // asil run: the firmware ended with a reason other than bye
+	"halted":             ExitFailed,
+	"instance_ambiguous": ExitFailed,
+	"instance_busy":      ExitFailed,
+	"invalid_argument":   ExitFailed,
+	"invalid_name":       ExitFailed,
+	"invalid_scenario":   ExitFailed,
+	"not_running":        ExitFailed,
+	"repo_not_found":     ExitFailed, // set ASIL_REPO or run inside the repo
+	"stopping":           ExitFailed,
+	"target_mismatch":    ExitFailed,
+	"unknown_channel":    ExitFailed,
+	"value_out_of_range": ExitFailed,
+	"wrong_mode":         ExitFailed,
+
+	// Exit 2: infrastructure (build, sockets, files, internal failures).
+	"build_failed":           ExitInfra,
+	"control_error":          ExitInfra,
+	"control_listen_failed":  ExitInfra,
+	"control_unreachable":    ExitInfra,
+	"firmware_start_failed":  ExitInfra,
+	"identity_corrupt":       ExitInfra,
+	"identity_failed":        ExitInfra,
+	"internal":               ExitInfra,
+	"lock_failed":            ExitInfra,
+	"no_home":                ExitInfra,
+	"run_dir_failed":         ExitInfra,
+	"run_file_failed":        ExitInfra,
+	"run_file_invalid":       ExitInfra,
+	"run_file_unreadable":    ExitInfra,
+	"runtime_dir_unreadable": ExitInfra,
+	"serve_failed":           ExitInfra,
+	"socket_path_too_long":   ExitInfra,
+	"spec_invalid":           ExitInfra,
+	"spec_unreadable":        ExitInfra,
+	"stop_timeout":           ExitInfra,
+	"too_many_streams":       ExitInfra,
+	"unsafe_runtime_dir":     ExitInfra,
+}
