@@ -1,0 +1,58 @@
+# SiL bench CI (design D11): unit and end-to-end tests, then the suite of
+# every target in the matrix with its reports as artifact and job summary.
+name: sil
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Go vet and unit tests
+        run: make test
+      - name: C unit tests and codec vectors
+        run: make test-c
+      - name: End-to-end tests
+        run: make e2e
+
+  sil:
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [hank/emisar-d3aa]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: Artifact name
+        id: name
+        env:
+          TARGET: ${{ matrix.target }}
+        run: echo "artifact=sil-${TARGET//\//-}" >> "$GITHUB_OUTPUT"
+      - name: asil check
+        env:
+          TARGET: ${{ matrix.target }}
+        run: go run ./cmd/asil check --target "$TARGET" --out sil-out
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f sil-out/summary.md ]; then
+            cat sil-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "asil check wrote no summary (it failed before the suite ran); see the step log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload the reports
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.name.outputs.artifact }}
+          path: sil-out/
+          if-no-files-found: warn

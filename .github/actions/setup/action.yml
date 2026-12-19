@@ -1,0 +1,54 @@
+name: setup
+description: >-
+  Check out the Anduril fork commit pinned in anduril.lock into anduril/,
+  install the Atmel DFP (cached), set up Go and export ANDURIL_DIR.
+runs:
+  using: composite
+  steps:
+    - name: Read anduril.lock
+      id: lock
+      shell: bash
+      run: |
+        url=$(sed -n 's/^url = //p' anduril.lock)
+        commit=$(sed -n 's/^commit = //p' anduril.lock)
+        if [ -z "$url" ] || [ -z "$commit" ]; then
+          echo "::error file=anduril.lock::anduril.lock needs url and commit"
+          exit 1
+        fi
+        repo=${url#https://github.com/}
+        repo=${repo%.git}
+        echo "repository=$repo" >> "$GITHUB_OUTPUT"
+        echo "commit=$commit" >> "$GITHUB_OUTPUT"
+        echo "fork $repo @ $commit"
+
+    - name: Check out the fork
+      uses: actions/checkout@v7
+      with:
+        repository: ${{ steps.lock.outputs.repository }}
+        ref: ${{ steps.lock.outputs.commit }}
+        path: anduril
+
+    - name: Cache the Atmel DFP
+      id: dfp
+      uses: actions/cache@v6
+      with:
+        path: anduril/arch/dfp
+        key: dfp-${{ runner.os }}-${{ hashFiles('anduril/bin/dfp-install.sh') }}
+
+    - name: Install the Atmel DFP
+      if: steps.dfp.outputs.cache-hit != 'true'
+      shell: bash
+      working-directory: anduril
+      run: |
+        sudo apt-get -qqy update
+        sudo apt-get -qqy install unzip wget
+        ./make dfp
+
+    - name: Set up Go
+      uses: actions/setup-go@v7
+      with:
+        go-version-file: go.mod
+
+    - name: Point the build at the fork
+      shell: bash
+      run: echo "ANDURIL_DIR=$GITHUB_WORKSPACE/anduril" >> "$GITHUB_ENV"

@@ -64,7 +64,7 @@
 
 ## 9. GitHub Actions (sil-ci)
 
-- [ ] 9.1 Write `.github/workflows/sil.yml` (D11):
+- [x] 9.1 Write `.github/workflows/sil.yml` (D11):
   - triggers: push to `main`/`claude/main`, pull requests, `workflow_dispatch`
   - job `test`
   - job `sil` with the matrix `[hank/emisar-d3aa]`
