@@ -72,8 +72,8 @@
   - artifact `sil-<target>` with `if: always()`, and `summary.md` to `$GITHUB_STEP_SUMMARY`
 
   Verify that `actionlint` (or a YAML lint, if actionlint is unavailable) passes.
-- [ ] 9.2 **Checkpoint:** push `claude/main` and run the workflow. Verify on the run page that both jobs pass, that the job summary shows the counts and the known chatter issue, and that the artifact holds `verdict.json` and the traces.
-- [ ] 9.3 Check the failure path on a throwaway branch: a ramp-table patch through a lock pointing at a test commit, or a temporarily edited golden. Verify that the `sil` job fails, that the summary names the golden and channel, and that the artifact is still uploaded. Delete the branch afterwards.
+- [x] 9.2 **Checkpoint:** push `claude/main` and run the workflow. Verify on the run page that both jobs pass, that the job summary shows the counts and the known chatter issue, and that the artifact holds `verdict.json` and the traces.
+- [x] 9.3 Check the failure path on a throwaway branch: a ramp-table patch through a lock pointing at a test commit, or a temporarily edited golden. Verify that the `sil` job fails, that the summary names the golden and channel, and that the artifact is still uploaded. Delete the branch afterwards.
 
 ## 10. Documentation and integration
 
