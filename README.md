@@ -25,8 +25,9 @@ Three parts:
   (`internal/plant`, models in [`plant/`](plant/README.md)), the `asil`
   command line (`cmd/asil`), and the e2e tests in `e2e/`.
 
-Background: [`docs/initial-idea.md`](docs/initial-idea.md). The change that
-built this is `openspec/changes/p1-host-firmware-d3aa`.
+Background: [`docs/initial-idea.md`](docs/initial-idea.md). The changes that
+built this are under `openspec/changes/` (P1 host firmware and `asil`, P2
+plant, P3 suite and CI).
 
 ## Prerequisites
 
@@ -48,11 +49,16 @@ built this is `openspec/changes/p1-host-firmware-d3aa`.
 | `make test-c` | The fork's C unit tests (runtime under ASan+UBSan) and the C codec test against `protocol/vectors/frames.tsv`, on the pinned commit. |
 | `make test` | `go vet` and the Go unit tests: codec vectors, the lockstep session and the scenario driver against the fork's fake test firmware. |
 | `make e2e` | End-to-end scenarios against the real D3AA firmware. |
-| `make check-avr` | Build `TARGET` with avr-gcc from trunk `71fe301` and from the lock commit, and compare the hex files byte for byte. |
+| `make check-avr` | Build `TARGET` with avr-gcc from the fork's `trunk` branch (upstream) and from the lock commit, and compare the hex files byte for byte. |
 
 The build reads the fork only through `git archive` of the pinned commit:
 it never changes the checkout's working tree, index or branch. To test a
-new fork commit, put its hash into `anduril.lock`.
+new fork commit, put its hash into `anduril.lock`. The lock's `url` line
+names the public fork that holds the commit; CI checks it out from there,
+and build errors name it when the local checkout lacks the commit.
+`bin/build-fw.sh TARGET --patch FILE [--reverse]` builds the lock commit
+with a patch applied (`patch -p1`), into `build/<sha>/<target>+p<hash>/`;
+the suite's bug replays use it.
 
 The firmware's own command line (`--bus`, `--eeprom`, `--wall-limit`,
 `--test-no-adc`) is documented in the fork's `arch/host/README.md`.
@@ -95,6 +101,7 @@ build/asil run e2e/testdata/d3aa-click.json --trace build/click.ndjson
 | `press SEQ` | Press the button in click notation (below). |
 | `step DURATION` | Manual mode only: advance sim time by a Go duration (`100ms`, `8s`). |
 | `watch [NAME]` | A `snapshot` line, then one line per event (`in`, `out`, `boot`, `end`, `phase`), then a `stopped` line. `--kind in,out`, `--ch PATTERN` (shell pattern), `--count N`. |
+| `check` | Run a target's suite (below): `--target` (default `hank/emisar-d3aa`), `--out DIR` (required), `--update-golden`, `--only NAME` (one scenario with its replays, or one replay). Exits 0 when every check passes or is a known issue, else 1 with `checks_failed`; a target without a suite fails with `no_suite`. |
 | `run SCENARIO --trace FILE` | Run a scenario file without an instance and write the NDJSON trace (the replacement of the former `cmd/asil-drive`). Flags: `--target`, `--fw`, `--grant-us`, `--eeprom`, `--test-no-adc`; the firmware's stderr goes to `FILE.stderr`. An end other than `bye` exits 1 with `firmware_ended`. |
 
 **Which instance.** An instance command takes the name as a positional
@@ -129,6 +136,117 @@ removed on `down`.
 `bin/build-fw.sh`. The repo is `$ASIL_REPO` if set, else the first directory
 with `anduril.lock` and `go.mod` above the working directory, else above
 the `asil` executable.
+
+## Scenario files and debug channels
+
+A scenario file (`asil run`, the suite) sets the inputs at t = 0
+(`initial`), changes them at given sim times (`events`, `t_ms`), and ends
+at `end_ms`. Two optional blocks:
+
+- `"plant": {...}` runs the plant (below).
+- `"env": {"adc_noise_lsb": 2, "seed": 1}` adds seeded gaussian noise to
+  every ADC sample: sigma in LSB (0 to 1000), seed an integer. The same
+  seed gives the same trace. Realistic ADC noise (2 to 4 LSB) is averaged
+  away by the firmware; slow variation of the cell voltage is better
+  modelled with `vbat` events (the suite's `aux-chatter` scenario does).
+
+Next to the registers, the host firmware reports two debug channels,
+sampled at the start of every step:
+
+- `dbg.state`: the name of the current UI state function (`off_state`,
+  `steady_state`, `lockout_state`, ...), a string channel: trace lines carry
+  `"s"` instead of `"v"`. The names come from a table generated at build
+  time from the preprocessed sources; the UI code is unchanged.
+- `dbg.level`: the current ramp level (`actual_level`, 0 when off).
+
+## Suite (`asil check`)
+
+`asil check` runs everything the bench checks for a target and writes the
+results to `--out`:
+
+```sh
+make asil
+build/asil check --out build/sil-out                    # the D3AA suite
+build/asil check --out build/sil-out --only on-off      # one scenario and its replays
+build/asil check --out build/sil-out --update-golden    # rewrite differing goldens
+```
+
+1. Build the target's firmware from the lock.
+2. Run every scenario of `suite/<target>/suite.toml`. After a scenario's
+   end, the runner clicks out of the state it ended in until `dbg.state` is
+   `off_state`: a state listed in the manifest's `[escape]` table gets its
+   action; another state first gets 5 s without input (it may be passing,
+   like the power-off fade), then the default action (`1C`).
+3. Check the invariants on every trace: `level_zero` (`dbg.level` 0 means
+   no commanded LED current), `sleep_off` (boost off and no current in
+   standby and power-down), `power_off` (the enable pins drop only while
+   the output clamp holds), `never_stuck` (back in `off_state` within 30 s
+   after the scenario), and `aux_chatter` on scenarios marked `chatter`
+   (at most one aux colour change per 60 s window from 60 s on).
+4. Compare the goldens of the scenarios marked `golden`.
+5. Apply the known issues and run the bug replays.
+
+The output directory holds `verdict.json` (every check), `junit.xml` (one
+test case per check), `summary.md` (counts, failures with the differing
+golden channels, known issues, replays) and `traces/` (the NDJSON trace of
+every scenario, escape included). Two runs on the same lock give identical
+files.
+
+Layout:
+
+```
+suite/
+  hank/emisar-d3aa/
+    suite.toml          # scenarios, golden and chatter flags, escape table
+    scenarios/*.json    # scenario files (format above)
+    golden/*.ndjson     # projected traces of the golden scenarios
+  known-issues.toml     # expected violations on the lock commit
+  replays/*.toml        # bug replays
+  patches/*.patch       # the patches the replays apply
+```
+
+How to add:
+
+- **A scenario:** put `scenarios/NAME.json` in the target's directory and a
+  `[[scenario]]` entry with `name = "NAME"` into `suite.toml`. If the run
+  ends in a state that 5 s and `1C` do not leave, add it to `[escape]`.
+- **A golden:** set `golden = true` on the entry and run `asil check
+  --update-golden`; review the new file under `golden/` and commit it. A
+  golden holds the trace without clock and ADC registers and `sleep`, one
+  line per channel per sim time. Scenarios with a plant have no golden.
+  After a lock bump, `--update-golden` plus `git diff suite/` is the
+  review of what changed.
+- **A replay:** cut the fix (or the bug) as a patch from the fork, for
+  example `git -C ~/anduril-fork diff A B -- ui/ > suite/patches/NAME.patch`,
+  and write `suite/replays/NAME.toml` with `target`, `scenario`,
+  `invariant`, `patch`, `direction` (`forward` or `reverse`), `bug` (`lock`
+  or `patched`: the build that has the bug) and `reference`. The replay
+  passes only if the invariant is violated on the build with the bug and
+  holds on the other. A patch that no longer applies fails the replay with
+  `patch_failed` and leaves the rest of the suite running.
+- **A known issue:** an `[[issue]]` in `suite/known-issues.toml` with
+  `target`, `scenario`, `invariant`, `reason` and `reference`. A matching
+  violation is reported as `known` and does not fail the suite. When it no
+  longer occurs, the entry is `stale` and fails the suite until it is
+  removed.
+
+The D3AA suite has two replays: `aux-chatter-canary` (the open aux colour
+chatter, with the hysteresis fix from fork branch
+`fix-aux-voltage-hysteresis`; also the one known issue) and
+`post-off-flash-4154e46` (upstream's post-off flash fix, reversed).
+
+## CI
+
+`.github/workflows/sil.yml` runs on every push and pull request. Both jobs
+check out the fork commit from the lock's `url` into `anduril/`, restore or
+install the Atmel DFP, and set `ANDURIL_DIR`
+(`.github/actions/setup`).
+
+- `test`: `make test`, `make test-c`, `make e2e`.
+- `sil`: `asil check` for every target of the matrix (now
+  `hank/emisar-d3aa`). The reports are uploaded as the artifact
+  `sil-<target with / as ->` and `summary.md` becomes the job summary, also
+  when checks fail.
 
 ## Plant
 

@@ -77,7 +77,7 @@
 
 ## 10. Documentation and integration
 
-- [ ] 10.1 Update `README.md`: `asil check`, the suite layout, how to add a scenario, golden, replay or known issue, the scenario `env` block, the `dbg.*` channels, the lock `url`, and the CI workflow. Verify that every README command runs as written.
+- [x] 10.1 Update `README.md`: `asil check`, the suite layout, how to add a scenario, golden, replay or known issue, the scenario `env` block, the `dbg.*` channels, the lock `url`, and the CI workflow. Verify that every README command runs as written.
 - [ ] 10.2 Run the full local gate: `make test`, `make test-c`, `make e2e`, `asil check` twice with identical `verdict.json`, and `openspec validate p3-invariants-ci-d3aa --strict`. Verify that all pass.
 
 ## Workflow follow-up

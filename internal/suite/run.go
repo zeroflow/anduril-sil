@@ -247,6 +247,7 @@ func (s *Suite) Run(ctx context.Context, out string, opt Options) (*Verdict, err
 	}
 	wg.Wait()
 
+	_ = os.RemoveAll(filepath.Join(out, "traces")) // no traces left over from an earlier run
 	if err := os.MkdirAll(filepath.Join(out, "traces"), 0o755); err != nil {
 		return nil, err
 	}
