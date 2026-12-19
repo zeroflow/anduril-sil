@@ -1,0 +1,90 @@
+# Spec Delta
+
+## Purpose
+
+One command that runs everything the bench checks for a target, with
+known open bugs accounted for, and leaves machine- and human-readable
+results for CI and for people.
+
+## ADDED Requirements
+
+### Requirement: Suite manifest per target
+
+Each target in the suite SHALL have a manifest in anduril-sil. It SHALL
+list the scenarios, which of them have goldens, the extra invariants per
+scenario (such as aux colour chatter), and the escape actions per UI
+state. The default invariants SHALL apply to every scenario.
+
+#### Scenario: Manifest for the D3AA
+
+- **WHEN** the suite runs for `hank/emisar-d3aa`
+- **THEN** it runs every scenario of the D3AA manifest, with the default invariants on all of them and the chatter check on the scenarios marked for it
+
+#### Scenario: Target without a manifest
+
+- **WHEN** the suite runs for a target without a manifest
+- **THEN** it fails with `no_suite` and exit status 1
+
+### Requirement: Run the suite
+
+`asil check` SHALL build the target's firmware from the lock, run every
+manifest scenario, check the invariants and goldens, apply the known
+issues and run the target's replays. It SHALL write all results to the
+`--out` directory.
+
+#### Scenario: All checks pass
+
+- **WHEN** `asil check --target hank/emisar-d3aa --out sil-out` runs on the lock commit
+- **THEN** the exit status is 0, stdout holds one JSON object with the counts of passed, known and failed checks, and `sil-out` holds the verdict, JUnit XML, Markdown summary and the traces
+
+#### Scenario: A check fails
+
+- **WHEN** any invariant, golden or replay fails, or a known issue is stale
+- **THEN** the exit status is 1, `error.code` is `checks_failed`, `error.detail` holds the counts and the verdict path, and the output directory is complete
+
+### Requirement: Known issues
+
+A known issue SHALL name a target, a scenario, an invariant, a reason and
+a reference. A violation that matches a known issue SHALL be reported as
+`known` and SHALL NOT fail the suite. A known issue whose violation does
+not occur SHALL be reported as `stale` and SHALL fail the suite.
+
+#### Scenario: Open upstream chatter
+
+- **GIVEN** a known issue for the D3AA chatter scenario and the chatter invariant, referencing the canary replay
+- **WHEN** the suite runs on the lock commit
+- **THEN** the violation is reported as `known` and the suite does not fail because of it
+
+#### Scenario: Upstream fixed it
+
+- **WHEN** the lock moves to a commit where the chatter no longer occurs
+- **THEN** the known issue is reported as `stale` and the suite fails until the entry is removed
+
+### Requirement: Report files
+
+The output directory SHALL hold:
+
+- `verdict.json`: every check, its status (`pass`, `fail`, `known`, `stale`) and its details
+- `junit.xml`: one test case per check
+- `summary.md`: a Markdown summary with counts, failures first, then known issues and changed goldens
+- `traces/`: the NDJSON trace of every run
+
+#### Scenario: Summary content
+
+- **WHEN** a run has one failing golden and one known issue
+- **THEN** `summary.md` starts with the counts, lists the failing golden with its differing channels, then the known issue with its reason and reference
+
+#### Scenario: JUnit for CI tools
+
+- **WHEN** the suite has run
+- **THEN** `junit.xml` parses as JUnit XML with one test case per invariant per scenario, per golden and per replay, and failed cases carry the violation report
+
+### Requirement: Deterministic suite
+
+Two suite runs on the same commit, manifest and lock SHALL give the same
+verdict and byte-identical traces.
+
+#### Scenario: Repeat
+
+- **WHEN** `asil check` runs twice for the D3AA
+- **THEN** `verdict.json` and every file under `traces/` are identical between the runs
