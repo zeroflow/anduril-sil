@@ -1,6 +1,7 @@
 # Anduril fork commit that anduril-sil builds and tests (bin/build-fw.sh).
 # repo: the fork checkout; ANDURIL_DIR overrides it. The build reads the
-# commit with git archive and never touches the checkout.
+# commit with git archive and never touches the checkout. url: the public
+# fork that holds the commit (CI checks it out from there).
 repo = ~/anduril-fork
 url = https://github.com/zeroflow/anduril.git
 commit = e6ec6f07abc3cd60617cfb265760fe909a10f3dd
