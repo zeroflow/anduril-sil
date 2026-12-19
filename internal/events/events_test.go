@@ -80,6 +80,24 @@ func TestSlowSubscriberNeverBlocksAndLagsOnce(t *testing.T) {
 	}
 }
 
+// Events lost right before Close are still reported: the stream ends with
+// a lagged marker (asil-watch "Slow readers and stream end").
+func TestLaggedAtClose(t *testing.T) {
+	b := newBroker(2)
+	s, _ := b.Subscribe(nil)
+	for i := 0; i < 5; i++ {
+		b.Publish(Event{T: int64(i), K: "out"})
+	}
+	b.Close()
+	var got []Event
+	for ev := range s.C() {
+		got = append(got, ev)
+	}
+	if len(got) != 3 || got[2].K != "lagged" || got[2].Dropped != 3 || got[2].Seq != 5 || got[2].T != 4 {
+		t.Fatalf("got %+v, want two events and lagged(3) at seq 5", got)
+	}
+}
+
 func TestKindFilterNeverDropsLagged(t *testing.T) {
 	b := newBroker(2)
 	s, err := b.Subscribe([]string{"out"})

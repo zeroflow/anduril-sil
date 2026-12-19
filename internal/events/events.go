@@ -18,8 +18,9 @@ import (
 const (
 	// MaxSubscribers is how many streams one instance serves at once.
 	MaxSubscribers = 16
-	// SubscriberBuffer is the size of each subscriber's queue.
-	SubscriberBuffer = 1024
+	// SubscriberBuffer is the size of each subscriber's queue. One manual
+	// step of 10 s with the dbg.* channels publishes over 1000 events.
+	SubscriberBuffer = 8192
 )
 
 // Kinds are the change events the driver publishes. The stream also carries
@@ -186,7 +187,8 @@ func (s *Sub) offer(ev Event) {
 	if s.dropped > 0 {
 		need = 2 // the lagged marker and the event
 	}
-	if cap(s.ch)-len(s.ch) < need {
+	// the last slot of the queue is reserved for the lagged marker at Close
+	if cap(s.ch)-1-len(s.ch) < need {
 		s.dropped++
 		s.lastDropSeq, s.lastDropT = ev.Seq, ev.T
 		return
@@ -220,7 +222,7 @@ func (b *Broker) Subscribe(kinds []string) (*Sub, error) {
 	if len(b.subs) >= MaxSubscribers {
 		return nil, ErrTooMany
 	}
-	s := &Sub{b: b, ch: make(chan Event, b.buf), start: b.seq}
+	s := &Sub{b: b, ch: make(chan Event, b.buf+1), start: b.seq} // +1: the reserved slot (offer)
 	if len(kinds) > 0 {
 		s.kinds = make(map[string]bool, len(kinds))
 		for _, k := range kinds {
@@ -242,6 +244,9 @@ func (b *Broker) Close() {
 	b.closed = true
 	for s := range b.subs {
 		s.closed = true
+		if s.dropped > 0 { // events lost at the end are reported too (the reserved slot)
+			s.ch <- Event{T: s.lastDropT, K: "lagged", Seq: s.lastDropSeq, Dropped: s.dropped}
+		}
 		close(s.ch)
 	}
 	b.subs = map[*Sub]struct{}{}

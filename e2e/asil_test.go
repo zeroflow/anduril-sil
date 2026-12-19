@@ -197,7 +197,8 @@ func traceLines(lines []obj) []scenario.Line {
 		}
 		ch, _ := l["ch"].(string)
 		v, _ := l["v"].(float64)
-		out = append(out, scenario.Line{T: num(l, "t"), K: k, Ch: ch, V: v})
+		str, _ := l["s"].(string) // string channels (dbg.state)
+		out = append(out, scenario.Line{T: num(l, "t"), K: k, Ch: ch, V: v, S: str})
 	}
 	return out
 }
@@ -239,6 +240,11 @@ func playManual(t *testing.T, name, file string, upArgs ...string) run {
 	}
 	// The boot inputs (seq 1..3, t=0, in the order vbat, temp, button) are
 	// published before up returns, so the watch sees them in its snapshot.
+	for _, l := range lines {
+		if l["k"] == "lagged" {
+			t.Fatalf("watch lagged: %v (the subscriber queue is too small for one step)", l)
+		}
+	}
 	ins, _ := w.Snap["inputs"].(obj)
 	var boot []scenario.Line
 	for _, ch := range []string{"vbat", "temp", "button"} {
