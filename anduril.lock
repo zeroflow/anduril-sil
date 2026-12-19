@@ -2,4 +2,5 @@
 # repo: the fork checkout; ANDURIL_DIR overrides it. The build reads the
 # commit with git archive and never touches the checkout.
 repo = ~/anduril-fork
+url = https://github.com/zeroflow/anduril.git
 commit = e6ec6f07abc3cd60617cfb265760fe909a10f3dd

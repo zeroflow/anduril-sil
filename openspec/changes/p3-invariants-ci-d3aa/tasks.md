@@ -5,8 +5,8 @@
 - [x] 1.1 In the fork, fetch `ToyKeeper/anduril` and fast-forward `trunk` to upstream (`4154e46` or later). Tag the current `sil-host` tip `04a0c1b` as `sil-host-p2`. Verify that `git log trunk -1` shows the upstream head and that the tag resolves to `04a0c1b`.
 - [x] 1.2 Rebase `sil-host` onto `trunk`. Resolve conflicts in their own commits, if any. Verify that `bin/build-fw.sh --test` passes, that `bin/check-avr-identical.sh hank/emisar-d3aa` passes, and that `make e2e` passes with `ANDURIL_DIR` pointing at the rebased tip, before the lock moves.
 - [x] 1.3 Check the rebased branch and the tag for LAN addresses, hostnames and home paths in files and commit messages. Verify that the check (a grep over `git log -p trunk..sil-host`) is clean or that the findings are fixed.
-- [ ] 1.4 **Checkpoint:** ask the user before pushing `sil-host` (force, after the rebase), `trunk` and the tag to gitea. Verify the push with `git ls-remote gitea`.
-- [ ] 1.5 **Checkpoint:** the user creates the public GitHub fork of `ToyKeeper/anduril` (or approves `gh repo fork`). Then push `trunk`, `sil-host` and `sil-host-p2` to it. Verify that `git ls-remote https://github.com/<owner>/anduril.git` lists the three refs.
+- [x] 1.4 **Checkpoint:** ask the user before pushing `sil-host` (force, after the rebase), `trunk` and the tag to gitea. Verify the push with `git ls-remote gitea`.
+- [x] 1.5 **Checkpoint:** the user creates the public GitHub fork of `ToyKeeper/anduril` (or approves `gh repo fork`). Then push `trunk`, `sil-host` and `sil-host-p2` to it. Verify that `git ls-remote https://github.com/<owner>/anduril.git` lists the three refs.
 
 ## 2. Fork: board table, ADC noise, debug channels (mcu-runtime, sim-bus-lockstep)
 
@@ -14,7 +14,7 @@
 - [x] 2.2 Add `--adc-noise SIGMA --seed N` (D3: splitmix64, Irwin-Hall in fixed point, one draw per accumulated sample, round and clamp per sample, no draw at sigma 0). Verify C unit tests: same seed gives the same sequence, sigma 0 gives results identical to no option, the sample mean and spread are within tolerance over 10 000 draws, and results are clamped at 0 and 4095.
 - [x] 2.3 Generate `gen/host_dbg.c` from the preprocessed TU (state function definitions) and compile the firmware through the wrapper TU (D4). The runtime samples `host_dbg_state()`/`host_dbg_level()` at each time point and emits `dbg.state`/`dbg.level` on change, listed last in `chan`. Verify that `firmware.nm` still shows the TSan hook check passing, that a C unit test of the extractor covers static and non-static definitions and `#ifdef`'d-out states, and that the AVR hex check still passes.
 - [x] 2.4 Document the board table, the noise options and the debug channels in `arch/host/README.md`. Verify that the documented `build-host.sh` and `anduril-host` invocations run as written.
-- [ ] 2.5 **Checkpoint:** commit the fork work and ask before pushing `sil-host` to gitea and to the GitHub fork. Then set `anduril.lock` to the new commit and add `url = https://github.com/<owner>/anduril.git`. Verify that `bin/build-fw.sh hank/emisar-d3aa` builds and that the build record names the commit.
+- [x] 2.5 **Checkpoint:** commit the fork work and ask before pushing `sil-host` to gitea and to the GitHub fork. Then set `anduril.lock` to the new commit and add `url = https://github.com/<owner>/anduril.git`. Verify that `bin/build-fw.sh hank/emisar-d3aa` builds and that the build record names the commit.
 
 ## 3. anduril-sil builds and scenarios (host-firmware-build, sim-bus-lockstep)
 
