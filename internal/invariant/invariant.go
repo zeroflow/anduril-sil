@@ -159,22 +159,21 @@ func sortedEnable(light *plant.Light) []string {
 	return names
 }
 
-// CheckSleepOff: in standby or power-down every enable pin is inactive and
-// the commanded LED current is 0.
+// CheckSleepOff: in standby or power-down the boost enable pin (if the
+// light model declares one) is inactive and the commanded LED current is 0.
+// Other enable pins may rest at their enabling level (the D3AA's IN- NFET
+// is released whenever the light is idle).
 func CheckSleepOff(lines []scenario.Line, light *plant.Light, m Meta) Verdict {
 	v := pass(SleepOff, m)
 	Frames(lines, func(t int64, st *State) bool {
 		if s := st.V["sleep"]; s != 2 && s != 3 {
 			return true
 		}
-		for _, n := range sortedEnable(light) {
-			p := light.Enable[n]
-			if holds(p, st.V[p.Ch]) {
-				v = Verdict{Invariant: SleepOff, Scenario: m.Scenario, Status: Fail, T: t,
-					Values: map[string]any{"sleep": st.V["sleep"], p.Ch: st.V[p.Ch], "pin": n},
-					Msg:    fmt.Sprintf("enable pin %s (%s bit %d) is active during sleep %g", n, p.Ch, p.Bit, st.V["sleep"])}
-				return false
-			}
+		if p, ok := light.Enable[BoostPin]; ok && holds(p, st.V[p.Ch]) {
+			v = Verdict{Invariant: SleepOff, Scenario: m.Scenario, Status: Fail, T: t,
+				Values: map[string]any{"sleep": st.V["sleep"], p.Ch: st.V[p.Ch], "pin": BoostPin},
+				Msg:    fmt.Sprintf("enable pin %s (%s bit %d) is active during sleep %g", BoostPin, p.Ch, p.Bit, st.V["sleep"])}
+			return false
 		}
 		if i := plant.Commanded(light, st.V); i != 0 {
 			v = Verdict{Invariant: SleepOff, Scenario: m.Scenario, Status: Fail, T: t,
@@ -222,6 +221,10 @@ func CheckPowerOff(lines []scenario.Line, light *plant.Light, m Meta) Verdict {
 // StuckLimitUs is how long after the scenario's end dbg.state may take to
 // reach off_state.
 const StuckLimitUs = 30_000_000
+
+// BoostPin is the light model's enable pin that powers the LED stage; sleep
+// off checks it.
+const BoostPin = "boost"
 
 // CheckNeverStuck: dbg.state is off_state at some time within 30 s after
 // the scenario's end (while the escape sequence runs).

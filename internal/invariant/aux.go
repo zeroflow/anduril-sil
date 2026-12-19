@@ -38,6 +38,21 @@ func (c Colour) Name() string {
 	return s
 }
 
+// Hue is the set of lit channels, ignoring the drive level: the colour as
+// the eye sees it. Blink modes alternate low and high drive of one hue.
+func (c Colour) Hue() string {
+	s := ""
+	for i, n := range "rgb" {
+		if c[i] != AuxOff {
+			s += string(n)
+		}
+	}
+	if s == "" {
+		return "dark"
+	}
+	return s
+}
+
 func pinLevel(p plant.AuxPin, st *State) int {
 	m := uint64(1) << p.Bit
 	if uint64(st.V[p.Ch])&m == 0 {
@@ -66,8 +81,9 @@ type Change struct {
 	From, To Colour
 }
 
-// AuxChanges lists the colour changes between lit frames up to endUs; dark
-// frames are skipped, so a blink does not count.
+// AuxChanges lists the hue changes between lit frames up to endUs; dark
+// frames are skipped and the drive level is ignored, so a blink does not
+// count.
 func AuxChanges(lines []scenario.Line, a *plant.Aux, endUs int64) []Change {
 	var out []Change
 	var last Colour
@@ -80,7 +96,7 @@ func AuxChanges(lines []scenario.Line, a *plant.Aux, endUs int64) []Change {
 		if c.Dark() {
 			return true
 		}
-		if seen && c != last {
+		if seen && c.Hue() != last.Hue() {
 			out = append(out, Change{t, last, c})
 		}
 		last, seen = c, true
@@ -118,9 +134,9 @@ func CheckAuxChatter(lines []scenario.Line, light *plant.Light, m Meta) Verdict 
 	}
 	names := []string{}
 	for j := at; j < len(ch) && ch[j].T < ch[at].T+ChatterWindowUs; j++ {
-		names = append(names, ch[j].To.Name())
+		names = append(names, ch[j].To.Hue())
 	}
 	return Verdict{Invariant: AuxChatter, Scenario: m.Scenario, Status: Fail, T: ch[at+1].T,
 		Values: map[string]any{"changes_in_window": worst, "changes": len(ch), "colours": names, "window_start_us": ch[at].T},
-		Msg:    fmt.Sprintf("%d aux colour changes within 60 s from %.3f s (%s -> %v)", worst, float64(ch[at].T)/1e6, ch[at].From.Name(), names)}
+		Msg:    fmt.Sprintf("%d aux colour changes within 60 s from %.3f s (%s -> %v)", worst, float64(ch[at].T)/1e6, ch[at].From.Hue(), names)}
 }

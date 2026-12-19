@@ -44,9 +44,11 @@ computes from the register outputs SHALL be zero.
 
 ### Requirement: Sleep means outputs off
 
-While `sleep` is standby (2) or power-down (3), every enable pin of the
-light model SHALL be at its inactive level and the commanded LED current
-SHALL be zero.
+While `sleep` is standby (2) or power-down (3), the light model's boost
+enable pin (when it declares one) SHALL be at its inactive level and the
+commanded LED current SHALL be zero. Other enable pins are not checked:
+the D3AA's IN- NFET is released (its enabling level) whenever the light
+is idle.
 
 #### Scenario: Lockout standby
 

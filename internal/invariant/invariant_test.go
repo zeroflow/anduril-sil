@@ -87,8 +87,9 @@ func TestLevelZero(t *testing.T) {
 }
 
 func TestSleepOff(t *testing.T) {
+	// PD4 low: the IN- NFET is released (its enabling level), as when idle
 	ok := tr(`
-100 reg.portd_out 16
+100 reg.portd_out 0
 100 sleep 2
 200 sleep 0`)
 	if v := CheckSleepOff(ok, d3aa(true), meta); v.Status != Pass {
@@ -194,5 +195,18 @@ func TestAuxChatter(t *testing.T) {
 	}
 	if c := AuxColour(l.Aux, &State{V: map[string]float64{"reg.porta_dir": 0xFF &^ 5, "reg.porta_out": 0}}); c.Name() != "gb" {
 		t.Errorf("cyan decodes as %s", c.Name())
+	}
+	// a blink alternating low and high drive of green is one hue, not a change
+	var lines []scenario.Line
+	for i := int64(0); i < 190; i++ {
+		dir, out := 0xFF&^(1<<2), 0 // green low: DIR=0 (pull-up)
+		if i%2 == 1 {
+			dir, out = 0xFF, 1<<2 // green high: DIR=1, OUT=1
+		}
+		lines = append(lines, scenario.Line{T: i * 1_000_000, K: "out", Ch: "reg.porta_dir", V: float64(dir)},
+			scenario.Line{T: i * 1_000_000, K: "out", Ch: "reg.porta_out", V: float64(out)})
+	}
+	if v := CheckAuxChatter(lines, l, m); v.Status != Pass || v.Values["changes"] != 0 {
+		t.Errorf("low/high blink of one hue: %+v", v)
 	}
 }

@@ -131,22 +131,25 @@ type run struct {
 }
 
 // playEscaped runs sc, then escape rounds until dbg.state is off_state at
-// the end of a round (at most 5): each round re-runs the scenario with the
-// escape actions so far, so the run stays one deterministic scenario.
+// the end of a round (at most 5 actions): each round re-runs the scenario
+// with the escape actions so far, so the run stays one deterministic
+// scenario. A listed state gets its action after escapeWaitMs. An unlisted
+// state first gets unlistedMs without input (it may be transient, such as
+// smooth_povd_state); if the run still ends in it, it gets the default
+// action.
 func (s *Suite) playEscaped(ctx context.Context, fw string, sc *scenario.Scenario, pc *plant.Config) run {
 	esc := s.Manifest.Escape
 	base := *sc
 	end := sc.EndMs
 	var extra []scenario.Event
-	t := end
+	t := end // time of the last escape input
+	tail := int64(escapeTailMs)
+	waited := ""
 	var last run
-	for round := 0; round <= escapeRounds; round++ {
+	for actions := 0; ; {
 		cur := base
 		cur.Events = append(append([]scenario.Event{}, base.Events...), extra...)
-		if len(cur.Events) == 0 || cur.Events[len(cur.Events)-1].Ch != "button" || cur.Events[len(cur.Events)-1].V != 0 {
-			cur.Events = append(cur.Events, scenario.Event{TMs: end, Ch: "button", V: 0})
-		}
-		cur.EndMs = t + escapeTailMs
+		cur.EndMs = t + tail
 		var buf bytes.Buffer
 		_, err := scenario.Run(ctx, fw, &cur, &buf, scenario.Options{Plant: pc})
 		last = run{trace: buf.Bytes(), endUs: end * 1000, err: err}
@@ -157,19 +160,25 @@ func (s *Suite) playEscaped(ctx context.Context, fw string, sc *scenario.Scenari
 			return last
 		}
 		st := lastState(last.lines)
-		if st == "off_state" || round == escapeRounds || t-end > maxEscapeMsTo {
+		if st == "off_state" || actions == escapeRounds || cur.EndMs-end > maxEscapeMsTo {
 			return last
 		}
 		action, listed := esc.States[st]
 		if !listed {
+			if waited != st {
+				waited = st
+				tail += unlistedMs
+				continue
+			}
 			action = esc.Default
-			t += unlistedMs
 		}
-		t += escapeWaitMs
+		waited = ""
+		t = cur.EndMs + escapeWaitMs
+		tail = escapeTailMs
 		n, _ := strconv.Atoi(strings.TrimSuffix(action, "C"))
 		extra, t = clicks(extra, t, n)
+		actions++
 	}
-	return last
 }
 
 func (s *Suite) dir() string { return filepath.Join(s.Root, Dir, s.Manifest.Target) }

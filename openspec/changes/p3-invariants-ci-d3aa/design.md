@@ -212,6 +212,14 @@ same tools read them.
   change sequences differ, then the first 5 differing lines of each side.
   No general diff algorithm is needed for that.
 - **Golden scenarios run with `--plant none`.**
+- **Size (apply, task 8.5):** one click on is about 60 lines, as
+  expected, but a golden holds 350 to 1000 lines. Anduril's fades write
+  every level: the boot sequence (about 340 lines, in every golden) and
+  the smooth power-off fade (about 270 lines) each step `reg.dac0_data`,
+  `dbg.level` and the aux PWM compares per level. The projection keeps
+  them: a fade passes through ramp-table entries that steady levels never
+  use, and a one-value ramp-table change shows up in the boot fade.
+  Readability comes from the mismatch report, not from reading the file.
 
 ### D8. Suite layout and manifest
 
@@ -307,6 +315,20 @@ error codes join the registry: `checks_failed` and `no_suite`.
   replay is the acceptance test. If it does not separate base and fix at
   sigma 2–4, the chatter scenario falls back to vbat jitter events. The
   ADC noise stays as the general mechanism, and design.md is updated.
+
+  **Outcome (apply, task 8.2):** the risk occurred. Held at the
+  switching point (3.653–3.656 V) for 190 s, the lock commit shows 0
+  colour changes at sigma 2, 3 and 4 LSB (about 1.3 mV of cell voltage
+  per LSB), seeds 1 and 2. It chatters only from about sigma 16 LSB
+  (about 21 mV per sample), which no real ADC has: the accumulated
+  samples and the firmware's lowpass average white per-sample noise
+  away. Low-frequency variation of the true cell voltage does reach the
+  colour. The chatter scenario therefore drives vbat with seeded jitter
+  events (20 mV, a new value every 1 s, seed 1, around 3.659 V; the
+  spike's strongest case, 14 changes in the worst window on the lock
+  commit, as in the spike). For the P7 fuzzer this means that
+  environment noise has to include slow vbat variation; ADC noise alone
+  is not enough.
 - **[Rebase conflicts or a changed AVR hex]** → 5 small commits in
   disjoint lines; `check-avr-identical.sh` gates the result. Any conflict
   is resolved in the fork with its own commit message.

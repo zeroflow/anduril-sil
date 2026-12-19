@@ -56,11 +56,11 @@
 
 ## 8. D3AA suite content and acceptance
 
-- [ ] 8.1 Write the D3AA scenarios (D8 first set) and `suite.toml`. Add escape-table entries until never stuck holds on every scenario. Verify that `asil check --target hank/emisar-d3aa --out o` passes everything except the chatter scenario.
-- [ ] 8.2 Build the chatter scenario: run a sweep with noise to find the green/cyan switching point under ADC noise, then hold the true vbat there for 190 s at sigma 2. If the lock commit does not chatter at sigma 2–4, switch the scenario to vbat jitter events (Risk 1) and record that in design.md. Verify that the chatter check fails on the lock commit with more than one change per 60 s window.
-- [ ] 8.3 Cut `suite/patches/aux-hysteresis-048f504.patch` and `suite/patches/upstream-4154e46.patch` from the fork. Write the two replay files with references (spike FINDINGS, upstream commit). Verify that both replays pass in `asil check`: the canary is violated on the lock and holds with the patch; the post-off check holds on the lock and is violated with 4154e46 reversed.
-- [ ] 8.4 Add the known issue for the chatter scenario (reason: open upstream bug, reference: the canary replay and fork branch `fix-aux-voltage-hysteresis`). Verify that `asil check` exits 0 with the chatter reported as `known`, and that removing the hysteresis fix from the replay does not affect the known-issue status.
-- [ ] 8.5 Record the goldens with `--update-golden` and review them for readability: one click from off should be a few dozen lines. Verify that a second `asil check` matches every golden, and that a deliberate one-value ramp-table patch makes the matching golden fail with `reg.dac0_data` named.
+- [x] 8.1 Write the D3AA scenarios (D8 first set) and `suite.toml`. Add escape-table entries until never stuck holds on every scenario. Verify that `asil check --target hank/emisar-d3aa --out o` passes everything except the chatter scenario.
+- [x] 8.2 Build the chatter scenario: run a sweep with noise to find the green/cyan switching point under ADC noise, then hold the true vbat there for 190 s at sigma 2. If the lock commit does not chatter at sigma 2–4, switch the scenario to vbat jitter events (Risk 1) and record that in design.md. Verify that the chatter check fails on the lock commit with more than one change per 60 s window.
+- [x] 8.3 Cut `suite/patches/aux-hysteresis-048f504.patch` and `suite/patches/upstream-4154e46.patch` from the fork. Write the two replay files with references (spike FINDINGS, upstream commit). Verify that both replays pass in `asil check`: the canary is violated on the lock and holds with the patch; the post-off check holds on the lock and is violated with 4154e46 reversed.
+- [x] 8.4 Add the known issue for the chatter scenario (reason: open upstream bug, reference: the canary replay and fork branch `fix-aux-voltage-hysteresis`). Verify that `asil check` exits 0 with the chatter reported as `known`, and that removing the hysteresis fix from the replay does not affect the known-issue status.
+- [x] 8.5 Record the goldens with `--update-golden` and review them for readability: one click from off should be a few dozen lines. Verify that a second `asil check` matches every golden, and that a deliberate one-value ramp-table patch makes the matching golden fail with `reg.dac0_data` named.
 
 ## 9. GitHub Actions (sil-ci)
 
