@@ -105,7 +105,9 @@ func Check(lines []scenario.Line, light *plant.Light, m Meta) []Verdict {
 	return out
 }
 
-func pass(name string, m Meta) Verdict { return Verdict{Invariant: name, Scenario: m.Scenario, Status: Pass} }
+func pass(name string, m Meta) Verdict {
+	return Verdict{Invariant: name, Scenario: m.Scenario, Status: Pass}
+}
 
 // regsOf lists the channels the light model reads, with their values.
 func regsOf(light *plant.Light, st *State) map[string]any {
