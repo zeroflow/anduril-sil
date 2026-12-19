@@ -1,0 +1,249 @@
+// Package invariant decides the sil-invariants rules from a run's trace and
+// the target's light model alone (design D5): no firmware runs here, so a
+// verdict can be re-computed from stored files.
+//
+// Two views of a trace are used. A frame is the state of every channel
+// after the last change at one sim time (several writes between two time
+// points share a time); level, sleep and chatter are judged on frames.
+// Power-off sequencing is about the order of writes inside one time, so it
+// walks the lines in write order.
+package invariant
+
+import (
+	"fmt"
+	"sort"
+
+	"github.com/zeroflow/anduril-sil/internal/plant"
+	"github.com/zeroflow/anduril-sil/internal/scenario"
+)
+
+// Names of the invariants, as reports show them.
+const (
+	LevelZero  = "level_zero"
+	SleepOff   = "sleep_off"
+	PowerOff   = "power_off"
+	NeverStuck = "never_stuck"
+	AuxChatter = "aux_chatter"
+)
+
+// Verdict statuses.
+const (
+	Pass          = "pass"
+	Fail          = "fail"
+	NotApplicable = "not_applicable"
+)
+
+// Verdict is the outcome of one invariant on one scenario. A failure names
+// the sim time (µs) of the first violation and the values that break the
+// rule.
+type Verdict struct {
+	Invariant string         `json:"invariant"`
+	Scenario  string         `json:"scenario"`
+	Status    string         `json:"status"`
+	T         int64          `json:"t,omitempty"`
+	Msg       string         `json:"msg,omitempty"`
+	Values    map[string]any `json:"values,omitempty"`
+}
+
+// Meta is what the invariants need to know about the scenario.
+type Meta struct {
+	Scenario string
+	EndUs    int64 // end of the scenario proper; the escape sequence follows
+	Chatter  bool  // the scenario is marked for the aux chatter check
+}
+
+// State is the value of every channel; strings hold string channels.
+type State struct {
+	V map[string]float64
+	S map[string]string
+}
+
+func newState() *State { return &State{V: map[string]float64{}, S: map[string]string{}} }
+
+func (s *State) apply(l scenario.Line) {
+	if l.K != "out" {
+		return
+	}
+	if l.S != "" {
+		s.S[l.Ch] = l.S
+	} else {
+		s.V[l.Ch] = l.V
+	}
+}
+
+// Frames calls fn with the state after the last change at each sim time
+// that has an output change, in time order. fn must not keep st.
+func Frames(lines []scenario.Line, fn func(t int64, st *State) bool) {
+	st := newState()
+	for i, l := range lines {
+		st.apply(l)
+		if l.K != "out" {
+			continue
+		}
+		if i+1 < len(lines) && lines[i+1].T == l.T {
+			continue
+		}
+		if !fn(l.T, st) {
+			return
+		}
+	}
+}
+
+// Check runs every invariant that applies to the scenario. Verdicts come in
+// a fixed order: level zero, sleep, power-off, never stuck, aux chatter
+// (only for marked scenarios).
+func Check(lines []scenario.Line, light *plant.Light, m Meta) []Verdict {
+	out := []Verdict{
+		CheckLevelZero(lines, light, m),
+		CheckSleepOff(lines, light, m),
+		CheckPowerOff(lines, light, m),
+		CheckNeverStuck(lines, m),
+	}
+	if m.Chatter {
+		out = append(out, CheckAuxChatter(lines, light, m))
+	}
+	return out
+}
+
+func pass(name string, m Meta) Verdict { return Verdict{Invariant: name, Scenario: m.Scenario, Status: Pass} }
+
+// regsOf lists the channels the light model reads, with their values.
+func regsOf(light *plant.Light, st *State) map[string]any {
+	keys := map[string]bool{light.DAC.DataCh: true, light.DAC.VrefCh: true}
+	for _, p := range light.Enable {
+		keys[p.Ch] = true
+	}
+	for _, r := range light.Ranges {
+		if r.When != nil {
+			keys[r.When.Ch] = true
+		}
+	}
+	out := map[string]any{}
+	for k := range keys {
+		out[k] = st.V[k]
+	}
+	return out
+}
+
+// CheckLevelZero: at every frame where dbg.level is 0 the commanded LED
+// current is 0.
+func CheckLevelZero(lines []scenario.Line, light *plant.Light, m Meta) Verdict {
+	v := pass(LevelZero, m)
+	Frames(lines, func(t int64, st *State) bool {
+		if st.V["dbg.level"] != 0 {
+			return true
+		}
+		if i := plant.Commanded(light, st.V); i != 0 {
+			vals := regsOf(light, st)
+			vals["dbg.level"] = 0.0
+			vals["current_a"] = i
+			v = Verdict{Invariant: LevelZero, Scenario: m.Scenario, Status: Fail, T: t, Values: vals,
+				Msg: fmt.Sprintf("dbg.level is 0 but the commanded LED current is %.4g A", i)}
+			return false
+		}
+		return true
+	})
+	return v
+}
+
+func holds(p plant.Pin, v float64) bool { return (uint64(v)&(1<<p.Bit) != 0) == (p.Level == 1) }
+
+func sortedEnable(light *plant.Light) []string {
+	names := make([]string, 0, len(light.Enable))
+	for n := range light.Enable {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	return names
+}
+
+// CheckSleepOff: in standby or power-down every enable pin is inactive and
+// the commanded LED current is 0.
+func CheckSleepOff(lines []scenario.Line, light *plant.Light, m Meta) Verdict {
+	v := pass(SleepOff, m)
+	Frames(lines, func(t int64, st *State) bool {
+		if s := st.V["sleep"]; s != 2 && s != 3 {
+			return true
+		}
+		for _, n := range sortedEnable(light) {
+			p := light.Enable[n]
+			if holds(p, st.V[p.Ch]) {
+				v = Verdict{Invariant: SleepOff, Scenario: m.Scenario, Status: Fail, T: t,
+					Values: map[string]any{"sleep": st.V["sleep"], p.Ch: st.V[p.Ch], "pin": n},
+					Msg:    fmt.Sprintf("enable pin %s (%s bit %d) is active during sleep %g", n, p.Ch, p.Bit, st.V["sleep"])}
+				return false
+			}
+		}
+		if i := plant.Commanded(light, st.V); i != 0 {
+			v = Verdict{Invariant: SleepOff, Scenario: m.Scenario, Status: Fail, T: t,
+				Values: map[string]any{"sleep": st.V["sleep"], "current_a": i},
+				Msg:    fmt.Sprintf("commanded LED current %.4g A during sleep", i)}
+			return false
+		}
+		return true
+	})
+	return v
+}
+
+// CheckPowerOff: with a clamp declared, every enable pin other than the
+// clamp's own goes from active to inactive only while the clamp is at its
+// clamping level, in write order.
+func CheckPowerOff(lines []scenario.Line, light *plant.Light, m Meta) Verdict {
+	if light.Clamp == nil {
+		return Verdict{Invariant: PowerOff, Scenario: m.Scenario, Status: NotApplicable, Msg: "the light model declares no clamp"}
+	}
+	c := light.Clamp.Pin
+	v := pass(PowerOff, m)
+	st := newState()
+	for _, l := range lines {
+		if l.K != "out" || l.S != "" {
+			continue
+		}
+		before := st.V[l.Ch]
+		st.apply(l)
+		for _, n := range sortedEnable(light) {
+			p := light.Enable[n]
+			if p.Ch != l.Ch || (p.Ch == c.Ch && p.Bit == c.Bit) {
+				continue
+			}
+			if holds(p, before) && !holds(p, l.V) && !holds(c, st.V[c.Ch]) {
+				return Verdict{Invariant: PowerOff, Scenario: m.Scenario, Status: Fail, T: l.T,
+					Values: map[string]any{"pin": n, l.Ch: l.V, c.Ch: st.V[c.Ch]},
+					Msg: fmt.Sprintf("%s (%s bit %d) turned off while the clamp (%s bit %d) was released",
+						n, p.Ch, p.Bit, c.Ch, c.Bit)}
+			}
+		}
+	}
+	return v
+}
+
+// StuckLimitUs is how long after the scenario's end dbg.state may take to
+// reach off_state.
+const StuckLimitUs = 30_000_000
+
+// CheckNeverStuck: dbg.state is off_state at some time within 30 s after
+// the scenario's end (while the escape sequence runs).
+func CheckNeverStuck(lines []scenario.Line, m Meta) Verdict {
+	state := ""
+	for _, l := range lines {
+		if l.T > m.EndUs+StuckLimitUs {
+			break
+		}
+		if l.K == "out" && l.Ch == "dbg.state" {
+			state = l.S
+		}
+		if l.T >= m.EndUs && state == "off_state" {
+			return pass(NeverStuck, m)
+		}
+	}
+	return Verdict{Invariant: NeverStuck, Scenario: m.Scenario, Status: Fail, T: m.EndUs + StuckLimitUs,
+		Values: map[string]any{"dbg.state": state},
+		Msg:    fmt.Sprintf("dbg.state stayed in %s; no off_state within 30 s after the scenario", orNone(state))}
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "(no state)"
+	}
+	return s
+}

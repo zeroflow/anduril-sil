@@ -30,15 +30,15 @@
 
 ## 5. Invariants (sil-invariants)
 
-- [ ] 5.1 Create `internal/invariant`: the trace reader, the frame-boundary view, the write-order iteration, and the verdict type (`pass`, `fail` with time, channels and values, `not_applicable`). Verify unit tests on hand-written traces, including the frame collapse at one sim time.
-- [ ] 5.2 Implement level zero, sleep and power-off sequencing. Verify unit tests with passing and violating synthetic traces for each, including the 4154e46 ordering (clamp released before the boost goes low → fail) and `not_applicable` without a clamp.
-- [ ] 5.3 Implement aux colour decoding and the chatter check (60 s windows from 60 s, dark frames skipped). Verify unit tests, plus a test that replays the spike's recorded behaviour on a synthetic trace (several changes → fail, one change → pass).
-- [ ] 5.4 Implement never stuck on `dbg.state` after the escape sequence (the scenario-side sequence comes in 7.2). Verify unit tests for reaching `off_state` in time and for a stuck state naming the state.
+- [x] 5.1 Create `internal/invariant`: the trace reader, the frame-boundary view, the write-order iteration, and the verdict type (`pass`, `fail` with time, channels and values, `not_applicable`). Verify unit tests on hand-written traces, including the frame collapse at one sim time.
+- [x] 5.2 Implement level zero, sleep and power-off sequencing. Verify unit tests with passing and violating synthetic traces for each, including the 4154e46 ordering (clamp released before the boost goes low → fail) and `not_applicable` without a clamp.
+- [x] 5.3 Implement aux colour decoding and the chatter check (60 s windows from 60 s, dark frames skipped). Verify unit tests, plus a test that replays the spike's recorded behaviour on a synthetic trace (several changes → fail, one change → pass).
+- [x] 5.4 Implement never stuck on `dbg.state` after the escape sequence (the scenario-side sequence comes in 7.2). Verify unit tests for reaching `off_state` in time and for a stuck state naming the state.
 
 ## 6. Golden traces (golden-traces)
 
-- [ ] 6.1 Implement the projection (deny-list per MCU family, frame collapse, first-appearance order) and golden IO in the trace line format. Verify unit tests: no `reg.clkctrl_*`/`sleep`/`reg.adc0_*` lines, three changes at one time collapse to the last value, and the output is byte-stable.
-- [ ] 6.2 Implement the comparison and the mismatch report (differing channels, first 5 differing lines per side), `golden_missing`, and the update mode that reports the changed goldens. Verify unit tests for match, mismatch, missing, and update followed by match.
+- [x] 6.1 Implement the projection (deny-list per MCU family, frame collapse, first-appearance order) and golden IO in the trace line format. Verify unit tests: no `reg.clkctrl_*`/`sleep`/`reg.adc0_*` lines, three changes at one time collapse to the last value, and the output is byte-stable.
+- [x] 6.2 Implement the comparison and the mismatch report (differing channels, first 5 differing lines per side), `golden_missing`, and the update mode that reports the changed goldens. Verify unit tests for match, mismatch, missing, and update followed by match.
 
 ## 7. Suite runner and `asil check` (sil-suite, bug-replays, asil-cli)
 
