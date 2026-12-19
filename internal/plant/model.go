@@ -103,6 +103,32 @@ type Light struct {
 	LED     LEDRef         `toml:"led" json:"led"`
 	Thermal Thermal        `toml:"thermal" json:"thermal"`
 	Battery BatterySlot    `toml:"battery" json:"battery"`
+	// Aux, when present, are the passive aux RGB pins (sil-invariants).
+	Aux *Aux `toml:"aux" json:"aux,omitempty"`
+	// Clamp, when present, is the pin that forces the LED output to zero.
+	Clamp *Clamp `toml:"clamp" json:"clamp,omitempty"`
+}
+
+// AuxPin is one passive aux LED pin: the port's direction and output
+// registers and the bit. Off is an output low, low an input with pull-up,
+// high an output high.
+type AuxPin struct {
+	Ch  string `toml:"ch" json:"ch"`   // direction register, e.g. reg.porta_dir
+	Out string `toml:"out" json:"out"` // output register, e.g. reg.porta_out
+	Bit uint   `toml:"bit" json:"bit"`
+}
+
+// Aux are the red, green and blue aux pins.
+type Aux struct {
+	R AuxPin `toml:"r" json:"r"`
+	G AuxPin `toml:"g" json:"g"`
+	B AuxPin `toml:"b" json:"b"`
+}
+
+// Clamp is the pin and level at which the driver forces the LED output to
+// zero (the D3AA's IN- NFET).
+type Clamp struct {
+	Pin Pin `toml:"pin" json:"pin"`
 }
 
 // DriverDACRanges is the only driver kind of this version: a DAC sets the

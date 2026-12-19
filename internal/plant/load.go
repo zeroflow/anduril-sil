@@ -178,6 +178,23 @@ func (c *checker) pin(param string, p Pin) {
 	}
 }
 
+// portRE is a port register channel; aux pins live on GPIO ports.
+var portRE = regexp.MustCompile(`^reg\.port([a-z])_(dir|out)$`)
+
+func (c *checker) auxPin(param string, p AuxPin) {
+	d, o := portRE.FindStringSubmatch(p.Ch), portRE.FindStringSubmatch(p.Out)
+	switch {
+	case d == nil || d[2] != "dir":
+		c.fail(param+".ch", "must be a port direction channel (reg.port<x>_dir), got %q", p.Ch)
+	case o == nil || o[2] != "out":
+		c.fail(param+".out", "must be a port output channel (reg.port<x>_out), got %q", p.Out)
+	case d[1] != o[1]:
+		c.fail(param+".out", "%s and %s are different ports", p.Ch, p.Out)
+	case p.Bit > 7:
+		c.fail(param+".bit", "must be 0 to 7, got %d", p.Bit)
+	}
+}
+
 // Light loads the light model whose target is target. found is false when
 // no model names it.
 func (l Library) Light(target string) (light Light, found bool, err error) {
@@ -289,6 +306,17 @@ func validateLight(file string, m *Light) error {
 	c.positive("thermal.k_driver_ambient_w_per_k", t.KDriverAmbientWPerK)
 	if c.err == nil && t.minTau() < 0.1 {
 		c.fail("thermal", "the smallest time constant C/k is %.3g s, below 0.1 s (the 10 ms plant tick would be unstable)", t.minTau())
+	}
+	if a := m.Aux; a != nil {
+		for _, x := range []struct {
+			name string
+			p    AuxPin
+		}{{"aux.r", a.R}, {"aux.g", a.G}, {"aux.b", a.B}} {
+			c.auxPin(x.name, x.p)
+		}
+	}
+	if m.Clamp != nil {
+		c.pin("clamp.pin", m.Clamp.Pin)
 	}
 	c.str("battery.default", m.Battery.Default)
 	if len(m.Battery.FormFactors) == 0 {

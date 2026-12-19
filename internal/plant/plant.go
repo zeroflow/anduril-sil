@@ -166,7 +166,7 @@ func (p *Plant) integrate(t int64) {
 	if t <= p.t {
 		return
 	}
-	iCmd := commanded(&p.cfg.Light, p.regs)
+	iCmd := Commanded(&p.cfg.Light, p.regs)
 	for p.t < t {
 		seg := min(t-p.t, maxSegUs)
 		op := solve(p.cfg, p.st.soc, p.st.vrc, iCmd)
@@ -178,7 +178,7 @@ func (p *Plant) integrate(t int64) {
 // values computes the operating point at the current time and returns the
 // rounded inputs and debug values that changed (all with force).
 func (p *Plant) values(force bool) (inputs, debug []Value) {
-	op := solve(p.cfg, p.st.soc, p.st.vrc, commanded(&p.cfg.Light, p.regs))
+	op := solve(p.cfg, p.st.soc, p.st.vrc, Commanded(&p.cfg.Light, p.regs))
 	pick := func(ch string, v float64) (Value, bool) {
 		r := Round(ch, v)
 		if old, ok := p.sent[ch]; ok && old == r && !force {

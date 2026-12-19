@@ -47,7 +47,7 @@ func run(p *Plant, until int64, seen map[string]float64) {
 // plant-model "Turbo on NiMH is limited".
 func TestNiMHTurboLimited(t *testing.T) {
 	cfg := d3aa(t, "nimh-aa", 1)
-	op := solve(cfg, cfg.SOC, 0, commanded(&cfg.Light, level130))
+	op := solve(cfg, cfg.SOC, 0, Commanded(&cfg.Light, level130))
 	if !op.limited || op.iBat != cfg.Light.Boost.IInMaxA || op.iLed >= op.iCmd || op.iLed <= 0 {
 		t.Errorf("NiMH level 130: %+v; want i_bat = %g A and 0 < i_led < i_cmd", op, cfg.Light.Boost.IInMaxA)
 	}
@@ -60,7 +60,7 @@ func TestNiMHTurboLimited(t *testing.T) {
 // plant-model "Low level is not limited".
 func TestLevel50NotLimited(t *testing.T) {
 	cfg := d3aa(t, "li-ion-14500", 1)
-	op := solve(cfg, cfg.SOC, 0, commanded(&cfg.Light, level50))
+	op := solve(cfg, cfg.SOC, 0, Commanded(&cfg.Light, level50))
 	if op.limited || op.iLed != op.iCmd || op.iLed <= 0 {
 		t.Errorf("Li-ion level 50: %+v; want i_led = i_cmd", op)
 	}
@@ -176,7 +176,7 @@ func TestSegmentsIndependentOfSplit(t *testing.T) {
 		t.Errorf("per tick: %+v; per ms: %+v", a.st, b.st)
 	}
 	// exactly 60 ms of load: the charge used is 60 ms of battery current
-	op := solve(cfg, 1, 0, commanded(&cfg.Light, level130))
+	op := solve(cfg, 1, 0, Commanded(&cfg.Light, level130))
 	want := op.iBat * 0.060 / (cfg.Battery.CapacityAh * 3600)
 	if used := 1 - a.st.soc; math.Abs(used-want)/want > 0.01 {
 		t.Errorf("charge used %g, want about %g (60 ms at %g A)", used, want, op.iBat)

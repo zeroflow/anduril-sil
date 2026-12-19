@@ -1,6 +1,7 @@
 package plant
 
 import (
+	"math"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -91,7 +92,7 @@ func TestD3AARamp(t *testing.T) {
 			t.Fatal(err)
 		}
 		hdr := i >= 41-1 // HDR_ENABLE_LEVEL_MIN-1, compared with the 0-based level
-		ma := commanded(l, d3aaRegs(dac, pwm2[i], hdr)) * 1000
+		ma := Commanded(l, d3aaRegs(dac, pwm2[i], hdr)) * 1000
 		if ma <= prev {
 			t.Errorf("level %d: %.4f mA, not above level %d's %.4f mA", i+1, ma, i, prev)
 		}
@@ -114,15 +115,15 @@ func TestBoostOff(t *testing.T) {
 	l := d3aaLight(t)
 	r := d3aaRegs(1023, "V25", true)
 	r["reg.porta_out"] = 0
-	if ma := commanded(l, r); ma != 0 {
+	if ma := Commanded(l, r); ma != 0 {
 		t.Errorf("boost off: %g A", ma)
 	}
 	r = d3aaRegs(1023, "V25", true)
 	r["reg.portd_out"] += 1 << 4 // IN- NFET pulled up
-	if ma := commanded(l, r); ma != 0 {
+	if ma := Commanded(l, r); ma != 0 {
 		t.Errorf("IN- NFET on: %g A", ma)
 	}
-	if ma := commanded(l, map[string]float64{}); ma != 0 {
+	if ma := Commanded(l, map[string]float64{}); ma != 0 {
 		t.Errorf("reset registers: %g A", ma)
 	}
 }
@@ -144,5 +145,21 @@ func TestHiccupBelowThreshold(t *testing.T) {
 	vrc := cfg.Battery.OCV(0) - 0.65 // relaxing cell, unloaded below UVLO
 	if op := solve(cfg, 0, vrc, 0.032); !op.uvlo || op.iBat != 0 || op.vbat != 0.65 {
 		t.Errorf("cell at 0.65 V unloaded: %+v; want off at 0.65 V", op)
+	}
+}
+
+// task 4.2: the commanded current is a pure function of a register snapshot.
+func TestCommandedSnapshot(t *testing.T) {
+	d, _, err := Library{Root: fwtest.RepoRoot(t)}.Light("hank/emisar-d3aa")
+	if err != nil {
+		t.Fatal(err)
+	}
+	on := map[string]float64{"reg.dac0_data": 1023 << 6, "reg.vref_dac0ref": 3, "reg.porta_out": 1 << 6, "reg.portd_out": 1 << 5}
+	if i := Commanded(&d, on); math.Abs(i-2.001) > 0.01 {
+		t.Errorf("turbo snapshot: %.4f A, want 2.001 A", i)
+	}
+	off := map[string]float64{"reg.dac0_data": 1023 << 6, "reg.vref_dac0ref": 3, "reg.porta_out": 0, "reg.portd_out": 1 << 5}
+	if i := Commanded(&d, off); i != 0 {
+		t.Errorf("boost off: %g A, want 0", i)
 	}
 }

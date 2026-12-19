@@ -33,6 +33,8 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | `thermal.c_head_j_per_k`, `thermal.c_driver_j_per_k` | J/K | heat capacity of the head (LEDs) and of the driver board (MCU temperature sensor) |
 | `thermal.k_head_driver_w_per_k`, `thermal.k_driver_ambient_w_per_k` | W/K | conductances head to driver and driver to ambient; the smallest time constant C/k must be at least 0.1 s |
 | `battery.default`, `battery.form_factors` | | default battery id and the form factors the light takes |
+| `[aux] r/g/b = { ch, out, bit }` | | optional: passive aux RGB pins, `ch` the port direction channel (`reg.port<x>_dir`), `out` the same port's output channel, `bit` 0 to 7; output low = off, input with pull-up = low, output high = high (sil-invariants aux colour) |
+| `[clamp] pin = { ch, bit, level }` | | optional: the pin that forces the LED output to zero at `level` (D3AA IN- NFET); without it the power-off invariant is `not_applicable` |
 
 The commanded LED current is `code / 2^bits * vref * scale / rsense`.
 

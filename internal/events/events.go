@@ -31,6 +31,7 @@ var Kinds = []string{"in", "out", "boot", "end", "phase"}
 // increasing number per broker. The fields used depend on K:
 //
 //	in, out  Ch, V                    {"t","k","seq","ch","v"}
+//	out      Ch, S (string channel)   {"t","k","seq","ch","s"}
 //	end      Reason, Status           {"t","k","seq","reason","status"}
 //	boot     Boots, Target, Commit    {"t","k","seq","boots","target","commit"}
 //	phase    Phase                    {"t","k","seq","phase"}
@@ -41,6 +42,7 @@ type Event struct {
 	Seq     uint64  `json:"seq"`
 	Ch      string  `json:"ch,omitempty"`
 	V       float64 `json:"v,omitempty"`
+	S       string  `json:"s,omitempty"`
 	Reason  string  `json:"reason,omitempty"`
 	Status  int     `json:"status,omitempty"`
 	Boots   int     `json:"boots,omitempty"`
@@ -67,6 +69,11 @@ func (e Event) MarshalJSON() ([]byte, error) {
 	case "in", "out":
 		b = append(b, `,"ch":`...)
 		b = appendStr(b, e.Ch)
+		if e.S != "" {
+			b = append(b, `,"s":`...)
+			b = appendStr(b, e.S)
+			break
+		}
 		b = append(b, `,"v":`...)
 		b = append(b, FormatV(e.V)...)
 	case "end":

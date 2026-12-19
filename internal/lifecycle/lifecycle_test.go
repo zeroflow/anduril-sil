@@ -250,3 +250,33 @@ func TestResolveFirmware(t *testing.T) {
 		t.Errorf("RepoRoot from the repo dir = %q, %v", root, err)
 	}
 }
+
+// task 3.2: patch options map to build-fw.sh arguments and reach the script.
+func TestBuildArgsPatch(t *testing.T) {
+	cases := []struct {
+		target string
+		p      *Patch
+		want   string
+	}{
+		{"hank/emisar-d3aa", nil, "hank/emisar-d3aa"},
+		{"hank/emisar-d3aa", &Patch{File: "/p/a.patch"}, "hank/emisar-d3aa --patch /p/a.patch"},
+		{"hank/emisar-d3aa", &Patch{File: "/p/a.patch", Reverse: true}, "hank/emisar-d3aa --patch /p/a.patch --reverse"},
+		{"fake", &Patch{File: "/p/a.patch"}, "--fake"},
+	}
+	for _, c := range cases {
+		if got := strings.Join(BuildArgs(c.target, c.p), " "); got != c.want {
+			t.Errorf("BuildArgs(%s, %+v) = %q, want %q", c.target, c.p, got, c.want)
+		}
+	}
+	repo := stubRepo(t, `echo "args $*" >&2; [ "$2" = --patch ] && exit 1; echo /bin/true`)
+	t.Setenv("ASIL_REPO", repo)
+	log := filepath.Join(t.TempDir(), "build.log")
+	_, err := ResolvePatchedFirmware(context.Background(), "", "hank/emisar-d3aa", &Patch{File: "/p/a.patch", Reverse: true}, log)
+	var ae *apperr.Error
+	if !errors.As(err, &ae) || ae.Code != "build_failed" || ae.Detail["patch"] != "/p/a.patch" || ae.Detail["reverse"] != true {
+		t.Fatalf("failed patched build = %v", err)
+	}
+	if b, _ := os.ReadFile(log); !strings.Contains(string(b), "args hank/emisar-d3aa --patch /p/a.patch --reverse") {
+		t.Errorf("build log %q", b)
+	}
+}

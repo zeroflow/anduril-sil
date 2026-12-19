@@ -18,7 +18,7 @@ import (
 type Chan struct {
 	Name string // e.g. "reg.porta_out", "sleep", "button"
 	Dir  string // "in" or "out"
-	Type string // "f32"
+	Type string // "f32", or "str" for a string channel (dbg.state)
 }
 
 // Hello is what the firmware announced in the handshake.
@@ -30,10 +30,12 @@ type Hello struct {
 }
 
 // Out is one output change: the channel's new value at sim time T (µs).
+// A string channel (dbg.state) carries S and leaves V zero.
 type Out struct {
 	Ch string
 	V  float32
 	T  int64
+	S  string
 }
 
 // End is how the firmware process ended.
@@ -293,10 +295,11 @@ func (s *Session) RunUntil(until int64) ([]Out, error) {
 			ch, ok1 := f.GetStr("ch")
 			v, ok2 := f.GetF32("v")
 			t, ok3 := f.GetInt("t")
-			if !ok1 || !ok2 || !ok3 {
-				return outs, s.fail("out needs ch, v and t")
+			str, okS := f.GetStr("s")
+			if !ok1 || !(ok2 || okS) || !ok3 {
+				return outs, s.fail("out needs ch, v (or s) and t")
 			}
-			outs = append(outs, Out{ch, v, t})
+			outs = append(outs, Out{Ch: ch, V: v, T: t, S: str})
 		case "done":
 			t, ok := f.GetInt("t")
 			if !ok || t != until {

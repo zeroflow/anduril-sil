@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Build a host firmware from the fork commit pinned in anduril.lock (design D9).
 #
-# Usage: bin/build-fw.sh TARGET [--ubsan]
+# Usage: bin/build-fw.sh TARGET [--ubsan] [--patch FILE [--reverse]]
 #        bin/build-fw.sh --fake [--ubsan]
 #        bin/build-fw.sh --test
 #   TARGET   e.g. hank/emisar-d3aa
@@ -9,26 +9,32 @@
 #   --ubsan  the UBSan variant (abort on the first report)
 #   --test   run the fork's C unit tests and the C codec test against
 #            protocol/vectors/frames.tsv on the pinned commit (never skipped)
+#   --patch  apply FILE (patch -p1) to the exported tree, --reverse with -R;
+#            built into build/<sha>/<target>+p<hash8>[-r]/
 #
 # The commit is exported with `git archive` into build/<sha>/<target>[-ubsan]/src;
 # the gitignored DFP (arch/dfp/avrdd) is copied from the checkout. The fork's
 # bin/build-host.sh then builds build/<sha>/<target>[-ubsan]/anduril-host and a
 # build-record.txt that names the commit and the target. Nothing in the checkout
-# changes. A build whose binary is newer than anduril.lock is skipped.
-# The last line of the output is the binary's path.
+# changes. A build whose binary is newer than anduril.lock (and the patch) is
+# skipped. The last line of the output is the binary's path.
+# The lock's `url` names the public fork; it is not fetched here, but named
+# when the checkout or the commit is missing.
 # Env: ANDURIL_DIR overrides the lock's repo.
 set -euo pipefail
 
 die() { echo "build-fw: $*" >&2; exit 1; }
-usage() { sed -n '4,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '4,13p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOCK="$ROOT/anduril.lock"
 
-TARGET="" UBSAN=0 FAKE=0 TEST=0
+TARGET="" UBSAN=0 FAKE=0 TEST=0 PATCH="" REVERSE=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --ubsan) UBSAN=1 ;;
+        --patch) PATCH="${2:?--patch needs a file}"; shift ;;
+        --reverse) REVERSE=1 ;;
         --fake) FAKE=1 ;;
         --test) TEST=1 ;;
         -h|--help) usage ;;
@@ -43,22 +49,36 @@ if [ "$FAKE" = 1 ] || [ "$TEST" = 1 ]; then
     TARGET="fake"; [ "$TEST" = 1 ] && TARGET="test"
 fi
 [ -n "$TARGET" ] || usage
+[ "$REVERSE" = 0 ] || [ -n "$PATCH" ] || die "--reverse needs --patch"
+if [ -n "$PATCH" ]; then
+    [ "$FAKE$TEST" = 00 ] || die "--patch builds a target, not --fake or --test"
+    [ -f "$PATCH" ] || die "no such patch: $PATCH"
+    PATCH="$(cd "$(dirname "$PATCH")" && pwd)/$(basename "$PATCH")"
+fi
 
 [ -f "$LOCK" ] || die "no $LOCK"
 lockval() { sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" "$LOCK" | tail -1; }
 REPO="${ANDURIL_DIR:-$(lockval repo)}"
 REPO="${REPO/#\~/$HOME}"
 COMMIT="$(lockval commit)"
+URL="$(lockval url)"
+FROM=""; [ -n "$URL" ] && FROM=" (clone $URL)"
 [ -n "$REPO" ] && [ -n "$COMMIT" ] || die "anduril.lock needs repo and commit"
-[ -d "$REPO" ] || die "fork checkout not found: $REPO (set ANDURIL_DIR)"
+[ -d "$REPO" ] || die "fork checkout not found: $REPO$FROM (set ANDURIL_DIR)"
 SHA="$(git -C "$REPO" rev-parse --verify --quiet "$COMMIT^{commit}")" \
-    || die "commit $COMMIT not in $REPO (fetch it, or fix anduril.lock)"
+    || die "commit $COMMIT not in $REPO (fetch it${URL:+ from $URL}, or fix anduril.lock)"
 
 SUFFIX=""; [ "$UBSAN" = 1 ] && SUFFIX="-ubsan"
-OUT="$ROOT/build/$SHA/$TARGET$SUFFIX"
+PSUFFIX="" PHASH=""
+if [ -n "$PATCH" ]; then
+    PHASH="$(sha256sum < "$PATCH" | cut -c1-8)"
+    PSUFFIX="+p$PHASH"; [ "$REVERSE" = 1 ] && PSUFFIX="$PSUFFIX-r"
+fi
+OUT="$ROOT/build/$SHA/$TARGET$PSUFFIX$SUFFIX"
 BIN="$OUT/anduril-host"
-if [ "$TEST" = 0 ] && [ -x "$BIN" ] && [ "$BIN" -nt "$LOCK" ] && [ -f "$OUT/build-record.txt" ]; then
-    echo "build-fw: up to date: $TARGET$SUFFIX @ ${SHA:0:7}" >&2
+if [ "$TEST" = 0 ] && [ -x "$BIN" ] && [ "$BIN" -nt "$LOCK" ] && [ -f "$OUT/build-record.txt" ] \
+        && { [ -z "$PATCH" ] || [ "$BIN" -nt "$PATCH" ]; }; then
+    echo "build-fw: up to date: $TARGET$PSUFFIX$SUFFIX @ ${SHA:0:7}" >&2
     echo "$BIN"
     exit 0
 fi
@@ -66,11 +86,22 @@ fi
 DFP="$REPO/arch/dfp/avrdd"
 [ -d "$DFP" ] || die "DFP not found: $DFP (copy arch/dfp/avrdd from ~/anduril)"
 
-echo "build-fw: $TARGET$SUFFIX @ ${SHA:0:7} -> ${OUT#$ROOT/}" >&2
+echo "build-fw: $TARGET$PSUFFIX$SUFFIX @ ${SHA:0:7} -> ${OUT#$ROOT/}" >&2
 rm -rf "$OUT"
 mkdir -p "$OUT/src/arch/dfp"
 git -C "$REPO" archive --format=tar "$SHA" | tar -x -C "$OUT/src"
 cp -R "$DFP" "$OUT/src/arch/dfp/"
+if [ -n "$PATCH" ]; then
+    # patch, not git apply: git apply skips paths inside this work tree
+    PARGS=(-p1 --batch --forward --no-backup-if-mismatch -r -); [ "$REVERSE" = 1 ] && PARGS=(-p1 --batch -R --no-backup-if-mismatch -r -)
+    if ! patch -d "$OUT/src" "${PARGS[@]}" < "$PATCH" > "$OUT/patch.log" 2>&1; then
+        cat "$OUT/patch.log" >&2
+        rejected="$(awk '/^patching file /{f=$3} /FAILED|can.t find file/{print f; exit}' "$OUT/patch.log")"
+        rm -rf "$OUT"
+        how=""; [ "$REVERSE" = 1 ] && how=" (reverse)"
+        die "patch $(basename "$PATCH")$how does not apply to ${SHA:0:7}${rejected:+: rejected in $rejected}"
+    fi
+fi
 
 ARGS=(--out "$OUT" --commit "$SHA")
 [ "$UBSAN" = 1 ] && ARGS+=(--ubsan)
@@ -93,5 +124,9 @@ if ! (cd "$OUT/src" && bin/build-host.sh "${ARGS[@]}") > "$OUT/build-fw.log" 2>&
     die "build failed (log: ${OUT#$ROOT/}/build-fw.log)"
 fi
 [ -x "$BIN" ] || die "no binary at $BIN"
+if [ -n "$PATCH" ]; then
+    DIRN="forward"; [ "$REVERSE" = 1 ] && DIRN="reverse"
+    printf 'patch %s sha256:%s %s\n' "$(basename "$PATCH")" "$(sha256sum < "$PATCH" | cut -d' ' -f1)" "$DIRN" >> "$OUT/build-record.txt"
+fi
 cat "$OUT/build-record.txt" >&2
 echo "$BIN"

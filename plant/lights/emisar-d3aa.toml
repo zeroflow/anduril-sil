@@ -69,3 +69,15 @@ k_driver_ambient_w_per_k = 0.12
 [battery]
 default = "li-ion-14500"
 form_factors = ["AA", "14500"]
+
+# Passive aux RGB LEDs (hwdef.h): red PA3, green PA2, blue PA0. Per pin:
+# output low = off, input with pull-up = low, output high = high.
+[aux]
+r = { ch = "reg.porta_dir", out = "reg.porta_out", bit = 3 }
+g = { ch = "reg.porta_dir", out = "reg.porta_out", bit = 2 }
+b = { ch = "reg.porta_dir", out = "reg.porta_out", bit = 0 }
+
+# The IN- NFET (PD4 high) clamps the LED output to zero while the driver
+# switches; upstream 4154e46 holds it until after the boost turns off.
+[clamp]
+pin = { ch = "reg.portd_out", bit = 4, level = 1 }

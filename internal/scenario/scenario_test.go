@@ -95,10 +95,28 @@ func TestParseRejects(t *testing.T) {
 		"after end":     `{"end_ms": 10, "events": [{"t_ms": 11, "ch": "button", "v": 1}]}`,
 		"out of order":  `{"end_ms": 10, "events": [{"t_ms": 5, "ch": "button", "v": 1}, {"t_ms": 4, "ch": "button", "v": 0}]}`,
 		"no ch":         `{"end_ms": 10, "initial": [{"v": 1}]}`,
+		"neg noise":     `{"end_ms": 10, "env": {"adc_noise_lsb": -1, "seed": 1}}`,
+		"neg seed":      `{"end_ms": 10, "env": {"adc_noise_lsb": 2, "seed": -1}}`,
+		"frac seed":     `{"end_ms": 10, "env": {"adc_noise_lsb": 2, "seed": 1.5}}`,
+		"env key":       `{"end_ms": 10, "env": {"adc_noise_lsb": 2, "seed": 1, "vbat_noise": 3}}`,
 	} {
 		if _, err := Parse([]byte(src)); err == nil || !strings.HasPrefix(err.Error(), "scenario:") {
 			t.Errorf("%s: err = %v, want a scenario error", name, err)
 		}
+	}
+}
+
+// task 3.3: the env block maps to the firmware's noise arguments.
+func TestEnvArgs(t *testing.T) {
+	sc, err := Parse([]byte(`{"end_ms": 10, "env": {"adc_noise_lsb": 2.5, "seed": 7}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(sc.Env.Args(), " "); got != "--adc-noise 2.5 --seed 7" {
+		t.Errorf("args %q", got)
+	}
+	if sc, err := Parse([]byte(`{"end_ms": 10}`)); err != nil || sc.Env != nil {
+		t.Errorf("no env: %+v, %v", sc, err)
 	}
 }
 

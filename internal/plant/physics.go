@@ -5,11 +5,12 @@ import (
 	"strconv"
 )
 
-// commanded is the LED current in A that the driver regulates to for the
+// Commanded is the LED current in A that the driver regulates to for the
 // register values regs (design D5): the DAC voltage from data and
 // reference, times the model's scale, over the sense resistor of the first
-// range whose pin condition holds; 0 unless every enable pin holds.
-func commanded(l *Light, regs map[string]float64) float64 {
+// range whose pin condition holds; 0 unless every enable pin holds. It is a
+// pure function of the snapshot, so the invariants use it without a plant.
+func Commanded(l *Light, regs map[string]float64) float64 {
 	for _, p := range l.Enable {
 		if !p.holds(regs[p.Ch]) {
 			return 0

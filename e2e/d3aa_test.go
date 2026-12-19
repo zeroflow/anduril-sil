@@ -64,7 +64,8 @@ const (
 
 // The spike's D7 scenario (spike/host-build, removed after ef6a91a): boot blink
 // about 50 ms, standby about 4625 ms, level 50 about 8358 ms, standby again
-// about 15219 ms.
+// about 15219 ms. Since upstream 4154e46 (IN_NFET_DELAY_TIME 4 ms after the
+// level goes to zero) both standby entries come one 16 ms tick later.
 func TestD3AAClick(t *testing.T) {
 	r := play(t, "d3aa-click.json", "d3aa-click", false, scenario.Options{})
 	if r.end.Reason != "bye" || r.end.Status != 0 || r.end.T != 20000*ms {
@@ -78,7 +79,7 @@ func TestD3AAClick(t *testing.T) {
 		t.Errorf("DAC is 0 during the boot blink")
 	}
 	// power-down standby after boot
-	near(t, "standby after boot", r.first("sleep", 0, 8000*ms, func(v float64) bool { return v == 3 }), 4625*ms, 5*ms)
+	near(t, "standby after boot", r.first("sleep", 0, 8000*ms, func(v float64) bool { return v == 3 }), 4641*ms, 5*ms)
 
 	// click 1 -> level 50, HDR and boost on
 	near(t, "level 50", r.first("reg.dac0_data", 8000*ms, 10000*ms, func(v float64) bool { return v == level50 }),
@@ -96,7 +97,7 @@ func TestD3AAClick(t *testing.T) {
 			uint32(s["reg.dac0_data"]), uint32(s["reg.portd_out"]), uint32(s["reg.porta_out"]), s["sleep"])
 	}
 	near(t, "standby after click 2", r.first("sleep", 10100*ms, 20000*ms, func(v float64) bool { return v == 3 }),
-		15219*ms, 5*ms)
+		15234*ms, 5*ms)
 }
 
 func TestD3AADeterministic(t *testing.T) {

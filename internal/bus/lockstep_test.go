@@ -93,7 +93,7 @@ func TestGrantEndsInsideDelay(t *testing.T) {
 		t.Fatal(err)
 	}
 	got := find(outs, "reg.porta_out")
-	if len(got) != 1 || got[0] != (Out{"reg.porta_out", 1, 100_000}) {
+	if len(got) != 1 || got[0] != (Out{Ch: "reg.porta_out", V: 1, T: 100_000}) {
 		t.Fatalf("first grant porta_out = %+v, want 1 at 100000", got)
 	}
 	if s.Now() != 105_000 {
@@ -103,12 +103,12 @@ func TestGrantEndsInsideDelay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Out{{"reg.porta_out", 3, 110_000}, {"reg.porta_out", 2, 110_000}}
+	want := []Out{{Ch: "reg.porta_out", V: 3, T: 110_000}, {Ch: "reg.porta_out", V: 2, T: 110_000}}
 	got = find(outs, "reg.porta_out")
 	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
 		t.Fatalf("second grant porta_out = %+v, want %+v (delay ends at 110 ms)", got, want)
 	}
-	if sl := find(outs, "sleep"); len(sl) != 1 || sl[0] != (Out{"sleep", 3, 110_000}) {
+	if sl := find(outs, "sleep"); len(sl) != 1 || sl[0] != (Out{Ch: "sleep", V: 3, T: 110_000}) {
 		t.Fatalf("sleep = %+v, want power-down at 110000", sl)
 	}
 	stopBye(t, s)
@@ -124,8 +124,8 @@ func TestInputAtGrantBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []Out{{"sleep", 0, 200_000}, {"reg.porta_out", 6, 200_000}, {"reg.porta_out", 14, 205_000},
-		{"sleep", 3, 205_000}}
+	want := []Out{{Ch: "sleep", V: 0, T: 200_000}, {Ch: "reg.porta_out", V: 6, T: 200_000}, {Ch: "reg.porta_out", V: 14, T: 205_000},
+		{Ch: "sleep", V: 3, T: 205_000}}
 	if len(outs) != len(want) {
 		t.Fatalf("outs = %+v, want %+v", outs, want)
 	}

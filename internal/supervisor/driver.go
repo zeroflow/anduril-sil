@@ -297,6 +297,9 @@ func (d *Driver) emit(ev events.Event) {
 			d.st.Plant.Ambient = ev.V
 		}
 	case "out":
+		if ev.S != "" {
+			break // string channels (dbg.state) are in the event stream only
+		}
 		d.st.Outputs[ev.Ch] = clean(ev.V)
 		if d.st.Plant != nil {
 			d.st.Plant.Fold(ev.Ch, clean(ev.V))
@@ -384,8 +387,8 @@ func (d *Driver) boot() error {
 func (d *Driver) grant(until int64) (int, error) {
 	outs, err := d.sess.RunUntil(until - d.offset)
 	for _, o := range outs {
-		d.emit(events.Event{T: d.offset + o.T, K: "out", Ch: o.Ch, V: float64(o.V)})
-		if d.plant != nil {
+		d.emit(events.Event{T: d.offset + o.T, K: "out", Ch: o.Ch, V: float64(o.V), S: o.S})
+		if d.plant != nil && o.S == "" {
 			d.plant.Observe(d.offset+o.T, o.Ch, float64(o.V))
 		}
 	}

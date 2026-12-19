@@ -8,7 +8,7 @@
 #   REF     fork commit to check (default: the commit in anduril.lock,
 #           or sil-host when there is no lock file)
 # Env: ANDURIL_DIR  fork clone (default: repo from anduril.lock, else ~/anduril-fork)
-#      BASE         trunk commit to compare against (default 71fe301)
+#      BASE         trunk commit to compare against (default: trunk)
 #      AVR_IMAGE    docker image with avr-gcc (default anduril-build:latest)
 # The fork clone is only read (git archive); builds run in build/avr-check/.
 set -euo pipefail
@@ -24,7 +24,7 @@ REPO="${REPO:-$HOME/anduril-fork}"
 REPO="${REPO/#\~/$HOME}"
 [ -n "$REF" ] || REF="$(lockval commit)"
 REF="${REF:-sil-host}"
-BASE="${BASE:-71fe301}"
+BASE="${BASE:-trunk}"
 IMAGE="${AVR_IMAGE:-anduril-build:latest}"
 
 [ -d "$REPO/.git" ] || die "not a git clone: $REPO"
@@ -39,8 +39,10 @@ build_one() {   # $1 = label, $2 = commit
     cp -a "$REPO/arch/dfp" "$dir/arch/"
     docker run --rm --user "$(id -u):$(id -g)" -v "$dir:/src" -w /src "$IMAGE" \
         ./make "$TARGET" > "$WORK/$1.log" 2>&1 || { tail -20 "$WORK/$1.log"; die "AVR build of $1 failed"; }
-    local hex="$dir/hex/anduril.$NAME.hex"
-    [ -f "$hex" ] || die "no hex for $TARGET in $1 (log: $WORK/$1.log)"
+    # upstream names hex files anduril.<model>.<target>.hex since late 2026
+    local hex
+    hex="$(ls "$dir"/hex/anduril.$NAME.hex "$dir"/hex/anduril.*.$NAME.hex 2>/dev/null | head -1)"
+    [ -n "$hex" ] && [ -f "$hex" ] || die "no hex for $TARGET in $1 (log: $WORK/$1.log)"
     echo "$hex"
 }
 

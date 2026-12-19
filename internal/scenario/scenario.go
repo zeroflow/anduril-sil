@@ -7,8 +7,13 @@
 //	  "initial": [{"ch": "vbat", "v": 3.7}, {"ch": "temp", "v": 25}],
 //	  "events":  [{"t_ms": 8000, "ch": "button", "v": 1},
 //	              {"t_ms": 8100, "ch": "button", "v": 0}],
-//	  "end_ms":  20000
+//	  "end_ms":  20000,
+//	  "env":     {"adc_noise_lsb": 2, "seed": 1}
 //	}
+//
+// The optional env block starts the firmware with seeded ADC noise
+// (--adc-noise SIGMA --seed N): sigma in ADC steps, seed a non-negative
+// integer. Without it the firmware runs without noise.
 //
 // The initial inputs form the handshake snapshot. Each event takes effect at
 // its time exactly: the driver grants time up to it, sets the input and goes
@@ -60,6 +65,23 @@ type Scenario struct {
 	// Plant, when present, runs the plant of the run's target: it drives
 	// vbat and temp, and events may change ambient.
 	Plant *PlantBlock `json:"plant,omitempty"`
+	// Env, when present, sets the firmware's environment noise.
+	Env *EnvBlock `json:"env,omitempty"`
+}
+
+// EnvBlock is the scenario's environment: seeded ADC noise.
+type EnvBlock struct {
+	ADCNoiseLSB float64 `json:"adc_noise_lsb"`
+	Seed        float64 `json:"seed"`
+}
+
+// maxSeed keeps a seed exact in a JSON number (float64).
+const maxSeed = 1 << 53
+
+// Args are the firmware arguments of the block.
+func (e *EnvBlock) Args() []string {
+	return []string{"--adc-noise", strconv.FormatFloat(e.ADCNoiseLSB, 'g', -1, 64),
+		"--seed", strconv.FormatUint(uint64(e.Seed), 10)}
 }
 
 // PlantBlock chooses the plant's battery and start state; absent values
@@ -110,6 +132,14 @@ func Parse(b []byte) (*Scenario, error) {
 func (sc *Scenario) Validate() error {
 	if sc.EndMs <= 0 {
 		return errors.New("scenario: end_ms must be > 0")
+	}
+	if e := sc.Env; e != nil {
+		if !(e.ADCNoiseLSB >= 0 && e.ADCNoiseLSB <= 1000) {
+			return fmt.Errorf("scenario: env.adc_noise_lsb %g must be in 0..1000 (ADC steps)", e.ADCNoiseLSB)
+		}
+		if e.Seed < 0 || e.Seed != float64(int64(e.Seed)) || e.Seed > maxSeed {
+			return fmt.Errorf("scenario: env.seed %g must be a non-negative integer", e.Seed)
+		}
 	}
 	// with a plant, vbat and temp are the plant's; ambient needs one
 	owned := func(ch string) error {
@@ -200,6 +230,9 @@ func Run(ctx context.Context, fw string, sc *Scenario, trace io.Writer, opt Opti
 		}
 	}
 	args := append([]string{}, opt.Args...)
+	if sc.Env != nil {
+		args = append(args, sc.Env.Args()...)
+	}
 	if opt.EEPROM != "" {
 		args = append(args, "--eeprom", opt.EEPROM)
 	}
@@ -243,7 +276,9 @@ func Run(ctx context.Context, fw string, sc *Scenario, trace io.Writer, opt Opti
 		for _, o := range outs {
 			writeOut(w, o)
 			if p != nil {
-				p.Observe(o.T, o.Ch, float64(o.V))
+				if o.S == "" {
+					p.Observe(o.T, o.Ch, float64(o.V))
+				}
 			}
 		}
 		var ended *bus.EndedError
@@ -282,6 +317,10 @@ func writeIn(w *bufio.Writer, t int64, ch string, v float64) {
 }
 
 func writeOut(w *bufio.Writer, o bus.Out) {
+	if o.S != "" {
+		fmt.Fprintf(w, `{"t":%d,"k":"out","ch":%s,"s":%s}`+"\n", o.T, quote(o.Ch), quote(o.S))
+		return
+	}
 	fmt.Fprintf(w, `{"t":%d,"k":"out","ch":%s,"v":%s}`+"\n", o.T, quote(o.Ch), FormatV(float64(o.V)))
 }
 
@@ -304,6 +343,7 @@ type Line struct {
 	K      string  `json:"k"`
 	Ch     string  `json:"ch,omitempty"`
 	V      float64 `json:"v,omitempty"`
+	S      string  `json:"s,omitempty"` // a string channel's value (dbg.state)
 	Reason string  `json:"reason,omitempty"`
 	Status int     `json:"status,omitempty"`
 }

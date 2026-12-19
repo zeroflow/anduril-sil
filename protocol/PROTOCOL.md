@@ -81,13 +81,13 @@ Checks run in this order: length, structure and values while scanning, the end o
 | From | `k` | Fields |
 |---|---|---|
 | fw | `hello` | `proto` (int, 1), `name` (string, target, e.g. `hank/emisar-d3aa`), `commit` (string, fork commit), `chans` (int N) |
-| fw | `chan` × N | `ch`, `dir` (`in`/`out`), `type` `f32` |
+| fw | `chan` × N | `ch`, `dir` (`in`/`out`), `type` (`f32`, or `str` for a string output) |
 | fw | `sync` | `t` (int, 0) |
 | sim | `welcome` | `proto` (int, 1), `t` (int, 0) |
 | sim | `in` × K, `sync` | snapshot of the inputs: `ch`, `v`, `t`; then `sync` `t` |
 | sim | `run` | `until` (int, µs of sim time) |
 | sim | `in` | `ch`, `v`, `t` (only between `done` and `run`) |
-| fw | `out` | `ch`, `v`, `t` (int, µs of sim time of the change) |
+| fw | `out` | `ch`, `v` (or `s`, string, on a `str` channel), `t` (int, µs of sim time of the change) |
 | fw | `done` | `t` (int) = `until` |
 | fw | `end` | `reason` (string), `t` (int) |
 | either | `err` | `msg` (string); the sender closes right after |
@@ -150,10 +150,15 @@ for example).
 |---|---|
 | `reg.<sfr>` | a register of the target, lowercase SFR name: pin direction and level (`reg.porta_dir`, `reg.porta_out`, ...), pin control (`reg.porta_pin0ctrl`, ...), aux PWM (`reg.tca0_split_*`), DAC (`reg.dac0_ctrla`, `reg.dac0_data`), voltage references (`reg.vref_dac0ref`, `reg.vref_adc0ref`), clock prescaler (`reg.clkctrl_mclkctrlb`), ADC control (`reg.adc0_ctrla`, `reg.adc0_muxpos`). The value is the register value. |
 | `sleep` | `0` awake, `1` idle, `2` standby, `3` power-down. Entry into and exit from standby and power-down are reported; idle sleeps (every main-loop pass with `USE_IDLE_MODE`) are not. |
+| `dbg.state` | type `str`: the name of the UI's current state function (`off_state`, `steady_state`, `lockout_state`, ...), `unknown` for one outside the build's table. Firmware builds only, not the fake firmware. |
+| `dbg.level` | the current ramp level (`actual_level`), 0 when off. Firmware builds only. |
 
 The register list is data (fork: `arch/host/mcu/avr32dd20_outputs.def`);
 the `chan` manifest tells the simulator what a target reports. Values are
-f32, exact up to 2^24.
+f32, exact up to 2^24. The debug channels are sampled when the firmware
+hands control to the runtime, so a change carries the sim time of the code
+that made it. In a trace a string channel's line has `"s"` in place of
+`"v"`: `{"t":8390789,"k":"out","ch":"dbg.state","s":"steady_state"}`.
 
 ## Run end and exit codes
 

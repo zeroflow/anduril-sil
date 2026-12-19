@@ -63,10 +63,39 @@ func isRepoRoot(dir string) bool {
 // buildTailLines is how much of the build output a build_failed carries.
 const buildTailLines = 40
 
+// Patch is a patched build (bin/build-fw.sh --patch FILE [--reverse]).
+type Patch struct {
+	File    string // absolute path of the patch file
+	Reverse bool
+}
+
+// BuildArgs are the bin/build-fw.sh arguments for target (fake maps to
+// --fake), with an optional patch.
+func BuildArgs(target string, p *Patch) []string {
+	if target == "fake" {
+		return []string{"--fake"}
+	}
+	args := []string{target}
+	if p != nil {
+		args = append(args, "--patch", p.File)
+		if p.Reverse {
+			args = append(args, "--reverse")
+		}
+	}
+	return args
+}
+
 // ResolveFirmware returns the firmware binary: fw when given, else a build
 // of target (fake maps to --fake) by bin/build-fw.sh of the repo, with its
 // output in logPath. The last line of the build's stdout is the binary.
 func ResolveFirmware(ctx context.Context, fw, target, logPath string) (string, error) {
+	return ResolvePatchedFirmware(ctx, fw, target, nil, logPath)
+}
+
+// ResolvePatchedFirmware is ResolveFirmware for a build with a patch (nil:
+// none). A patch that does not apply is a build_failed whose detail names
+// the patch.
+func ResolvePatchedFirmware(ctx context.Context, fw, target string, patch *Patch, logPath string) (string, error) {
 	if fw != "" {
 		abs, err := filepath.Abs(fw)
 		if err == nil {
@@ -84,10 +113,7 @@ func ResolveFirmware(ctx context.Context, fw, target, logPath string) (string, e
 	if err != nil {
 		return "", err
 	}
-	args := []string{target}
-	if target == "fake" {
-		args = []string{"--fake"}
-	}
+	args := BuildArgs(target, patch)
 	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return "", apperr.Infra("build_failed", "cannot create the build log", map[string]any{"path": logPath, "error": err.Error()})
@@ -108,6 +134,10 @@ func ResolveFirmware(ctx context.Context, fw, target, logPath string) (string, e
 		}
 	}
 	detail := map[string]any{"target": target, "log": logPath, "tail": ReadTail(logPath, buildTailLines)}
+	if patch != nil {
+		detail["patch"] = patch.File
+		detail["reverse"] = patch.Reverse
+	}
 	if runErr != nil {
 		detail["error"] = runErr.Error()
 	}

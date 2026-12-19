@@ -281,3 +281,48 @@ func TestShippedModels(t *testing.T) {
 		}
 	}
 }
+
+const testAux = `
+[aux]
+r = { ch = "reg.porta_dir", out = "reg.porta_out", bit = 3 }
+g = { ch = "reg.porta_dir", out = "reg.porta_out", bit = 2 }
+b = { ch = "reg.porta_dir", out = "reg.porta_out", bit = 0 }
+
+[clamp]
+pin = { ch = "reg.portd_out", bit = 4, level = 1 }
+`
+
+// task 4.1: the optional [aux] and [clamp] sections load, are checked, and
+// are nil when absent.
+func TestAuxClamp(t *testing.T) {
+	lib := testRepo(t, nil)
+	if l, _, err := lib.Light("test/light"); err != nil || l.Aux != nil || l.Clamp != nil {
+		t.Fatalf("absent: %+v, %v", l, err)
+	}
+	lib = testRepo(t, map[string]string{"plant/lights/test-light.toml": testLight + testAux})
+	l, _, err := lib.Light("test/light")
+	if err != nil || l.Aux == nil || l.Aux.R.Bit != 3 || l.Aux.B.Out != "reg.porta_out" || l.Clamp == nil || l.Clamp.Pin != (Pin{"reg.portd_out", 4, 1}) {
+		t.Fatalf("present: %+v %+v, %v", l.Aux, l.Clamp, err)
+	}
+	for name, c := range map[string]struct{ from, to, param string }{
+		"aux not a port": {`r = { ch = "reg.porta_dir"`, `r = { ch = "reg.dac0_data"`, "aux.r.ch"},
+		"aux out dir":    {`g = { ch = "reg.porta_dir", out = "reg.porta_out"`, `g = { ch = "reg.porta_dir", out = "reg.porta_dir"`, "aux.g.out"},
+		"aux two ports":  {`b = { ch = "reg.porta_dir", out = "reg.porta_out"`, `b = { ch = "reg.porta_dir", out = "reg.portc_out"`, "aux.b.out"},
+		"aux bit 8":      {"bit = 0 }", "bit = 8 }", "aux.b.bit"},
+		"aux unknown":    {"bit = 3 }", "bit = 3, pwm = 1 }", "aux.pwm"},
+		"clamp level":    {"bit = 4, level = 1", "bit = 4, level = 3", "clamp.pin.level"},
+		"clamp no ch":    {`pin = { ch = "reg.portd_out", `, `pin = { `, "clamp.pin.ch"},
+	} {
+		lib := testRepo(t, map[string]string{"plant/lights/test-light.toml": testLight + strings.Replace(testAux, c.from, c.to, 1)})
+		_, _, err := lib.Light("test/light")
+		if code(err) != "invalid_model" || apperr.AsError(err).Detail["param"] != c.param {
+			t.Errorf("%s: err = %v, want invalid_model on %s", name, err, c.param)
+		}
+	}
+	// the shipped D3AA model (plant-library "D3AA aux", "D3AA clamp")
+	d, _, err := Library{Root: fwtest.RepoRoot(t)}.Light("hank/emisar-d3aa")
+	if err != nil || d.Aux == nil || d.Aux.R.Bit != 3 || d.Aux.G.Bit != 2 || d.Aux.B.Bit != 0 || d.Aux.R.Ch != "reg.porta_dir" ||
+		d.Clamp == nil || d.Clamp.Pin != (Pin{"reg.portd_out", 4, 1}) {
+		t.Errorf("D3AA: aux %+v clamp %+v, %v", d.Aux, d.Clamp, err)
+	}
+}

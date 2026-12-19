@@ -32,7 +32,7 @@ SHALL be reported at the time point at which its value changes.
 #### Scenario: State and level after a click
 
 - **WHEN** the D3AA scenario clicks the button once from off
-- **THEN** the trace shows `dbg.state` changing from `off_state` to `steady_state` and `dbg.level` changing from 0 to the memorized level, at the sim time the light turns on
+- **THEN** the trace shows `dbg.level` changing from 0 as the light turns on (within the level-setting delays of `set_level()`), reaching the memorized level, and `dbg.state` changing from `off_state` to `steady_state` once the click is complete
 
 #### Scenario: Unnamed state
 
