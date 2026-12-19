@@ -219,3 +219,24 @@ func loadReplay(root, path, target string, scenarios map[string]bool) (Replay, *
 	}
 	return r, nil
 }
+
+// Has reports whether name is a scenario of the manifest or a replay
+// (valid or not) of the target.
+func (s *Suite) Has(name string) bool {
+	for _, e := range s.Manifest.Scenarios {
+		if e.Name == name {
+			return true
+		}
+	}
+	for _, r := range s.Replays {
+		if r.Name == name {
+			return true
+		}
+	}
+	for _, r := range s.Invalid {
+		if r.Name == name {
+			return true
+		}
+	}
+	return false
+}

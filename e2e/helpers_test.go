@@ -79,3 +79,18 @@ func near(t *testing.T, what string, got, want, tol int64) {
 		t.Errorf("%s at %.3f ms, want %.3f ms ± %.0f ms", what, float64(got)/ms, float64(want)/ms, float64(tol)/ms)
 	}
 }
+
+// runSc runs an in-memory scenario against the D3AA build.
+func runSc(t *testing.T, sc *scenario.Scenario) []byte {
+	t.Helper()
+	if err := sc.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	var buf bytes.Buffer
+	if _, err := scenario.Run(ctx, fwtest.Firmware(t, target, false), sc, &buf, scenario.Options{}); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}

@@ -10,6 +10,7 @@ package apperr
 var Registry = map[string]int{
 	// Exit 1: the user can fix it (bad name or argument, wrong state).
 	"already_running":      ExitFailed,
+	"checks_failed":        ExitFailed, // asil check: an invariant, golden or replay failed, or a known issue is stale
 	"button_busy":          ExitFailed,
 	"firmware_ended":       ExitFailed, // asil run: the firmware ended with a reason other than bye
 	"halted":               ExitFailed,
@@ -21,6 +22,7 @@ var Registry = map[string]int{
 	"invalid_name":         ExitFailed,
 	"invalid_scenario":     ExitFailed,
 	"no_light_model":       ExitFailed, // --plant on for a target that no light model names
+	"no_suite":             ExitFailed, // asil check: the target has no suite/<target>/suite.toml
 	"not_running":          ExitFailed,
 	"repo_not_found":       ExitFailed, // set ASIL_REPO or run inside the repo
 	"stopping":             ExitFailed,

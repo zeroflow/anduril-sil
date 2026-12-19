@@ -42,8 +42,8 @@
 
 ## 7. Suite runner and `asil check` (sil-suite, bug-replays, asil-cli)
 
-- [ ] 7.1 Define and load `suite/<target>/suite.toml` (scenarios, golden flag, extra checks, escape table), `suite/known-issues.toml` and `suite/replays/*.toml`, with validation (`no_suite`, `invalid_replay` naming the file and field). Verify loader unit tests.
-- [ ] 7.2 Implement `internal/suite`:
+- [x] 7.1 Define and load `suite/<target>/suite.toml` (scenarios, golden flag, extra checks, escape table), `suite/known-issues.toml` and `suite/replays/*.toml`, with validation (`no_suite`, `invalid_replay` naming the file and field). Verify loader unit tests.
+- [x] 7.2 Implement `internal/suite`:
   - build the base firmware and run the scenarios in parallel, each with the escape sequence appended
   - check the invariants and goldens
   - match the known issues (`known`, `stale`)
@@ -51,8 +51,8 @@
   - sort the results deterministically
 
   Verify unit tests with the fake firmware and scripted traces: known and stale, a replay blind to its bug fails, and a `patch_failed` replay does not stop the rest.
-- [ ] 7.3 Write `verdict.json`, `junit.xml` (one case per invariant × scenario, per golden, per replay), `summary.md` (counts, failures, known, changed goldens) and `traces/`. There are no wall times or absolute paths in any of them. Verify unit tests: the JUnit parses, the summary order is right, and two runs give identical files.
-- [ ] 7.4 Add `asil check` (`--target`, `--out` required, `--update-golden`, `--only`) and the error codes `checks_failed` and `no_suite`. Add it to help (ten commands). Verify the CLI unit tests for flags, `invalid_argument` without `--out`, and `TestRegistryMatchesCallSites`.
+- [x] 7.3 Write `verdict.json`, `junit.xml` (one case per invariant × scenario, per golden, per replay), `summary.md` (counts, failures, known, changed goldens) and `traces/`. There are no wall times or absolute paths in any of them. Verify unit tests: the JUnit parses, the summary order is right, and two runs give identical files.
+- [x] 7.4 Add `asil check` (`--target`, `--out` required, `--update-golden`, `--only`) and the error codes `checks_failed` and `no_suite`. Add it to help (ten commands). Verify the CLI unit tests for flags, `invalid_argument` without `--out`, and `TestRegistryMatchesCallSites`.
 
 ## 8. D3AA suite content and acceptance
 

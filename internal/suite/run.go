@@ -32,6 +32,7 @@ const (
 	StatusFail          = "fail"
 	StatusKnown         = "known"
 	StatusNotApplicable = "not_applicable"
+	StatusStale         = "stale" // a known issue whose violation did not occur; fails the suite
 )
 
 // Result is one check in the report.
@@ -286,7 +287,7 @@ func (s *Suite) Run(ctx context.Context, out string, opt Options) (*Verdict, err
 		}
 		res := Result{Kind: KindKnown, Scenario: k.Scenario, Name: k.Invariant, Status: StatusKnown, Known: &k, Msg: k.Reason}
 		if !hit {
-			res.Status, res.Code = StatusFail, "stale"
+			res.Status = StatusStale
 			res.Msg = "the known violation did not occur; remove the entry from suite/known-issues.toml"
 		}
 		v.Checks = append(v.Checks, res)

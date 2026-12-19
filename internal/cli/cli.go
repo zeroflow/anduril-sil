@@ -47,6 +47,7 @@ type CLI struct {
 	Step   StepCmd   `cmd:"" help:"Advance sim time of a manual instance (Go duration: 8s, 100ms)."`
 	Watch  WatchCmd  `cmd:"" help:"Follow an instance as NDJSON: a snapshot line, one line per event, a stopped line."`
 	Run    RunCmd    `cmd:"" help:"Run a scenario file against a firmware without an instance; the trace goes to --trace."`
+	Check  CheckCmd  `cmd:"" help:"Run a target's suite: scenarios, invariants, goldens, known issues and bug replays; reports go to --out."`
 	Serve  ServeCmd  `cmd:"" hidden:"" help:"Run the supervisor of an instance (started by up)."`
 }
 

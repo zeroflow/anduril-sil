@@ -1,0 +1,201 @@
+package suite
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/zeroflow/anduril-sil/internal/apperr"
+)
+
+const scenarioJSON = `{
+  "initial": [{"ch": "button", "v": 0}],
+  "events": [
+    {"t_ms": 300, "ch": "button", "v": 1},
+    {"t_ms": 400, "ch": "button", "v": 0}
+  ],
+  "end_ms": 1000
+}
+`
+
+// writeTree writes files (path relative to root -> content).
+func writeTree(t *testing.T, root string, files map[string]string) {
+	t.Helper()
+	for p, c := range files {
+		full := filepath.Join(root, p)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(c), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// baseTree is a valid suite for target "fake" with scenarios a and b.
+func baseTree() map[string]string {
+	return map[string]string{
+		"suite/fake/suite.toml": `target = "fake"
+[[scenario]]
+name = "a"
+golden = true
+[[scenario]]
+name = "b"
+chatter = true
+[escape]
+states = { lockout_state = "4C" }
+`,
+		"suite/fake/scenarios/a.json": scenarioJSON,
+		"suite/fake/scenarios/b.json": scenarioJSON,
+		"suite/patches/p.patch":       "",
+	}
+}
+
+func errCode(err error) string {
+	if e, ok := err.(*apperr.Error); ok {
+		return e.Code
+	}
+	return ""
+}
+
+func TestLoadValid(t *testing.T) {
+	root := t.TempDir()
+	files := baseTree()
+	files["suite/known-issues.toml"] = `[[issue]]
+target = "fake"
+scenario = "a"
+invariant = "never_stuck"
+reason = "r"
+reference = "ref"
+[[issue]]
+target = "other/light"
+scenario = "x"
+invariant = "level_zero"
+reason = "r"
+reference = "ref"
+`
+	files["suite/replays/r1.toml"] = `target = "fake"
+scenario = "a"
+invariant = "level_zero"
+patch = "p.patch"
+direction = "reverse"
+bug = "patched"
+reference = "upstream abc"
+`
+	files["suite/replays/other.toml"] = `target = "other/light"
+scenario = "zzz"
+invariant = "level_zero"
+patch = "p.patch"
+direction = "forward"
+bug = "lock"
+reference = "x"
+`
+	writeTree(t, root, files)
+	s, err := Load(root, "fake")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := s.Manifest
+	if len(m.Scenarios) != 2 || !m.Scenarios[0].Golden || !m.Scenarios[1].Chatter || m.Escape.Default != "1C" || m.Escape.States["lockout_state"] != "4C" {
+		t.Errorf("manifest %+v", m)
+	}
+	if len(s.Known) != 1 || s.Known[0].Scenario != "a" {
+		t.Errorf("known %+v (want only the fake target's issue)", s.Known)
+	}
+	if len(s.Replays) != 1 || s.Replays[0].Name != "r1" || s.Replays[0].Direction != "reverse" || len(s.Invalid) != 0 {
+		t.Errorf("replays %+v invalid %+v (other targets' replays are not checked against this manifest)", s.Replays, s.Invalid)
+	}
+}
+
+func TestLoadNoSuite(t *testing.T) {
+	_, err := Load(t.TempDir(), "hank/nothing")
+	if errCode(err) != "no_suite" || apperr.ExitCode(err) != 1 || !strings.Contains(err.Error(), "suite/hank/nothing/suite.toml") {
+		t.Errorf("err %v code %q", err, errCode(err))
+	}
+}
+
+func TestLoadBadManifest(t *testing.T) {
+	cases := map[string]struct{ manifest, field string }{
+		"unknown key":      {"target = \"fake\"\nfoo = 1\n", ""},
+		"wrong target":     {"target = \"other\"\n", "target"},
+		"bad name":         {"target = \"fake\"\n[[scenario]]\nname = \"A B\"\n", "scenario[0].name"},
+		"duplicate":        {"target = \"fake\"\n[[scenario]]\nname = \"a\"\n[[scenario]]\nname = \"a\"\n", "scenario[1].name"},
+		"missing file":     {"target = \"fake\"\n[[scenario]]\nname = \"c\"\n", "scenario[0].name"},
+		"bad escape":       {"target = \"fake\"\n[escape]\nstates = { x = \"hold\" }\n", "escape.states.x"},
+		"bad default":      {"target = \"fake\"\n[escape]\ndefault = \"0C\"\n", "escape.default"},
+		"unknown scen key": {"target = \"fake\"\n[[scenario]]\nname = \"a\"\nplant = true\n", ""},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			files := baseTree()
+			files["suite/fake/suite.toml"] = c.manifest
+			writeTree(t, root, files)
+			_, err := Load(root, "fake")
+			if errCode(err) != "invalid_argument" {
+				t.Fatalf("err %v", err)
+			}
+			if d := err.(*apperr.Error).Detail; d["field"] != c.field {
+				t.Errorf("field %v, want %q (%v)", d["field"], c.field, err)
+			}
+		})
+	}
+}
+
+func TestLoadBadKnownIssue(t *testing.T) {
+	root := t.TempDir()
+	files := baseTree()
+	files["suite/known-issues.toml"] = "[[issue]]\ntarget = \"fake\"\nscenario = \"a\"\ninvariant = \"nope\"\nreason = \"r\"\nreference = \"x\"\n"
+	writeTree(t, root, files)
+	if _, err := Load(root, "fake"); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), "issue[0]") {
+		t.Errorf("err %v", err)
+	}
+}
+
+func TestLoadInvalidReplays(t *testing.T) {
+	good := map[string]string{"target": `"fake"`, "scenario": `"a"`, "invariant": `"level_zero"`, "patch": `"p.patch"`,
+		"direction": `"forward"`, "bug": `"lock"`, "reference": `"x"`}
+	cases := map[string]struct {
+		set   map[string]string
+		field string
+	}{
+		"unknown invariant": {map[string]string{"invariant": `"bogus"`}, "invariant"},
+		"missing scenario":  {map[string]string{"scenario": `"nope"`}, "scenario"},
+		"missing patch":     {map[string]string{"patch": `"gone.patch"`}, "patch"},
+		"patch path":        {map[string]string{"patch": `"../x.patch"`}, "patch"},
+		"direction":         {map[string]string{"direction": `"sideways"`}, "direction"},
+		"bug":               {map[string]string{"bug": `"both"`}, "bug"},
+		"no reference":      {map[string]string{"reference": `""`}, "reference"},
+		"unknown field":     {map[string]string{"extra": `1`}, "extra"},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			root := t.TempDir()
+			files := baseTree()
+			var b strings.Builder
+			for _, k := range []string{"target", "scenario", "invariant", "patch", "direction", "bug", "reference", "extra"} {
+				v, ok := c.set[k]
+				if !ok {
+					v, ok = good[k]
+				}
+				if ok {
+					b.WriteString(k + " = " + v + "\n")
+				}
+			}
+			files["suite/replays/bad.toml"] = b.String()
+			writeTree(t, root, files)
+			s, err := Load(root, "fake")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(s.Replays) != 0 || len(s.Invalid) != 1 {
+				t.Fatalf("replays %+v invalid %+v", s.Replays, s.Invalid)
+			}
+			inv := s.Invalid[0]
+			if inv.Name != "bad" || inv.File != filepath.Join("suite", "replays", "bad.toml") || inv.Field != c.field {
+				t.Errorf("invalid %+v, want field %q", inv, c.field)
+			}
+		})
+	}
+}

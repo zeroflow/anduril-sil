@@ -303,3 +303,36 @@ func ndjson(t *testing.T, s string) []map[string]any {
 	}
 	return out
 }
+
+// asil check: --out is required (nothing is built), a target without a
+// manifest is no_suite, --only must name a scenario or replay, and help
+// lists the ten commands.
+func TestCheckFlags(t *testing.T) {
+	isolate(t)
+	if v := one(t, 1, "check"); errCode(v) != "invalid_argument" {
+		t.Errorf("check without --out: %v", v)
+	}
+	if v := one(t, 1, "check", "--target", "hank/no-such-light", "--out", t.TempDir()); errCode(v) != "no_suite" {
+		t.Errorf("check of a target without a suite: %v", v)
+	}
+	if _, err := os.Stat(filepath.Join(fwtest.RepoRoot(t), "suite", "hank", "emisar-d3aa", "suite.toml")); err == nil {
+		if v := one(t, 1, "check", "--out", t.TempDir(), "--only", "no-such-scenario"); errCode(v) != "invalid_argument" {
+			t.Errorf("check --only unknown: %v", v)
+		}
+	}
+	_, errs, code := run(t, "--help")
+	for _, c := range []string{"up", "down", "status", "list", "set", "press", "step", "watch", "run", "check"} {
+		if code != 0 || !strings.Contains(errs, "\n  "+c) {
+			t.Errorf("help does not list %s:\n%s", c, errs)
+		}
+	}
+	if strings.Contains(errs, "\n  serve") {
+		t.Error("help lists the hidden serve command")
+	}
+	_, errs, code = run(t, "check", "--help")
+	for _, f := range []string{"--target", "--out", "--update-golden", "--only"} {
+		if code != 0 || !strings.Contains(errs, f) {
+			t.Errorf("check --help lacks %s:\n%s", f, errs)
+		}
+	}
+}

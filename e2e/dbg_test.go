@@ -2,11 +2,8 @@ package e2e
 
 import (
 	"bytes"
-	"context"
 	"testing"
-	"time"
 
-	"github.com/zeroflow/anduril-sil/internal/fwtest"
 	"github.com/zeroflow/anduril-sil/internal/scenario"
 )
 
@@ -60,20 +57,6 @@ func noisyLockout(env *scenario.EnvBlock) *scenario.Scenario {
 		Initial: []scenario.Input{{Ch: "vbat", V: 3.659}, {Ch: "temp", V: 25}, {Ch: "button", V: 0}},
 		Events:  ev, EndMs: 60000, Env: env,
 	}
-}
-
-func runSc(t *testing.T, sc *scenario.Scenario) []byte {
-	t.Helper()
-	if err := sc.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-	defer cancel()
-	var buf bytes.Buffer
-	if _, err := scenario.Run(ctx, fwtest.Firmware(t, target, false), sc, &buf, scenario.Options{}); err != nil {
-		t.Fatal(err)
-	}
-	return buf.Bytes()
 }
 
 // task 3.3 / mcu-runtime "Seeded ADC noise": the same seed twice gives the

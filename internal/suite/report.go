@@ -58,7 +58,7 @@ func junit(v *Verdict) []byte {
 	for _, c := range v.Checks {
 		jc := jCase{Class: c.Kind + "." + orDash(c.Scenario), Name: c.Name}
 		switch c.Status {
-		case StatusFail:
+		case StatusFail, StatusStale:
 			body, _ := json.MarshalIndent(c, "", "  ")
 			jc.Failure = &jFailure{Message: firstNonEmpty(c.Msg, c.Code), Type: firstNonEmpty(c.Code, "violation"), Body: string(body)}
 			s.Failures++
@@ -105,7 +105,7 @@ func Summary(v *Verdict) string {
 	var fails, known []Result
 	for _, c := range v.Checks {
 		switch {
-		case c.Status == StatusFail:
+		case c.Status == StatusFail || c.Status == StatusStale:
 			fails = append(fails, c)
 		case c.Kind == KindKnown && c.Status == StatusKnown:
 			known = append(known, c)
@@ -117,6 +117,9 @@ func Summary(v *Verdict) string {
 			fmt.Fprintf(&b, "- **%s** `%s`", c.Kind, c.Name)
 			if c.Scenario != "" {
 				fmt.Fprintf(&b, " in `%s`", c.Scenario)
+			}
+			if c.Status == StatusStale {
+				b.WriteString(" (stale)")
 			}
 			if c.Code != "" {
 				fmt.Fprintf(&b, " (%s)", c.Code)
