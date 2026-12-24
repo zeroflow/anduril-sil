@@ -23,9 +23,9 @@ These rows do not depend on estimated values.
 |---|---|---|---|
 | Model number | off, 15 clicks | blinks 0-4-6-1 (0 is a very short blink), then a short buzz | |
 | Build date | same readout, after the buzz | not modelled (the bench build carries a placeholder date); release: 2026-12-11 | |
-| Ramp steps, Simple UI | off, hold until the top | 5 steps: levels 10, 35, 60, 85, 110 | |
-| Ramp steps, after 10H | off, hold until the top | 7 steps: levels 10, 30, 50, 70, 90, 110, 130 | |
-| Turbo | after 10H: 1C, then 2C while on | level 150, visibly above the top step | |
+| Ramp steps, Simple UI | off, hold until the top | 5 distinct brightnesses, then it stays at the top | |
+| Ramp steps, after 10H | off, hold until the top | 7 distinct brightnesses, then it stays at the top | |
+| Turbo | after 10H: 1C, then 2C while on | visibly brighter than the top step | |
 
 ## Voltage measurement
 
@@ -44,7 +44,24 @@ part's reference tolerance and any drop between cell and MCU.
 The bench switches between green and cyan between 3.685 and 3.690 V. Near
 that voltage the colour can flicker (the known issue `aux_chatter`).
 
-## Turbo
+## Brightness
+
+Needs a lux meter or a phone lux app. Fix the light and the sensor (1 m, or
+bounced off a white ceiling), keep both in place and use a dark room. Only
+ratios count, so the absolute reading does not matter. The bench ratios rest
+on the estimated LED curve; expect a rough match, not an exact one.
+
+Hold from off, count the steps, and let go at the wanted one: the light stays
+there. Read the lux value within a few seconds.
+
+| Compare (after 10H) | Bench | Lux A | Lux B | Real ratio |
+|---|---|---|---|---|
+| A = turbo, B = top step (7) | 1.8 | | | |
+| A = step 7, B = step 6 | 1.9 | | | |
+| A = step 6, B = step 5 | 2.2 | | | |
+| A = step 5, B = step 4 | 2.7 | | | |
+
+## Turbo over time
 
 Full `samsung-50s` cell, 25 C ambient, no airflow, light standing free. The
 times and values below rest on **estimated** plant data (thermal values,
@@ -53,10 +70,11 @@ in `plant/lights/x4-stellar.toml` first, not at the firmware.
 
 | Check | Bench | Real light |
 |---|---|---|
-| First step down after | 52 s | |
-| Level after 60 s / 2 min / 5 min | 148 / 109 / 97 | |
-| Light after 2 min relative to the start | 29 % | |
-| Battery current 1 s into turbo | 10.3 A (review: 11.8 A) | |
+| Lux after 1 min, relative to the start | 95 % | |
+| Lux after 2 min | 29 % | |
+| Lux after 5 min | 18 % | |
+| Time until half the starting lux | 94 s | |
+| Battery current 1 s into turbo (optional, needs a clamp meter at the tail) | 10.3 A (review: 11.8 A) | |
 
 Stop the turbo check when the light gets too hot to hold.
 
