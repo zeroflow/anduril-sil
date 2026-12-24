@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
 # anduril-sil build and test entry points (README.md).
 # Firmware comes from the fork commit pinned in anduril.lock (bin/build-fw.sh);
 # ANDURIL_DIR overrides the fork checkout. Build output goes to build/.

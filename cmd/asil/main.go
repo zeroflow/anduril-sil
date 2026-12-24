@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Command asil is the anduril-sil bench: simulated Anduril lights driven
 // over the sim-bus (internal/cli, README.md).
 package main

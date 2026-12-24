@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Spike: noise matrix around the green/cyan threshold, base vs fix.
 # Usage: matrix.sh CENTER_V  (prints one line per run)
 set -euo pipefail

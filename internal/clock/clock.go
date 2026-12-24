@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package clock is the only place in the repository that reads wall time,
 // apart from the files internal/lint allows by name.
 //

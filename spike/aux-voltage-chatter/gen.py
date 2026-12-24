@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Spike: write a D3AA scenario that enters lockout (4C) and then drives vbat.
 
 Lockout's factory aux mode on Hank lights is blinking + voltage colour

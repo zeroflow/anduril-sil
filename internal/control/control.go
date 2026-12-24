@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package control is the control API of one asil instance: the Status
 // schema, the request and result types, the Control interface the
 // supervisor implements, the HTTP handler that exposes it on the instance's

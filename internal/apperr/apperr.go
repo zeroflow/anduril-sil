@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package apperr is the JSON error type of the asil CLI and its libraries.
 //
 // Copied from esphome-sil internal/apperr at commit 5e52905; codes.go holds

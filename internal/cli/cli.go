@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package cli is the asil command line: kong parsing, exactly one JSON
 // value on stdout per command (watch: an NDJSON stream), exit classes 0, 1
 // and 2, instance resolution, and the commands.

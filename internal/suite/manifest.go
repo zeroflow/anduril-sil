@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package suite runs a target's SiL suite (design D8-D10): every scenario of
 // the manifest with the escape sequence appended, the invariants on every
 // trace, the goldens, the known issues and the bug replays; then it writes

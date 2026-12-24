@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package supervisor is `asil serve NAME`: the process that owns one
 // instance's firmware through the driver (driver.go) and serves the control
 // API on the instance's socket.

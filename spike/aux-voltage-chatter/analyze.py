@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-3.0-or-later
 """Spike: decode the D3AA aux RGB colour from a trace and count colour changes.
 
 D3AA passive aux (arch/avr32dd20.c mcu_set_auxrgb_power): R = PA3, G = PA2,

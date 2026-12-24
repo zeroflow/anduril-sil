@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package fwtest builds the firmware binaries that tests run.
 package fwtest
 

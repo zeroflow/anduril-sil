@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Build a host firmware from the fork commit pinned in anduril.lock (design D9).
 #
 # Usage: bin/build-fw.sh TARGET [--ubsan] [--patch FILE [--reverse]]

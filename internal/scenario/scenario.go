@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package scenario runs a scripted input sequence against a host firmware
 // over the lockstep sim-bus and writes an NDJSON trace.
 //

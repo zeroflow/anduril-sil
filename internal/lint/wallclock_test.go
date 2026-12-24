@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package lint holds repository-wide source checks that run under plain
 // `go test ./...`.
 //

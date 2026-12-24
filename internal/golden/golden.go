@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package golden projects scenario traces onto the channels that carry
 // behaviour and compares them with checked-in goldens (design D7).
 //

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Spike: build two D3AA host firmwares from the fork commit in anduril.lock:
 #   base  the lock commit as is
 #   fix   the lock commit plus the aux-leds change of 048f504

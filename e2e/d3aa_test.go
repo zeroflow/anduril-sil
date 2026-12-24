@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package e2e runs the D3AA host firmware, built from anduril.lock, over the
 // sim-bus. The firmware is built by bin/build-fw.sh on first use.
 package e2e

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package instance owns the identity and on-disk layout of an asil instance:
 // the validated name, the state and runtime directories, the identity that
 // binds the EEPROM to a target, and the run.json / spec.json files.

@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package lifecycle is `asil up` and `asil down`: firmware resolution, the
 // instance lock, the EEPROM identity, the self-exec'd supervisor and its
 // readiness, and stopping it again.

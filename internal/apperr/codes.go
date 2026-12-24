@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 package apperr
 
 // Registry lists every error code the asil CLI and its libraries emit, with its exit class

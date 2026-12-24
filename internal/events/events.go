@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package events is the supervisor-owned broker behind `asil watch`: the
 // driver publishes typed change events, every watcher gets its own bounded
 // queue, and nobody ever blocks the driver.

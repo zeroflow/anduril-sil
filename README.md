@@ -300,3 +300,10 @@ that a change in it is noticed. They are not requirements:
   `p1-host-firmware-d3aa` was archived; read the file with
   `git show ef6a91a:spike/host-build/FINDINGS.md`, and see the archived spike
   change `openspec/changes/archive/2026-12-17-spike-host-build-d3aa/`.
+
+## License
+
+Copyright (C) 2026 Thomas A.
+
+GPL-3.0-or-later, the same license as Anduril; see [LICENSE](LICENSE). The
+patches in `suite/patches/` are changes to Anduril and carry its copyright.

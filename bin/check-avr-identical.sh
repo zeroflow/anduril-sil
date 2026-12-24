@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Check that the fork's host-build changes leave the AVR firmware unchanged:
 # build TARGET with avr-gcc from the trunk base and from the fork commit and
 # compare the hex files byte for byte (design D9).

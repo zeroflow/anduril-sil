@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package bus implements the sim-bus between the simulator and one host
 // firmware process: flat NDJSON frames over a Unix socket, in lockstep.
 // The wire contract is protocol/PROTOCOL.md; the line grammar is pinned by

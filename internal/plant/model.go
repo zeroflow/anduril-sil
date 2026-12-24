@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package plant is the physical model of a light that closes the loop with
 // the simulated firmware (change p2-plant-d3aa): the driver turns register
 // outputs into an LED current, the LED gives light and heat, a boost

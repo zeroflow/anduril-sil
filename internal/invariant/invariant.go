@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Package invariant decides the sil-invariants rules from a run's trace and
 // the target's light model alone (design D5): no firmware runs here, so a
 // verdict can be re-computed from stored files.
