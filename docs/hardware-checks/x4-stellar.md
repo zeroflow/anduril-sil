@@ -44,58 +44,56 @@ part's reference tolerance and any drop between cell and MCU.
 The bench switches between green and cyan between 3.685 and 3.690 V. Near
 that voltage the colour can flicker (the known issue `aux_chatter`).
 
-## Brightness
+## Brightness and turbo in one recording
 
-Needs a lux meter or a phone lux app. Fix the light and the sensor (1 m, or
-bounced off a white ceiling), keep both in place and use a dark room. Only
-ratios count, so the absolute reading does not matter. The bench ratios rest
-on the estimated LED curve; expect a rough match, not an exact one.
+A phone's light sensor records the ramp steps and the turbo curve;
+`bin/luxlog.py` compares them with the bench. All values are percent of
+turbo after 30 s, so the lux reading needs no calibration. They rest on
+**estimated** plant data (LED curve, thermal values, sense resistors): a
+difference points at `plant/lights/x4-stellar.toml` and the LED model first,
+not at the firmware.
 
-Hold from off, count the steps, and let go at the wanted one: the light stays
-there. Read the lux value within a few seconds.
-
-| Compare (after 10H) | Bench | Lux A | Lux B | Real ratio |
-|---|---|---|---|---|
-| A = turbo, B = top step (7) | 1.8 | | | |
-| A = step 7, B = step 6 | 1.9 | | | |
-| A = step 6, B = step 5 | 2.2 | | | |
-| A = step 5, B = step 4 | 2.7 | | | |
-
-## Turbo over time
-
-Full `samsung-50s` cell, 25 C ambient, no airflow, light standing free. The
-times and values below rest on **estimated** plant data (thermal values,
-LED forward voltage, sense resistors); a difference here points at the model
-in `plant/lights/x4-stellar.toml` first, not at the firmware.
-
-| Check | Bench | Real light |
-|---|---|---|
-| Lux after 1 min, relative to the start | 95 % | |
-| Lux after 2 min | 29 % | |
-| Lux after 5 min | 18 % | |
-| Time until half the starting lux | 94 s | |
-| Battery current 1 s into turbo (optional, needs a clamp meter at the tail) | 10.3 A (review: 11.8 A) | |
-
-Stop the turbo check when the light gets too hot to hold.
-
-### Logging with a phone
-
-[phyphox](https://phyphox.org) (Android; iPhones give apps no lux values)
-serves its sensor data over the local network. `bin/luxlog.py` starts the
-measurement, saves the values while it runs and compares them with the bench:
+It needs [phyphox](https://phyphox.org) on Android (iPhones give apps no lux
+values), with the phone reachable from the computer. Open "Light", then allow
+remote access in the menu; phyphox shows the address. Anyone in the network
+can control the experiment until you turn that off.
 
 ```sh
-bin/luxlog.py log http://PHONE:8080 out/turbo.csv --seconds 330
-build/asil run docs/hardware-checks/x4-turbo.json --target fireflies/lume-x1/attiny1616 --trace build/x4-turbo.ndjson
-bin/luxlog.py compare out/turbo.csv build/x4-turbo.ndjson
+bin/luxlog.py log http://PHONE:8080 out/x4.csv
+build/asil run docs/hardware-checks/x4-check.json --target fireflies/lume-x1/attiny1616 --trace build/x4-check.ndjson
+bin/luxlog.py compare out/x4.csv build/x4-check.ndjson
 ```
 
-1. Phone and computer in the same network. In phyphox open "Light", then
-   "Allow remote access" in the menu; it shows the address. Anyone in the
-   network can read and control the experiment until you turn it off.
-2. Keep the screen on and the light off the sensor's direct axis. The lux
-   value must still rise in turbo; if it does not, the sensor is saturated.
-3. Start `log` (it clears the open phyphox measurement), then 1C, then 2C.
+Before: full `samsung-50s` cell, about 25 C, no airflow, dark room. Fix the
+light and the phone, screen on, the beam not straight at the sensor. If the
+Simple UI is active, 10H once; then the light off.
+
+1. Start `log` with the light off (it clears the open phyphox measurement)
+   and wait 5 s.
+2. Up, one step at a time: hold for about half a second, let go, wait 3 to
+   4 s. Seven steps, the first from off.
+3. Down the same way with click, then hold (2H). Six steps.
+4. Up and down once more.
+5. 2C for turbo, then touch nothing. `log` ends by itself when the brightness
+   has levelled out: on the bench 6 to 7 minutes after 2C. Switch the light
+   off earlier when it gets too hot.
+
+A miscounted step does no harm: the script groups equal brightnesses. The
+darkest one or two steps usually disappear in the sensor's noise. If turbo
+and step 7 read the same, the sensor is saturated: more distance.
+
+| Step, from the top | 7 | 6 | 5 | 4 | 3 |
+|---|---|---|---|---|---|
+| Bench | 56 % | 30 % | 14 % | 5 % | 1.4 % |
+| Real light | | | | | |
+
+| Turbo after | 60 s | 90 s | 2 min | 3 min | 5 min | 6 min |
+|---|---|---|---|---|---|---|
+| Bench | 91 % | 42 % | 28 % | 22 % | 18 % | 17 % |
+| Real light | | | | | | |
+
+Optional, with a clamp meter at the tail: battery current 1 s into turbo,
+bench 10.3 A, review 11.8 A.
 
 ## Result
 
