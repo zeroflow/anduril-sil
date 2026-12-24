@@ -1,0 +1,243 @@
+# plant-model Specification
+
+## Purpose
+
+The closed loop between the simulated firmware and a physical model of the
+light: LED current from the firmware's outputs, and the battery voltage and
+temperature that the firmware reads back, so that its protections can be
+tested as they would act on a real light. The model aims at qualitatively
+correct behaviour, not quantitative prediction.
+
+## Requirements
+
+### Requirement: Plant tick closes the loop
+
+While a plant runs, sim time SHALL advance in plant ticks of 10 ms. At the
+end of each tick the plant SHALL read the firmware's register outputs as
+they stand, advance its state by the tick, and apply the resulting battery
+voltage and driver-board temperature as the `vbat` and `temp` inputs for
+the next tick.
+
+#### Scenario: Load lowers the battery voltage
+
+- **GIVEN** a manual D3AA instance with the plant, a full Li-ion 14500 cell and the light off
+- **WHEN** the light is turned on at a high level and sim time is stepped by 1 s
+- **THEN** the `vbat` input the firmware reads is lower than before the light was on
+
+#### Scenario: Inputs change only at tick boundaries
+
+- **GIVEN** an instance with the plant
+- **WHEN** its watch stream is read over 2 s of sim time
+- **THEN** every `in` event for `vbat` or `temp` has a sim time that is a multiple of 10000 µs
+
+### Requirement: Plant inputs are quantized
+
+The plant SHALL round `vbat` to 1 mV and `temp` to 0.1 C before it applies
+them, and SHALL send an input change only when the rounded value differs
+from the last one sent.
+
+#### Scenario: Idle light sends few input changes
+
+- **GIVEN** a D3AA instance with the plant in power-down standby at ambient temperature
+- **WHEN** sim time is stepped by 10 s
+- **THEN** the watch stream holds no `in` event for `temp`
+
+### Requirement: Plant runs are deterministic
+
+With the plant, the same instance options and the same sequence of
+commands in manual mode SHALL give the same input and output events with
+the same sim times, including the `plant.*` channels.
+
+#### Scenario: Two manual runs
+
+- **GIVEN** two manual D3AA instances with the plant, each with an erased EEPROM and the same battery, state of charge and ambient
+- **WHEN** both run the same sequence of `step`, `set` and `press` commands
+- **THEN** their watch streams have the same `in` and `out` events with the same sim times and values
+
+### Requirement: Driver current from register state
+
+The plant SHALL compute the commanded LED current from the firmware's
+outputs through the target's light model. For the D3AA, it is the DAC
+output voltage, set by DAC data and DAC reference, divided by the sense
+resistor that the HDR pin selects, times a scale fixed by the model. The
+current SHALL be zero while the boost enable pin is low.
+
+#### Scenario: D3AA ramp matches the firmware's design
+
+- **WHEN** the D3AA light model is evaluated for the DAC data and reference of each ramp level from 1 to 150, as `hw/hank/emisar-d3aa/anduril.h` defines them, with HDR set as the firmware sets it for that level
+- **THEN** the commanded current increases with the level, level 150 gives 2001 mA within 5 %, and level 1 gives 0.02 mA within 50 %
+
+#### Scenario: Boost off
+
+- **GIVEN** the D3AA in power-down standby with the boost enable pin low
+- **WHEN** the plant computes the LED current
+- **THEN** the commanded and the actual LED current are 0
+
+### Requirement: Boost converter with input current limit
+
+The plant SHALL draw from the battery the LED's electrical power divided by
+the light model's boost efficiency. When that needs more battery current
+than the model's input current limit, the battery current SHALL be the
+limit and the actual LED current SHALL be lower than the commanded one,
+so that the power balance holds.
+
+#### Scenario: Turbo on NiMH is limited
+
+- **GIVEN** a D3AA instance with the plant and a full NiMH AA cell
+- **WHEN** the firmware runs the main LED at level 130, the default ramp ceiling
+- **THEN** `plant.i_led` is lower than `plant.i_led_cmd`, and the battery current equals the model's input current limit
+
+#### Scenario: Low level is not limited
+
+- **GIVEN** a D3AA instance with the plant and a full Li-ion 14500 cell
+- **WHEN** the firmware runs the main LED at level 50
+- **THEN** `plant.i_led` equals `plant.i_led_cmd`
+
+### Requirement: LED electrical and optical model
+
+For the actual LED current, the plant SHALL take the forward voltage and
+the luminous flux from the LED model's tables, interpolated between
+points. The heat into the head SHALL be the electrical LED power minus the
+emitted optical power.
+
+#### Scenario: More current gives more light and heat
+
+- **GIVEN** a D3AA instance with the plant at ambient temperature
+- **WHEN** the light runs at level 50 and then at level 130, the default ramp ceiling
+- **THEN** `plant.lumens` and the rate at which `plant.t_head` rises are both higher at level 130
+
+### Requirement: Battery voltage under load
+
+The battery voltage SHALL be the open-circuit voltage at the current state
+of charge, minus the battery current times the internal resistance, minus
+the voltage of one RC pair that follows the battery current with the
+model's time constant.
+
+#### Scenario: Sag and recovery
+
+- **GIVEN** a D3AA instance with the plant and a half-charged alkaline AA cell
+- **WHEN** the light runs at a high level for 30 s and is then turned off
+- **THEN** `plant.vbat` drops at once when the light turns on, and after the light turns off it rises at once by the internal-resistance drop and then keeps rising for seconds towards the open-circuit voltage
+
+### Requirement: Battery capacity is used up
+
+The state of charge SHALL fall by the battery current integrated over sim
+time divided by the model's capacity. It SHALL not go below 0; at 0 the
+open-circuit voltage is the last point of the model's curve.
+
+#### Scenario: Higher level drains faster
+
+- **GIVEN** two D3AA instances with the plant and full Li-ion 14500 cells
+- **WHEN** one runs at level 50 and the other at level 130 for 60 s of sim time
+- **THEN** both report a lower `plant.soc` than at the start, and the one at level 130 has used more charge
+
+### Requirement: Two-node thermal model
+
+The plant SHALL model the head and the driver board as two heat
+capacities. The head SHALL be heated by the LED heat, the driver board by
+the boost loss. Heat SHALL flow from head to driver board and from the
+driver board to the ambient through fixed conductances. The `temp` input
+SHALL be the driver-board temperature.
+
+#### Scenario: Head heats first
+
+- **GIVEN** a D3AA instance with the plant at 25 C ambient, cold
+- **WHEN** the light runs at a high level for 60 s
+- **THEN** both temperatures rise, `plant.t_head` is higher than `plant.t_driver`, and the `temp` input equals `plant.t_driver` rounded to 0.1 C
+
+#### Scenario: Cooling to ambient
+
+- **GIVEN** a D3AA instance with the plant heated above ambient
+- **WHEN** the light is off for 30 min of sim time
+- **THEN** both temperatures fall and end within 1 C of the ambient
+
+### Requirement: Plant debug outputs
+
+The plant SHALL report `plant.i_led_cmd` and `plant.i_led` (mA),
+`plant.lumens` (lm), `plant.vbat` (V), `plant.i_bat` (mA), `plant.soc`
+(0 to 1), `plant.t_head` and `plant.t_driver` (C) as `out` events at tick
+boundaries, each rounded to a fixed resolution and sent only on change.
+The firmware SHALL not see them.
+
+#### Scenario: Lumens in the stream
+
+- **GIVEN** `asil watch --ch 'plant.*'` on a D3AA instance with the plant
+- **WHEN** the light is clicked on from standby
+- **THEN** the stream shows `out` events for `plant.i_led` and `plant.lumens` with nonzero values
+
+### Requirement: Plant in scenario files
+
+A scenario file MAY hold a `plant` object with a battery model id, a state
+of charge and an ambient temperature. With it, the scenario driver and
+`asil run` SHALL run the plant for the target and write its input and
+debug events into the trace. Without it, they SHALL run as before and
+write the same trace.
+
+#### Scenario: Existing scenario unchanged
+
+- **WHEN** `asil run e2e/testdata/d3aa-click.json --trace out.ndjson` runs
+- **THEN** `out.ndjson` is byte-identical to the trace of the scenario driver without a plant
+
+#### Scenario: Scenario with plant
+
+- **WHEN** a scenario with `"plant": {"battery": "li-ion-14500", "soc": 1.0, "ambient": 25}` runs through `asil run`
+- **THEN** the trace holds `plant.*` `out` events, and two runs give byte-identical traces
+
+#### Scenario: Plant block and fixed inputs
+
+- **WHEN** a scenario has a `plant` object and also sets `vbat` or `temp` in its inputs
+- **THEN** it fails validation with `invalid_scenario`
+
+### Requirement: Low-voltage protection acts on the plant
+
+With a nearly empty Li-ion cell, the D3AA firmware running against the
+plant SHALL step the main LED down as the battery sags, and finally turn
+it off, without turning it back up by itself.
+
+#### Scenario: Empty 14500 at turbo
+
+- **GIVEN** a manual D3AA instance with the plant, a Li-ion 14500 cell at state of charge 0.05 and 25 C ambient
+- **WHEN** the light is turned on at level 130, the default ramp ceiling, and stepped for up to 12 min of sim time
+- **THEN** the commanded LED current falls in steps over time, the main LED ends off, and after it is off the commanded current stays 0
+
+### Requirement: NiMH runs without a false low-voltage alarm
+
+With a full NiMH cell, the D3AA firmware running against the plant SHALL
+not step down for low voltage at a medium level, and SHALL step down when
+the cell is nearly empty.
+
+#### Scenario: Full NiMH at level 50
+
+- **GIVEN** a manual D3AA instance with the plant and a full NiMH AA cell
+- **WHEN** the light runs at level 50 for 60 s of sim time
+- **THEN** the commanded LED current stays at the level 50 value
+
+#### Scenario: Empty NiMH
+
+- **GIVEN** a manual D3AA instance with the plant and a NiMH AA cell at state of charge 0.02
+- **WHEN** the light runs at a high level for up to 10 min of sim time
+- **THEN** the commanded LED current falls below its starting value
+
+### Requirement: Sag on a weak cell triggers step-down
+
+With an alkaline cell, the voltage drop under a high level SHALL make the
+D3AA firmware running against the plant step the main LED down, and the
+battery voltage SHALL recover when the load falls.
+
+#### Scenario: Alkaline at a high level
+
+- **GIVEN** a manual D3AA instance with the plant and a full alkaline AA cell
+- **WHEN** the light is turned on at level 130 and stepped for 60 s of sim time
+- **THEN** the commanded LED current is lower at the end than at the start, and `plant.vbat` is higher after the step-down than at its lowest point
+
+### Requirement: Thermal regulation acts on the plant
+
+At a high level, the D3AA firmware running against the plant SHALL limit
+the driver-board temperature near its temperature ceiling by stepping the
+main LED down, and the light SHALL stay on.
+
+#### Scenario: Turbo heats up and regulates
+
+- **GIVEN** a manual D3AA instance with the plant, a full Li-ion 14500 cell, 25 C ambient and the default temperature ceiling of 50 C
+- **WHEN** the light is turned on at level 130 and stepped for 10 min of sim time
+- **THEN** the commanded LED current is lower at the end than at the start, `plant.t_driver` stays below 60 C throughout, and the main LED is still on at the end

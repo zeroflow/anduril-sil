@@ -1,0 +1,158 @@
+package lifecycle
+
+import (
+	"bytes"
+	"context"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+
+	"github.com/zeroflow/anduril-sil/internal/apperr"
+)
+
+// envRepo names the anduril-sil checkout that holds bin/build-fw.sh.
+const envRepo = "ASIL_REPO"
+
+// RepoRoot finds the anduril-sil checkout (design D8): $ASIL_REPO, else the
+// first directory above the working directory that holds both anduril.lock
+// and go.mod, else the same search above the asil executable.
+func RepoRoot() (string, error) {
+	if v := os.Getenv(envRepo); v != "" {
+		if isRepoRoot(v) {
+			return filepath.Abs(v)
+		}
+		return "", apperr.Failed("repo_not_found", "$"+envRepo+" does not name an anduril-sil checkout (anduril.lock and go.mod)",
+			map[string]any{"path": v})
+	}
+	var starts []string
+	if wd, err := os.Getwd(); err == nil {
+		starts = append(starts, wd)
+	}
+	if exe, err := os.Executable(); err == nil {
+		if r, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = r
+		}
+		starts = append(starts, filepath.Dir(exe))
+	}
+	for _, dir := range starts {
+		for {
+			if isRepoRoot(dir) {
+				return dir, nil
+			}
+			parent := filepath.Dir(dir)
+			if parent == dir {
+				break
+			}
+			dir = parent
+		}
+	}
+	return "", apperr.Failed("repo_not_found",
+		"cannot find the anduril-sil checkout to build the firmware; run asil inside it, set "+envRepo+", or pass --fw", nil)
+}
+
+func isRepoRoot(dir string) bool {
+	for _, f := range []string{"anduril.lock", "go.mod"} {
+		if fi, err := os.Stat(filepath.Join(dir, f)); err != nil || fi.IsDir() {
+			return false
+		}
+	}
+	return true
+}
+
+// buildTailLines is how much of the build output a build_failed carries.
+const buildTailLines = 40
+
+// Patch is a patched build (bin/build-fw.sh --patch FILE [--reverse]).
+type Patch struct {
+	File    string // absolute path of the patch file
+	Reverse bool
+}
+
+// BuildArgs are the bin/build-fw.sh arguments for target (fake maps to
+// --fake), with an optional patch.
+func BuildArgs(target string, p *Patch) []string {
+	if target == "fake" {
+		return []string{"--fake"}
+	}
+	args := []string{target}
+	if p != nil {
+		args = append(args, "--patch", p.File)
+		if p.Reverse {
+			args = append(args, "--reverse")
+		}
+	}
+	return args
+}
+
+// ResolveFirmware returns the firmware binary: fw when given, else a build
+// of target (fake maps to --fake) by bin/build-fw.sh of the repo, with its
+// output in logPath. The last line of the build's stdout is the binary.
+func ResolveFirmware(ctx context.Context, fw, target, logPath string) (string, error) {
+	return ResolvePatchedFirmware(ctx, fw, target, nil, logPath)
+}
+
+// ResolvePatchedFirmware is ResolveFirmware for a build with a patch (nil:
+// none). A patch that does not apply is a build_failed whose detail names
+// the patch.
+func ResolvePatchedFirmware(ctx context.Context, fw, target string, patch *Patch, logPath string) (string, error) {
+	if fw != "" {
+		abs, err := filepath.Abs(fw)
+		if err == nil {
+			var fi os.FileInfo
+			if fi, err = os.Stat(abs); err == nil && (fi.IsDir() || fi.Mode()&0o111 == 0) {
+				err = os.ErrPermission
+			}
+		}
+		if err != nil {
+			return "", apperr.Failed("invalid_argument", "--fw must name an executable firmware binary", map[string]any{"fw": fw})
+		}
+		return abs, nil
+	}
+	repo, err := RepoRoot()
+	if err != nil {
+		return "", err
+	}
+	args := BuildArgs(target, patch)
+	log, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return "", apperr.Infra("build_failed", "cannot create the build log", map[string]any{"path": logPath, "error": err.Error()})
+	}
+	defer log.Close()
+	var out bytes.Buffer
+	cmd := exec.CommandContext(ctx, filepath.Join(repo, "bin", "build-fw.sh"), args...)
+	cmd.Dir = repo
+	cmd.Stdout = &out
+	cmd.Stderr = log
+	runErr := cmd.Run()
+	_, _ = log.Write(out.Bytes())
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	bin := lines[len(lines)-1]
+	if runErr == nil && bin != "" {
+		if _, err := os.Stat(bin); err == nil {
+			return bin, nil
+		}
+	}
+	detail := map[string]any{"target": target, "log": logPath, "tail": ReadTail(logPath, buildTailLines)}
+	if patch != nil {
+		detail["patch"] = patch.File
+		detail["reverse"] = patch.Reverse
+	}
+	if runErr != nil {
+		detail["error"] = runErr.Error()
+	}
+	return "", apperr.Infra("build_failed", "the firmware build for "+target+" failed", detail)
+}
+
+// ReadTail returns the last n lines of a file ("" when unreadable).
+func ReadTail(path string, n int) string {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	if len(lines) > n {
+		lines = lines[len(lines)-n:]
+	}
+	return strings.Join(lines, "\n")
+}

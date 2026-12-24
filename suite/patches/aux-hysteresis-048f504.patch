@@ -1,0 +1,49 @@
+diff --git a/ui/anduril/aux-leds.c b/ui/anduril/aux-leds.c
+index 3a7d62f..a5e45b5 100644
+--- a/ui/anduril/aux-leds.c
++++ b/ui/anduril/aux-leds.c
+@@ -56,12 +56,26 @@ void aux1_led_update(uint8_t mode, uint8_t tick) {
+ 
+ #if defined(USE_AUXRGB_LEDS) && defined(TICK_DURING_STANDBY)
+ uint8_t voltage_to_rgb() {
++    // offset in voltage_colors[] of the color shown last
++    static uint8_t prev_i = 0;
+     uint8_t volts = voltage;
+     //if (volts < VOLTAGE_LOW) return 0;
+ 
+     uint8_t i;
+-    for (i = 0;  volts >= pgm_read_byte(voltage_colors + i);  i += 2) {}
+-    uint8_t color_num = pgm_read_byte(voltage_colors + (i - 2) + 1);
++    // hysteresis: keep the previous color until the voltage leaves its
++    // band by more than VOLTAGE_COLOR_HYSTERESIS, so a voltage which sits
++    // on a threshold doesn't make the color flicker back and forth
++    uint8_t lo = pgm_read_byte(voltage_colors + prev_i);
++    uint8_t hi = pgm_read_byte(voltage_colors + prev_i + 2);
++    if ((volts + VOLTAGE_COLOR_HYSTERESIS >= lo)
++            && (volts < hi + VOLTAGE_COLOR_HYSTERESIS)) {
++        i = prev_i;
++    } else {
++        for (i = 0;  volts >= pgm_read_byte(voltage_colors + i);  i += 2) {}
++        i -= 2;
++        prev_i = i;
++    }
++    uint8_t color_num = pgm_read_byte(voltage_colors + i + 1);
+     return pgm_read_byte(rgb_led_colors + color_num);
+ }
+ 
+diff --git a/ui/anduril/aux-leds.h b/ui/anduril/aux-leds.h
+index 08f2385..8efcdfb 100644
+--- a/ui/anduril/aux-leds.h
++++ b/ui/anduril/aux-leds.h
+@@ -35,6 +35,11 @@ const PROGMEM uint8_t rgb_led_colors[] = {
+     0b00010001,  // 6: purple
+     0b00010101,  // 7: white
+ };
++// how far (in 0.02V steps) the voltage must go past a threshold
++// before the voltage color changes
++#ifndef VOLTAGE_COLOR_HYSTERESIS
++#define VOLTAGE_COLOR_HYSTERESIS 2
++#endif
+ const PROGMEM uint8_t voltage_colors[] = {
+     // voltage, color
+         0, 0, // black

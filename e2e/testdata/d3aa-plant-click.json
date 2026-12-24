@@ -1,0 +1,16 @@
+{
+  "plant": {"battery": "li-ion-14500", "soc": 1.0, "ambient": 25},
+  "initial": [
+    {"ch": "button", "v": 0}
+  ],
+  "events": [
+    {"t_ms": 8000, "ch": "button", "v": 1},
+    {"t_ms": 8060, "ch": "button", "v": 0},
+    {"t_ms": 8180, "ch": "button", "v": 1},
+    {"t_ms": 8240, "ch": "button", "v": 0},
+    {"t_ms": 15000, "ch": "ambient", "v": 35},
+    {"t_ms": 20000, "ch": "button", "v": 1},
+    {"t_ms": 20060, "ch": "button", "v": 0}
+  ],
+  "end_ms": 25000
+}

@@ -1,0 +1,9 @@
+# Upstream 4154e46 "fixed post-off flash on some d3aa-based lights": the
+# lock contains the fix; the patch applied in reverse brings the bug back.
+target = "hank/emisar-d3aa"
+scenario = "on-off"
+invariant = "power_off"
+patch = "upstream-4154e46.patch"
+direction = "reverse"
+bug = "patched"
+reference = "upstream ToyKeeper/anduril commit 4154e46"

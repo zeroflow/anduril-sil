@@ -1,0 +1,212 @@
+package invariant
+
+import (
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/zeroflow/anduril-sil/internal/plant"
+	"github.com/zeroflow/anduril-sil/internal/scenario"
+)
+
+// d3aa is the D3AA light model's relevant part.
+func d3aa(clamp bool) *plant.Light {
+	l := &plant.Light{
+		DAC:    plant.DAC{DataCh: "reg.dac0_data", Shift: 6, Bits: 10, VrefCh: "reg.vref_dac0ref", VrefMask: 7, VrefV: map[string]float64{"0": 1.024, "3": 2.5}, Scale: 0.01963},
+		Enable: map[string]plant.Pin{"boost": {Ch: "reg.porta_out", Bit: 6, Level: 1}, "in_nfet": {Ch: "reg.portd_out", Bit: 4, Level: 0}},
+		Ranges: []plant.Range{{When: &plant.Pin{Ch: "reg.portd_out", Bit: 5, Level: 1}, RsenseOhm: 0.0245}, {RsenseOhm: 3.3}},
+		Aux: &plant.Aux{R: plant.AuxPin{Ch: "reg.porta_dir", Out: "reg.porta_out", Bit: 3},
+			G: plant.AuxPin{Ch: "reg.porta_dir", Out: "reg.porta_out", Bit: 2},
+			B: plant.AuxPin{Ch: "reg.porta_dir", Out: "reg.porta_out", Bit: 0}},
+	}
+	if clamp {
+		l.Clamp = &plant.Clamp{Pin: plant.Pin{Ch: "reg.portd_out", Bit: 4, Level: 1}}
+	}
+	return l
+}
+
+// tr builds a trace from "t ch v" lines (v a number, or a string for dbg.state).
+func tr(spec string) []scenario.Line {
+	var out []scenario.Line
+	for _, f := range strings.Split(strings.TrimSpace(spec), "\n") {
+		var t int64
+		var ch, v string
+		fmt.Sscan(f, &t, &ch, &v)
+		l := scenario.Line{T: t, K: "out", Ch: ch}
+		if _, err := fmt.Sscan(v, &l.V); err != nil {
+			l.S = v
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+var meta = Meta{Scenario: "s", EndUs: 1000}
+
+func TestFramesCollapse(t *testing.T) {
+	var got []string
+	Frames(tr(`
+10 reg.porta_out 1
+10 reg.porta_out 3
+10 reg.porta_out 2
+20 reg.porta_out 0`), func(t int64, st *State) bool {
+		got = append(got, fmt.Sprint(t, "=", st.V["reg.porta_out"]))
+		return true
+	})
+	if strings.Join(got, " ") != "10=2 20=0" {
+		t.Errorf("frames %v: three writes at one time are one frame with the last value", got)
+	}
+}
+
+func TestLevelZero(t *testing.T) {
+	// turn-on as the D3AA does it: DAC and boost first, IN- FET released
+	// together with the level
+	ok := tr(`
+100 reg.dac0_data 1024
+100 reg.portd_out 16
+104 reg.porta_out 64
+108 reg.portd_out 0
+108 dbg.level 6
+200 dbg.level 0
+200 reg.dac0_data 0`)
+	if v := CheckLevelZero(ok, d3aa(true), meta); v.Status != Pass {
+		t.Errorf("ok trace: %+v", v)
+	}
+	bad := tr(`
+100 reg.dac0_data 1024
+100 reg.porta_out 64
+100 reg.portd_out 0`)
+	v := CheckLevelZero(bad, d3aa(true), meta)
+	if v.Status != Fail || v.T != 100 || v.Values["current_a"] == nil {
+		t.Errorf("bad trace: %+v", v)
+	}
+	if !reflect.DeepEqual(v, CheckLevelZero(bad, d3aa(true), meta)) {
+		t.Error("two runs give different verdicts")
+	}
+}
+
+func TestSleepOff(t *testing.T) {
+	// PD4 low: the IN- NFET is released (its enabling level), as when idle
+	ok := tr(`
+100 reg.portd_out 0
+100 sleep 2
+200 sleep 0`)
+	if v := CheckSleepOff(ok, d3aa(true), meta); v.Status != Pass {
+		t.Errorf("ok: %+v", v)
+	}
+	bad := tr(`
+100 reg.portd_out 16
+100 reg.porta_out 64
+150 sleep 3`)
+	if v := CheckSleepOff(bad, d3aa(true), meta); v.Status != Fail || v.T != 150 || v.Values["pin"] != "boost" {
+		t.Errorf("boost in sleep: %+v", v)
+	}
+}
+
+func TestPowerOff(t *testing.T) {
+	// 4154e46: clamp (PD4) high, then boost low, then clamp released
+	fixed := tr(`
+100 reg.porta_out 64
+100 reg.portd_out 0
+200 reg.portd_out 16
+200 reg.porta_out 0
+204 reg.portd_out 0`)
+	if v := CheckPowerOff(fixed, d3aa(true), meta); v.Status != Pass {
+		t.Errorf("fixed ordering: %+v", v)
+	}
+	// before 4154e46: the clamp is released before the boost goes low, at the same time
+	broken := tr(`
+100 reg.porta_out 64
+100 reg.portd_out 0
+200 reg.portd_out 16
+200 reg.portd_out 0
+200 reg.porta_out 0`)
+	if v := CheckPowerOff(broken, d3aa(true), meta); v.Status != Fail || v.T != 200 || v.Values["pin"] != "boost" {
+		t.Errorf("broken ordering: %+v", v)
+	}
+	if v := CheckPowerOff(broken, d3aa(false), meta); v.Status != NotApplicable {
+		t.Errorf("no clamp: %+v", v)
+	}
+}
+
+func TestNeverStuck(t *testing.T) {
+	m := Meta{Scenario: "s", EndUs: 10_000_000}
+	ok := tr(`
+5000000 dbg.state lockout_state
+12000000 dbg.state off_state`)
+	if v := CheckNeverStuck(ok, m); v.Status != Pass {
+		t.Errorf("reaches off: %+v", v)
+	}
+	stuck := tr(`
+5000000 dbg.state lockout_state
+45000000 dbg.state off_state`)
+	v := CheckNeverStuck(stuck, m)
+	if v.Status != Fail || v.Values["dbg.state"] != "lockout_state" || !strings.Contains(v.Msg, "lockout_state") {
+		t.Errorf("stuck: %+v", v)
+	}
+}
+
+// aux frames: PORTA dir/out for a colour; cyan = G+B low (inputs), green = G low
+func auxTrace(colours []string, stepUs int64) []scenario.Line {
+	var out []scenario.Line
+	t := int64(0)
+	for _, c := range colours {
+		dir := 0xFF
+		switch c {
+		case "cyan":
+			dir &^= 1<<2 | 1<<0
+		case "green":
+			dir &^= 1 << 2
+		}
+		out = append(out, scenario.Line{T: t, K: "out", Ch: "reg.porta_dir", V: float64(dir)}, scenario.Line{T: t, K: "out", Ch: "reg.porta_out", V: 0})
+		t += stepUs
+	}
+	return out
+}
+
+func TestAuxChatter(t *testing.T) {
+	l := d3aa(true)
+	m := Meta{Scenario: "chatter", EndUs: 190_000_000, Chatter: true}
+	// a blink every 2 s, colour flipping as the spike saw on the base build
+	var seq []string
+	for i := 0; i < 95; i++ {
+		c := "cyan"
+		if i > 40 && i%7 == 0 {
+			c = "green"
+		}
+		seq = append(seq, c, "dark")
+	}
+	v := CheckAuxChatter(auxTrace(seq, 1_000_000), l, m)
+	if v.Status != Fail || v.Values["changes_in_window"].(int) < 2 {
+		t.Errorf("chatter: %+v", v)
+	}
+	// one change (the fix: a single switch, then stable), dark frames between
+	seq = seq[:0]
+	for i := 0; i < 95; i++ {
+		c := "cyan"
+		if i > 50 {
+			c = "green"
+		}
+		seq = append(seq, c, "dark")
+	}
+	if v := CheckAuxChatter(auxTrace(seq, 1_000_000), l, m); v.Status != Pass {
+		t.Errorf("one change: %+v", v)
+	}
+	if c := AuxColour(l.Aux, &State{V: map[string]float64{"reg.porta_dir": 0xFF &^ 5, "reg.porta_out": 0}}); c.Name() != "gb" {
+		t.Errorf("cyan decodes as %s", c.Name())
+	}
+	// a blink alternating low and high drive of green is one hue, not a change
+	var lines []scenario.Line
+	for i := int64(0); i < 190; i++ {
+		dir, out := 0xFF&^(1<<2), 0 // green low: DIR=0 (pull-up)
+		if i%2 == 1 {
+			dir, out = 0xFF, 1<<2 // green high: DIR=1, OUT=1
+		}
+		lines = append(lines, scenario.Line{T: i * 1_000_000, K: "out", Ch: "reg.porta_dir", V: float64(dir)},
+			scenario.Line{T: i * 1_000_000, K: "out", Ch: "reg.porta_out", V: float64(out)})
+	}
+	if v := CheckAuxChatter(lines, l, m); v.Status != Pass || v.Values["changes"] != 0 {
+		t.Errorf("low/high blink of one hue: %+v", v)
+	}
+}

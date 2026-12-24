@@ -1,0 +1,20 @@
+# Alkaline AA (Energizer E91 / Duracell MN1500 type). Schema: plant/README.md.
+schema = 1
+source = "Energizer Alkaline Handbook (alkaline_appman.pdf) fig. 10, 1 s pulse resistance and voltage at 50 mA; Energizer E91 datasheet; Duracell MN1500 datasheet"
+form_factor = "AA"
+# Capacity to 0.8 V falls with the load: about 3 Ah at 25 mA, 2.5 at 100 mA,
+# 1.35 at 0.5 A, 1 at 1 A, 0.85 at 2 A. The model has one capacity; this is
+# an estimate for the 1 to 2 A loads of a boost driver at medium levels.
+capacity_ah = 1.0
+soc = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+# The 50 mA curve plus 50 mA times the pulse resistance. A rested cell
+# recovers somewhat higher.
+ocv_v = [0.88, 1.01, 1.15, 1.22, 1.27, 1.29, 1.31, 1.33, 1.36, 1.42, 1.59]
+# 1 s pulse resistance from fresh to empty: 0.13 Ohm fresh, 0.19 at 37 %
+# discharged, 0.27 at 55 %, 0.42 at 68 %, 0.52 at 80 %, 0.62 near the end.
+ri_ohm_soc = [0.62, 0.55, 0.52, 0.43, 0.30, 0.25, 0.20, 0.18, 0.16, 0.145, 0.13]
+# RC pair: estimate. Energizer separates a fast electronic resistance from
+# a slower ionic polarisation, which is larger in alkaline cells than in
+# Li-ion or NiMH; a larger R1 with a short time constant.
+rc_r_ohm = 0.10
+rc_tau_s = 5.0

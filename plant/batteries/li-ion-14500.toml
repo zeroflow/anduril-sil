@@ -1,0 +1,16 @@
+# Generic Li-ion 14500, about 0.9 Ah, unprotected. Schema: plant/README.md.
+schema = 1
+source = "HKJ, Vapcell INR14500 H10 1000mAh test, lygte-info.dk (0 A trace of the pulse test, read from the graph; DC resistance from the 0 to 0.5 A pulses)"
+form_factor = "14500"
+# Capacity to 2.8 V at 0.1 to 1 A: about 0.93 Ah (0.86 Ah at 10 A).
+capacity_ah = 0.9
+soc = [0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+# Pseudo open-circuit voltage: the cell recovers only briefly between pulses.
+ocv_v = [2.62, 2.95, 3.12, 3.33, 3.47, 3.60, 3.73, 3.84, 3.93, 4.02, 4.09, 4.18]
+# DC resistance: 50-60 mOhm full, 30-37 mOhm from 80 to 20 %, 45 rising to
+# 60-80 mOhm below 10 %.
+ri_ohm_soc = [0.080, 0.065, 0.050, 0.037, 0.034, 0.033, 0.033, 0.033, 0.034, 0.036, 0.045, 0.055]
+# RC pair: estimate. No published values; R1 of 0.3 to 0.6 of R0 and a time
+# constant of 10 to 60 s is typical of first-order cell models.
+rc_r_ohm = 0.015
+rc_tau_s = 30.0

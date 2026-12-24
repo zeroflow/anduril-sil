@@ -276,11 +276,19 @@ HiL no longer tests the firmware; it checks that the SiL model is right.
 |---|---|
 | P1 | `arch/host` + register mock for avr32dd20, lockstep with the `nice_delay_ms` hooks, sim-bus C client, `asil` skeleton from esphome-sil, CLI `up/status/press/set/watch`; one target: `hank-emisar-d3aa` |
 | P2 | Plant: battery presets, thermals, driver transfer function for D3AA / Lume X1 (DAC + HDR); closed-loop LVP and thermal tests |
-| P3 | Golden traces + generated invariants across all avr32dd20 targets; `sil` job in GitHub Actions with artifacts and job summary |
-| P4 | Web UI: light view, hold button, sliders, scope, state and EEPROM view, trace viewer |
-| P5 | attiny1616 and attiny1634 register sets, FET/7135 and PWM+DSM transfer functions; the full target matrix |
-| P6 | Fuzzer with invariants (clicks and environment: voltage, noise, temperature); nightly long runs; acceptance: finds the aux colour chatter canary unprompted |
-| later | AVR SiL leg (simavr), logic-only HiL board with differential tests, WASM build for the browser |
+| P3 | Invariants + CI on D3AA: fork rebased onto current upstream; seeded environment noise (vbat/ADC) in the model; invariants (aux colour chatter, OFF = outputs off, sleep = ADC/DAC/boost off, never stuck); a golden set for D3AA; battery divider per target instead of hard-wired; `sil` job in GitHub Actions with artifacts and job summary. Acceptance: replays the canary and upstream `4154e46` (post-off flash on D3AA-based lights) |
+| P4 | attiny1616 representative `fireflies-lume-x1-attiny1616` (0461, FireflyLite Stellar X4: a real light for checks against hardware): attiny1616 register model, DAC with three UDR paths, passive RGB aux; same invariants and golden set. Acceptance: replays "broke sleep voltage measurement on attiny1616 (oops)" and the canary |
+| P5 | attiny1634 representative (a Hank linear FET + 7135 light): classic AVR register model, PWM transfer function. Acceptance: replays "noctigon-kr4: broke thermal regulation (oops)" against the thermal model |
+| P6 | Breadth: every target of the three families in a build matrix, plant-free invariants everywhere, goldens everywhere, TWI/AW2016 mock, nightly upstream watchdog. Acceptance: the `button-led-per-state` diff |
+| P7 | Fuzzer with invariants (clicks and environment: voltage, noise, temperature); nightly long runs; acceptance: finds the aux colour chatter canary unprompted |
+| later | Web UI (light view, hold button, sliders, scope, state and EEPROM view, trace viewer); attiny85; AVR SiL leg (simavr); logic-only HiL board with differential tests; WASM build for the browser |
+
+Revised 2026-12-18 after the aux colour chatter spike
+(`spike/aux-voltage-chatter/FINDINGS.md`): the goal is upstream quality, so
+breadth across MCU families comes before the web UI, with one representative
+target per family first. Each phase must replay at least one real historical
+bug. The original sketch had P3 = goldens across all avr32dd20 targets,
+P4 = web UI, P5 = attiny1616/1634 and the full matrix, P6 = fuzzer.
 
 First real use case: the `button-led-per-state` branch. The golden diff should
 show that only the button LED changed, on every target that has one.

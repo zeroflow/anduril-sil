@@ -1,0 +1,11 @@
+# Expected violations on the lock commit (sil-suite "Known issues"). A
+# matching violation is reported as known and does not fail the suite; an
+# entry whose violation no longer occurs is reported as stale and fails it,
+# so the entry goes when upstream fixes the bug.
+
+[[issue]]
+target = "hank/emisar-d3aa"
+scenario = "aux-chatter"
+invariant = "aux_chatter"
+reason = "open upstream bug: the voltage colour of the aux LEDs has no hysteresis and flickers with cell voltage jitter around a threshold"
+reference = "replay aux-chatter-canary; fork branch fix-aux-voltage-hysteresis"

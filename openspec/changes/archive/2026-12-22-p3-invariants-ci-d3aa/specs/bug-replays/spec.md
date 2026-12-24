@@ -1,0 +1,55 @@
+# Spec Delta
+
+## Purpose
+
+Proof that each check catches a real bug: a replay runs one scenario and
+one check on a firmware with the bug and on one without it, and passes
+only if the check tells them apart.
+
+## ADDED Requirements
+
+### Requirement: Replay definition
+
+A replay SHALL name a target, a scenario, one invariant, a patch file kept
+in anduril-sil, the patch direction (forward or reverse), and which
+variant carries the bug (the lock commit or the patched build). It SHALL
+carry a reference to the bug (upstream commit, issue or spike).
+
+#### Scenario: Invalid replay
+
+- **WHEN** a replay names an unknown invariant, a missing scenario or a missing patch file
+- **THEN** the suite reports `invalid_replay` naming the file and the field, and runs no replay from that file
+
+### Requirement: Replay pass rule
+
+A replay SHALL pass only if its invariant is violated on the variant with
+the bug and holds on the other variant. Any other outcome SHALL fail the
+replay and report both verdicts.
+
+#### Scenario: Aux colour chatter canary
+
+- **GIVEN** the replay with the hysteresis patch applied forward, the bug on the lock commit, and the chatter scenario
+- **WHEN** the suite runs it
+- **THEN** the check is violated on the lock commit, holds on the patched build, and the replay passes
+
+#### Scenario: Post-off flash
+
+- **GIVEN** the replay with upstream `4154e46` applied in reverse, the bug on the patched build, and the power-off check
+- **WHEN** the suite runs it
+- **THEN** the check holds on the lock commit, is violated on the patched build, and the replay passes
+
+#### Scenario: Check blind to the bug
+
+- **WHEN** a replay's invariant holds on both variants
+- **THEN** the replay fails with both verdicts in the report
+
+### Requirement: Patch that does not apply
+
+A patch that does not apply cleanly to the lock commit SHALL fail its
+replay with `patch_failed`, naming the patch and the first rejected file.
+It SHALL NOT fail the rest of the suite.
+
+#### Scenario: Upstream moved on
+
+- **WHEN** the lock moves to a commit where the replay's patch no longer applies
+- **THEN** that replay fails with `patch_failed`, and the other checks still run and report

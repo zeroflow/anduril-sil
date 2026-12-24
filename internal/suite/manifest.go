@@ -1,0 +1,242 @@
+// Package suite runs a target's SiL suite (design D8-D10): every scenario of
+// the manifest with the escape sequence appended, the invariants on every
+// trace, the goldens, the known issues and the bug replays; then it writes
+// verdict.json, junit.xml, summary.md and the traces.
+package suite
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+
+	"github.com/pelletier/go-toml/v2"
+
+	"github.com/zeroflow/anduril-sil/internal/apperr"
+	"github.com/zeroflow/anduril-sil/internal/invariant"
+)
+
+// Dir is the suite directory, relative to the repo root.
+const Dir = "suite"
+
+// Manifest is suite/<target>/suite.toml.
+type Manifest struct {
+	Target    string          `toml:"target"`
+	Scenarios []ScenarioEntry `toml:"scenario"`
+	Escape    Escape          `toml:"escape"`
+}
+
+// ScenarioEntry is one scenario: scenarios/<name>.json.
+type ScenarioEntry struct {
+	Name    string `toml:"name"`
+	Golden  bool   `toml:"golden"`
+	Chatter bool   `toml:"chatter"`
+}
+
+// Escape maps a UI state to the click action that leaves it (click
+// notation NC: N clicks). States not listed wait Wait ms, then Default.
+type Escape struct {
+	Default string            `toml:"default"`
+	States  map[string]string `toml:"states"`
+}
+
+// KnownIssue is an expected violation (suite/known-issues.toml).
+type KnownIssue struct {
+	Target    string `toml:"target" json:"target"`
+	Scenario  string `toml:"scenario" json:"scenario"`
+	Invariant string `toml:"invariant" json:"invariant"`
+	Reason    string `toml:"reason" json:"reason"`
+	Reference string `toml:"reference" json:"reference"`
+}
+
+type knownFile struct {
+	Issues []KnownIssue `toml:"issue"`
+}
+
+// Replay is suite/replays/<name>.toml: a real bug replayed against the
+// lock commit and a patched build.
+type Replay struct {
+	Name      string `toml:"-" json:"name"`
+	Target    string `toml:"target" json:"target"`
+	Scenario  string `toml:"scenario" json:"scenario"`
+	Invariant string `toml:"invariant" json:"invariant"`
+	Patch     string `toml:"patch" json:"patch"`         // file name in suite/patches
+	Direction string `toml:"direction" json:"direction"` // forward or reverse
+	Bug       string `toml:"bug" json:"bug"`             // lock or patched: the variant with the bug
+	Reference string `toml:"reference" json:"reference"`
+}
+
+// Suite is everything loaded for one target.
+type Suite struct {
+	Root     string // repo root
+	Manifest Manifest
+	Known    []KnownIssue
+	Replays  []Replay
+	Invalid  []InvalidReplay // replay files that failed validation
+}
+
+// InvalidReplay is a replay file that did not validate.
+type InvalidReplay struct {
+	Name  string `json:"name"`
+	File  string `json:"file"`
+	Field string `json:"field"`
+	Msg   string `json:"msg"`
+}
+
+var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
+var clickRE = regexp.MustCompile(`^([1-9]|1[0-9]|20)C$`)
+
+var invariants = map[string]bool{invariant.LevelZero: true, invariant.SleepOff: true, invariant.PowerOff: true,
+	invariant.NeverStuck: true, invariant.AuxChatter: true}
+
+func strict(path string, v any) error {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	dec := toml.NewDecoder(bytes.NewReader(b))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v)
+}
+
+// Load reads the suite of target from the repo at root.
+func Load(root, target string) (*Suite, error) {
+	dir := filepath.Join(root, Dir, target)
+	mpath := filepath.Join(dir, "suite.toml")
+	if _, err := os.Stat(mpath); errors.Is(err, os.ErrNotExist) {
+		return nil, apperr.Failed("no_suite", "target "+target+" has no suite manifest ("+filepath.Join(Dir, target, "suite.toml")+")",
+			map[string]any{"target": target})
+	}
+	s := &Suite{Root: root}
+	bad := func(field, msg string) error {
+		return apperr.Failed("invalid_argument", fmt.Sprintf("%s: %s: %s", filepath.Join(Dir, target, "suite.toml"), field, msg),
+			map[string]any{"file": filepath.Join(Dir, target, "suite.toml"), "field": field})
+	}
+	if err := strict(mpath, &s.Manifest); err != nil {
+		return nil, bad("", err.Error())
+	}
+	m := &s.Manifest
+	if m.Target != target {
+		return nil, bad("target", fmt.Sprintf("names %q, not %q", m.Target, target))
+	}
+	seen := map[string]bool{}
+	for i, sc := range m.Scenarios {
+		f := fmt.Sprintf("scenario[%d].name", i)
+		if !nameRE.MatchString(sc.Name) || seen[sc.Name] {
+			return nil, bad(f, fmt.Sprintf("%q is not a new scenario name", sc.Name))
+		}
+		seen[sc.Name] = true
+		if _, err := os.Stat(filepath.Join(dir, "scenarios", sc.Name+".json")); err != nil {
+			return nil, bad(f, "no file scenarios/"+sc.Name+".json")
+		}
+	}
+	if m.Escape.Default == "" {
+		m.Escape.Default = "1C"
+	}
+	for st, a := range m.Escape.States {
+		if !clickRE.MatchString(a) {
+			return nil, bad("escape.states."+st, fmt.Sprintf("%q is not click notation NC", a))
+		}
+	}
+	if !clickRE.MatchString(m.Escape.Default) {
+		return nil, bad("escape.default", fmt.Sprintf("%q is not click notation NC", m.Escape.Default))
+	}
+
+	var kf knownFile
+	kpath := filepath.Join(root, Dir, "known-issues.toml")
+	if _, err := os.Stat(kpath); err == nil {
+		if err := strict(kpath, &kf); err != nil {
+			return nil, apperr.Failed("invalid_argument", "suite/known-issues.toml: "+err.Error(), map[string]any{"file": "suite/known-issues.toml"})
+		}
+	}
+	for i, k := range kf.Issues {
+		if k.Target == "" || k.Scenario == "" || !invariants[k.Invariant] || k.Reason == "" || k.Reference == "" {
+			return nil, apperr.Failed("invalid_argument",
+				fmt.Sprintf("suite/known-issues.toml: issue[%d] needs target, scenario, a known invariant, reason and reference", i),
+				map[string]any{"file": "suite/known-issues.toml", "index": i})
+		}
+		if k.Target == target {
+			s.Known = append(s.Known, k)
+		}
+	}
+
+	files, _ := filepath.Glob(filepath.Join(root, Dir, "replays", "*.toml"))
+	sort.Strings(files)
+	for _, f := range files {
+		r, inv := loadReplay(root, f, target, seen)
+		if inv != nil {
+			if r.Target == "" || r.Target == target {
+				s.Invalid = append(s.Invalid, *inv)
+			}
+			continue
+		}
+		if r.Target == target {
+			s.Replays = append(s.Replays, r)
+		}
+	}
+	return s, nil
+}
+
+func loadReplay(root, path, target string, scenarios map[string]bool) (Replay, *InvalidReplay) {
+	var r Replay
+	r.Name = strings.TrimSuffix(filepath.Base(path), ".toml")
+	rel, _ := filepath.Rel(root, path)
+	inv := func(field, msg string) (Replay, *InvalidReplay) {
+		return r, &InvalidReplay{Name: r.Name, File: rel, Field: field, Msg: msg}
+	}
+	if err := strict(path, &r); err != nil {
+		var sm *toml.StrictMissingError
+		if errors.As(err, &sm) && len(sm.Errors) > 0 {
+			return inv(strings.Join(sm.Errors[0].Key(), "."), "unknown field")
+		}
+		return inv("", err.Error())
+	}
+	switch {
+	case r.Target == "":
+		return inv("target", "missing")
+	case r.Scenario == "":
+		return inv("scenario", "missing")
+	case !invariants[r.Invariant]:
+		return inv("invariant", fmt.Sprintf("%q is not an invariant", r.Invariant))
+	case r.Patch == "" || filepath.Base(r.Patch) != r.Patch:
+		return inv("patch", "must name a file in suite/patches")
+	case r.Direction != "forward" && r.Direction != "reverse":
+		return inv("direction", `must be "forward" or "reverse"`)
+	case r.Bug != "lock" && r.Bug != "patched":
+		return inv("bug", `must be "lock" or "patched"`)
+	case r.Reference == "":
+		return inv("reference", "missing")
+	}
+	if _, err := os.Stat(filepath.Join(root, Dir, "patches", r.Patch)); err != nil {
+		return inv("patch", "no file suite/patches/"+r.Patch)
+	}
+	if r.Target == target && !scenarios[r.Scenario] {
+		return inv("scenario", fmt.Sprintf("%q is not a scenario of the target's manifest", r.Scenario))
+	}
+	return r, nil
+}
+
+// Has reports whether name is a scenario of the manifest or a replay
+// (valid or not) of the target.
+func (s *Suite) Has(name string) bool {
+	for _, e := range s.Manifest.Scenarios {
+		if e.Name == name {
+			return true
+		}
+	}
+	for _, r := range s.Replays {
+		if r.Name == name {
+			return true
+		}
+	}
+	for _, r := range s.Invalid {
+		if r.Name == name {
+			return true
+		}
+	}
+	return false
+}

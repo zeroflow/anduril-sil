@@ -1,0 +1,15 @@
+# Samsung INR21700-50S, 5 Ah. Not a D3AA cell (21700): it shows that the
+# library takes real cell models; a light model must accept 21700 to use
+# it. Schema: plant/README.md.
+schema = 1
+source = "Samsung SDI, Introduction of INR21700-50S (2021); OCV curve: the Sony VTC6 curve as a stand-in (estimate, both high-nickel cells)"
+form_factor = "21700"
+# Minimum 4.8 Ah; measured standard capacity 5.003 Ah.
+capacity_ah = 5.0
+soc = [0.0, 0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+ocv_v = [2.535, 3.129, 3.268, 3.411, 3.558, 3.662, 3.752, 3.84, 3.922, 4.037, 4.09, 4.175]
+# DC resistance (10 A to 1 A step) about 16.3 mOhm at 100 % SOC (22 max).
+ri_ohm = 0.0163
+# RC pair: estimate (see li-ion-14500.toml).
+rc_r_ohm = 0.007
+rc_tau_s = 30.0

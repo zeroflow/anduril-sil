@@ -1,0 +1,83 @@
+# Emisar D3AA: one AA/14500 cell, MP3432 boost, 3 LEDs in series, DAC
+# current control with two sense ranges (HDR). Schema: plant/README.md.
+schema = 1
+target = "hank/emisar-d3aa"
+driver = "dac-ranges"
+source = "hw/hank/emisar-d3aa/anduril.h, hwdef.h, hwdef.c (fork commit in anduril.lock); thefreeman, Emisar D3AA driver technical information, budgetlightforum.com/t/223513; MP3432 datasheet Rev 1.0 2019-03-05; reviews: 1lumen.com/review/emisar-d3aa, zeroair.org 2025-02-21 and 2025-03-14"
+
+# DAC0.DATA holds a 10-bit value left-aligned by 6 bits; VREF.DAC0REF
+# selects 1.024 V (V10 = 0x00) or 2.5 V (V25 = 0x03), REFSEL is bits 0..2
+# (hwdef.c, arch/avr32dd20.h).
+[dac]
+data_ch = "reg.dac0_data"
+shift = 6
+bits = 10
+vref_ch = "reg.vref_dac0ref"
+vref_mask = 0x07
+vref_v = { "0" = 1.024, "3" = 2.5 }
+# Sense volts per DAC volt (the Vset divider). Fitted so that the top of the
+# ramp (1023 at 2.5 V on the 24.5 mOhm range) gives the 2001 mA that
+# anduril.h states: 2.001 A * 0.0245 Ohm / (1023/1024 * 2.5 V).
+scale = 0.01963
+
+# The LEDs get current only with the boost enabled (PA6 high) and the IN-
+# NFET released (PD4 low).
+[enable]
+boost = { ch = "reg.porta_out", bit = 6, level = 1 }
+in_nfet = { ch = "reg.portd_out", bit = 4, level = 0 }
+
+# HDR (PD5) high selects the high-current range; anduril.h: HP Rsense
+# 4.2 + 0.3 + 20 = 24.5 mOhm, LP Rsense 3.3 Ohm.
+[[ranges]]
+when = { ch = "reg.portd_out", bit = 5, level = 1 }
+rsense_ohm = 0.0245
+
+[[ranges]]
+rsense_ohm = 3.3
+
+# The driver thread gives 0.7 to 5.5 V input, an input current limit of
+# about 5.5 A, and efficiency 93-94 % on Li-ion and 85-90 % on NiMH; one
+# flat estimate here. Reviews measured 5.1 to 5.65 A from the cell at turbo.
+# (The thread does not name the boost IC; the designer's MP3432 driver has
+# the same topology. The MP3432 limits the switch peak current, which the
+# driver sets to give the input limit.)
+[boost]
+efficiency = 0.9
+i_in_max_a = 5.5
+vin_min_v = 0.7
+# Estimate, no source: the average cell voltage while the boost hiccups at
+# UVLO. It cuts out only after the cell has collapsed below vin_min_v.
+vin_hiccup_v = 0.6
+
+[led]
+model = "nichia-519a"
+series = 3
+
+# Estimates. The light weighs 38.5 to 45 g of aluminium without the cell
+# (zeroair, 1lumen); at 0.9 J/(g K) that is about 40 J/K, split here into
+# the head and the body around the driver board. Head and body are one
+# piece of metal (strong coupling); the body loses about 0.12 W/K to still
+# air, so that the about 250 lm a review saw it hold for an hour on turbo
+# (some 3 W of heat) settles near 50 C at 25 C ambient. Reviews give no
+# temperature curve.
+[thermal]
+c_head_j_per_k = 30.0
+c_driver_j_per_k = 8.0
+k_head_driver_w_per_k = 2.0
+k_driver_ambient_w_per_k = 0.12
+
+[battery]
+default = "li-ion-14500"
+form_factors = ["AA", "14500"]
+
+# Passive aux RGB LEDs (hwdef.h): red PA3, green PA2, blue PA0. Per pin:
+# output low = off, input with pull-up = low, output high = high.
+[aux]
+r = { ch = "reg.porta_dir", out = "reg.porta_out", bit = 3 }
+g = { ch = "reg.porta_dir", out = "reg.porta_out", bit = 2 }
+b = { ch = "reg.porta_dir", out = "reg.porta_out", bit = 0 }
+
+# The IN- NFET (PD4 high) clamps the LED output to zero while the driver
+# switches; upstream 4154e46 holds it until after the boost turns off.
+[clamp]
+pin = { ch = "reg.portd_out", bit = 4, level = 1 }
