@@ -1,0 +1,24 @@
+{
+ "initial": [{"ch": "vbat", "v": 3.7}, {"ch": "temp", "v": 25}, {"ch": "button", "v": 0}],
+ "events": [
+  {"t_ms": 8000, "ch": "button", "v": 1},
+  {"t_ms": 8060, "ch": "button", "v": 0},
+  {"t_ms": 8180, "ch": "button", "v": 1},
+  {"t_ms": 8240, "ch": "button", "v": 0},
+  {"t_ms": 8360, "ch": "button", "v": 1},
+  {"t_ms": 8420, "ch": "button", "v": 0},
+  {"t_ms": 8540, "ch": "button", "v": 1},
+  {"t_ms": 8600, "ch": "button", "v": 0},
+  {"t_ms": 10000, "ch": "button", "v": 1},
+  {"t_ms": 11000, "ch": "button", "v": 0},
+  {"t_ms": 13000, "ch": "button", "v": 1},
+  {"t_ms": 13060, "ch": "button", "v": 0},
+  {"t_ms": 13180, "ch": "button", "v": 1},
+  {"t_ms": 13240, "ch": "button", "v": 0},
+  {"t_ms": 13360, "ch": "button", "v": 1},
+  {"t_ms": 13420, "ch": "button", "v": 0},
+  {"t_ms": 13540, "ch": "button", "v": 1},
+  {"t_ms": 13600, "ch": "button", "v": 0}
+ ],
+ "end_ms": 15000
+}

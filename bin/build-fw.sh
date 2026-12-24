@@ -14,7 +14,8 @@
 #            built into build/<sha>/<target>+p<hash8>[-r]/
 #
 # The commit is exported with `git archive` into build/<sha>/<target>[-ubsan]/src;
-# the gitignored DFP (arch/dfp/avrdd) is copied from the checkout. The fork's
+# the headers of the gitignored device packs (arch/dfp/*/include) are copied
+# from the checkout. The fork's
 # bin/build-host.sh then builds build/<sha>/<target>[-ubsan]/anduril-host and a
 # build-record.txt that names the commit and the target. Nothing in the checkout
 # changes. A build whose binary is newer than anduril.lock (and the patch) is
@@ -84,14 +85,20 @@ if [ "$TEST" = 0 ] && [ -x "$BIN" ] && [ "$BIN" -nt "$LOCK" ] && [ -f "$OUT/buil
     exit 0
 fi
 
-DFP="$REPO/arch/dfp/avrdd"
-[ -d "$DFP" ] || die "DFP not found: $DFP (copy arch/dfp/avrdd from ~/anduril)"
+# the header directories of the installed device packs; the fork's
+# build-host.sh picks the one of the target's MCU and names a missing one
+DFPS=()
+for d in "$REPO"/arch/dfp/*/include; do [ -d "$d" ] && DFPS+=("$(basename "$(dirname "$d")")"); done
+[ "${#DFPS[@]}" -gt 0 ] || die "no device packs in $REPO/arch/dfp (run ./make dfp there, or copy avrdd and attiny1616)"
 
 echo "build-fw: $TARGET$PSUFFIX$SUFFIX @ ${SHA:0:7} -> ${OUT#$ROOT/}" >&2
 rm -rf "$OUT"
 mkdir -p "$OUT/src/arch/dfp"
 git -C "$REPO" archive --format=tar "$SHA" | tar -x -C "$OUT/src"
-cp -R "$DFP" "$OUT/src/arch/dfp/"
+for d in "${DFPS[@]}"; do
+    mkdir -p "$OUT/src/arch/dfp/$d"
+    cp -R "$REPO/arch/dfp/$d/include" "$OUT/src/arch/dfp/$d/"
+done
 if [ -n "$PATCH" ]; then
     # patch, not git apply: git apply skips paths inside this work tree
     PARGS=(-p1 --batch --forward --no-backup-if-mismatch -r -); [ "$REVERSE" = 1 ] && PARGS=(-p1 --batch -R --no-backup-if-mismatch -r -)

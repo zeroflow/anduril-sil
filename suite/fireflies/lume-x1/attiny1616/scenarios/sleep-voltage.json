@@ -1,0 +1,16 @@
+{
+ "initial": [{"ch": "vbat", "v": 4.0}, {"ch": "temp", "v": 25}, {"ch": "button", "v": 0}],
+ "events": [
+  {"t_ms": 8000, "ch": "button", "v": 1},
+  {"t_ms": 8060, "ch": "button", "v": 0},
+  {"t_ms": 8180, "ch": "button", "v": 1},
+  {"t_ms": 8240, "ch": "button", "v": 0},
+  {"t_ms": 8360, "ch": "button", "v": 1},
+  {"t_ms": 8420, "ch": "button", "v": 0},
+  {"t_ms": 8540, "ch": "button", "v": 1},
+  {"t_ms": 8600, "ch": "button", "v": 0},
+  {"t_ms": 30000, "ch": "vbat", "v": 3.6},
+  {"t_ms": 60000, "ch": "vbat", "v": 3.2}
+ ],
+ "end_ms": 90000
+}

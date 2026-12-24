@@ -5,6 +5,7 @@ package invariant
 import (
 	"fmt"
 	"reflect"
+	"sort"
 	"strings"
 	"testing"
 
@@ -210,5 +211,75 @@ func TestAuxChatter(t *testing.T) {
 	}
 	if v := CheckAuxChatter(lines, l, m); v.Status != Pass || v.Values["changes"] != 0 {
 		t.Errorf("low/high blink of one hue: %+v", v)
+	}
+}
+
+// sleepTrace adds vbat inputs (µs, V) to a colour trace, in time order.
+func sleepTrace(colours []string, stepUs int64, vbat map[int64]float64) []scenario.Line {
+	lines := auxTrace(colours, stepUs)
+	for t, v := range vbat {
+		lines = append(lines, scenario.Line{T: t, K: "in", Ch: "vbat", V: v})
+	}
+	sort.SliceStable(lines, func(i, j int) bool { return lines[i].T < lines[j].T })
+	return lines
+}
+
+func TestSleepVoltage(t *testing.T) {
+	l := d3aa(true)
+	m := Meta{Scenario: "sleep-voltage", EndUs: 60_000_000, SleepVoltage: true}
+	vbat := map[int64]float64{0: 4.0, 20_000_000: 3.6, 40_000_000: 3.4}
+	// one frame per second, dark between; the colour follows each step after d s
+	seq := func(d1, d2 int) []string {
+		var out []string
+		for i := 0; i < 60; i++ {
+			c := "cyan"
+			if i >= 20+d1 {
+				c = "green"
+			}
+			if i >= 40+d2 {
+				c = "cyan"
+			}
+			if i%2 == 1 {
+				c = "dark"
+			}
+			out = append(out, c)
+		}
+		return out
+	}
+	if v := CheckSleepVoltage(sleepTrace(seq(4, 6), 1_000_000, vbat), l, m); v.Status != Pass || v.Values["steps"] != 2 {
+		t.Errorf("colour follows: %+v", v)
+	}
+	// the second step is answered too late
+	v := CheckSleepVoltage(sleepTrace(seq(4, 14), 1_000_000, vbat), l, m)
+	if v.Status != Fail || v.T != 40_000_000 || v.Values["vbat"] != 3.4 || v.Values["colour"] != "g" {
+		t.Errorf("colour stalls: %+v", v)
+	}
+	// only dark frames after the first step: a missing colour is no change
+	stalled := seq(4, 6)
+	for i := 21; i < 60; i++ {
+		stalled[i] = "dark"
+	}
+	if v := CheckSleepVoltage(sleepTrace(stalled, 1_000_000, vbat), l, m); v.Status != Fail || v.T != 20_000_000 {
+		t.Errorf("dark after the step: %+v", v)
+	}
+	if v := CheckSleepVoltage(sleepTrace(seq(4, 6), 1_000_000, map[int64]float64{0: 4}), l, m); v.Status != Fail {
+		t.Errorf("no step in the scenario: %+v; want a failure, not a silent pass", v)
+	}
+	noAux := d3aa(true)
+	noAux.Aux = nil
+	if v := CheckSleepVoltage(sleepTrace(seq(4, 6), 1_000_000, vbat), noAux, m); v.Status != NotApplicable {
+		t.Errorf("no aux pins: %+v", v)
+	}
+	// Check runs it only for marked scenarios
+	for _, on := range []bool{false, true} {
+		n := 0
+		for _, v := range Check(sleepTrace(seq(4, 6), 1_000_000, vbat), l, Meta{Scenario: "s", EndUs: m.EndUs, SleepVoltage: on}) {
+			if v.Invariant == SleepVolt {
+				n++
+			}
+		}
+		if (n == 1) != on {
+			t.Errorf("marked %v: %d sleep voltage verdicts", on, n)
+		}
 	}
 }

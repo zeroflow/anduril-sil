@@ -39,16 +39,19 @@ func (m *LED) vf(i float64) float64 { return interp(m.IA, m.VfV, i, true) }
 // flux is the luminous flux of one LED at current i (A).
 func (m *LED) flux(i float64) float64 { return math.Max(0, interp(m.IA, m.FluxLm, i, true)) }
 
-// stringPower is the electrical power of series LEDs at current i.
-func stringPower(m *LED, series int, i float64) float64 { return m.vf(i) * float64(series) * i }
+// ledPower is the electrical power of all LEDs at driver current i, which
+// splits equally between the strings.
+func ledPower(m *LED, r LEDRef, i float64) float64 {
+	return m.vf(i/float64(r.strings())) * float64(r.Series) * i
+}
 
-// currentFor inverts stringPower on [0, hi] by bisection (the power is
+// currentFor inverts ledPower on [0, hi] by bisection (the power is
 // strictly increasing in the current).
-func currentFor(m *LED, series int, p, hi float64) float64 {
+func currentFor(m *LED, r LEDRef, p, hi float64) float64 {
 	lo := 0.0
 	for range 60 {
 		mid := (lo + hi) / 2
-		if stringPower(m, series, mid) < p {
+		if ledPower(m, r, mid) < p {
 			lo = mid
 		} else {
 			hi = mid
@@ -84,13 +87,12 @@ func solve(c *Config, soc, vrc, iCmd float64) operating {
 	if iCmd <= 0 {
 		return op
 	}
-	series := l.LED.Series
 	vmin, imax := l.Boost.VinMinV, l.Boost.IInMaxA
 	if e <= vmin || e <= 0 {
 		op.uvlo = true
 		return op
 	}
-	pLed := stringPower(&c.LED, series, iCmd)
+	pLed := ledPower(&c.LED, l.LED, iCmd)
 	pIn := pLed / l.Boost.Efficiency
 	iBat := math.Inf(1)
 	if ri == 0 {
@@ -111,12 +113,13 @@ func solve(c *Config, soc, vrc, iCmd float64) operating {
 	if op.limited {
 		pIn = iBat * vbat
 		pLed = pIn * l.Boost.Efficiency
-		op.iLed = currentFor(&c.LED, series, pLed, iCmd)
+		op.iLed = currentFor(&c.LED, l.LED, pLed, iCmd)
 	} else {
 		op.iLed = iCmd
 	}
 	op.pIn, op.pLed = pIn, pLed
-	op.lumens = c.LED.flux(op.iLed) * float64(series)
+	n := l.LED.strings()
+	op.lumens = c.LED.flux(op.iLed/float64(n)) * float64(l.LED.Series*n)
 	return op
 }
 

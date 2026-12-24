@@ -54,7 +54,7 @@ func TestNiMHTurboLimited(t *testing.T) {
 		t.Errorf("NiMH level 130: %+v; want i_bat = %g A and 0 < i_led < i_cmd", op, cfg.Light.Boost.IInMaxA)
 	}
 	// the power balance holds
-	if got := stringPower(&cfg.LED, cfg.Light.LED.Series, op.iLed); math.Abs(got-op.iBat*op.vbat*cfg.Light.Boost.Efficiency) > 1e-6 {
+	if got := ledPower(&cfg.LED, cfg.Light.LED, op.iLed); math.Abs(got-op.iBat*op.vbat*cfg.Light.Boost.Efficiency) > 1e-6 {
 		t.Errorf("LED power %g W, battery power times efficiency %g W", got, op.iBat*op.vbat*cfg.Light.Boost.Efficiency)
 	}
 }

@@ -28,7 +28,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [hank/emisar-d3aa]
+        target: [hank/emisar-d3aa, fireflies/lume-x1/attiny1616]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup

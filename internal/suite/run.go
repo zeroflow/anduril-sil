@@ -265,7 +265,7 @@ func (s *Suite) Run(ctx context.Context, out string, opt Options) (*Verdict, err
 		if opt.Only != "" && opt.Only != e.Name {
 			continue // run only for a replay of --only
 		}
-		for _, iv := range invariant.Check(r.lines, opt.Light, invariant.Meta{Scenario: e.Name, EndUs: r.endUs, Chatter: e.Chatter}) {
+		for _, iv := range invariant.Check(r.lines, opt.Light, invariant.Meta{Scenario: e.Name, EndUs: r.endUs, Chatter: e.Chatter, SleepVoltage: e.SleepVoltage}) {
 			v.Checks = append(v.Checks, s.judge(iv))
 		}
 		if e.Golden && !pcs[i] {
@@ -368,7 +368,8 @@ func (s *Suite) replay(ctx context.Context, r Replay, lockLines []scenario.Line,
 		return fail("run_failed", pr.err.Error())
 	}
 	pick := func(lines []scenario.Line) *invariant.Verdict {
-		m := invariant.Meta{Scenario: r.Scenario, EndUs: sc.EndMs * 1000, Chatter: entry.Chatter || r.Invariant == invariant.AuxChatter}
+		m := invariant.Meta{Scenario: r.Scenario, EndUs: sc.EndMs * 1000, Chatter: entry.Chatter || r.Invariant == invariant.AuxChatter,
+			SleepVoltage: entry.SleepVoltage || r.Invariant == invariant.SleepVolt}
 		for _, iv := range invariant.Check(lines, opt.Light, m) {
 			if iv.Invariant == r.Invariant {
 				return &iv

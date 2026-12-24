@@ -1,0 +1,9 @@
+# The aux colour chatter canary on 0461 (see aux-chatter-canary.toml): the
+# same shared UI code, another battery sensing path and switching voltage.
+target = "fireflies/lume-x1/attiny1616"
+scenario = "aux-chatter"
+invariant = "aux_chatter"
+patch = "aux-hysteresis-048f504.patch"
+direction = "forward"
+bug = "lock"
+reference = "spike/aux-voltage-chatter/FINDINGS.md; fork commit 048f504 (branch fix-aux-voltage-hysteresis)"

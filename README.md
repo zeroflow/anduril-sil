@@ -5,7 +5,9 @@ firmware. It runs the real, unmodified Anduril UI and FSM sources for a
 target as an x86-64 Linux program against a simulated MCU, and drives it
 from Go in deterministic virtual time. A scenario of button presses,
 battery voltage and temperature runs in milliseconds and gives the same
-trace every time. For the Emisar D3AA a plant model closes the loop: the
+trace every time. Two targets have a suite and a plant model: the Emisar
+D3AA (`hank/emisar-d3aa`, avr32dd20) and the FireflyLite X4 Stellar
+(`fireflies/lume-x1/attiny1616`, model 0461). The plant closes the loop: the
 LED current the firmware commands drains a simulated cell and heats the
 light, and the firmware reads back the sagging voltage and the rising
 temperature.
@@ -14,7 +16,7 @@ Three parts:
 
 - **Host firmware.** The Anduril fork (branch `sil-host`) adds `arch/host/`:
   libc stand-ins, a build-time device header rewrite, and a simulated
-  avr32dd20 (time, clocks, PIT, ADC, pin interrupts, sleep, per-write
+  avr32dd20 or attiny1616 (time, clocks, PIT, ADC, pin interrupts, sleep, per-write
   register side effects). `bin/build-fw.sh` builds a target from the fork
   commit pinned in `anduril.lock`. The AVR build stays byte-identical.
 - **Sim-bus.** One NDJSON frame per line over a Unix socket, in lockstep:
@@ -27,15 +29,16 @@ Three parts:
 
 Background: [`docs/initial-idea.md`](docs/initial-idea.md). The changes that
 built this are under `openspec/changes/` (P1 host firmware and `asil`, P2
-plant, P3 suite and CI).
+plant, P3 suite and CI, P4 attiny1616 and the X4 Stellar).
 
 ## Prerequisites
 
 - Linux x86-64 with gcc 14 (TSan instrumentation and UBSan), Python 3 and
   Go 1.27.
 - The Anduril fork checkout at `~/anduril-fork` (or set `ANDURIL_DIR`) with
-  the commit from `anduril.lock`, and the gitignored DFP in
-  `arch/dfp/avrdd/` (copy it from a checkout that ran `./make dfp`).
+  the commit from `anduril.lock`, and the gitignored DFPs in
+  `arch/dfp/avrdd/` (D3AA) and `arch/dfp/attiny1616/` (X4 Stellar); copy
+  them from a checkout that ran `./make dfp`.
 - For `make check-avr` only: Docker and the image `anduril-build:latest`
   (avr-gcc 14).
 
@@ -48,7 +51,7 @@ plant, P3 suite and CI).
 | `make fw-ubsan` | The same with UBSan (abort on the first report), into `build/<sha>/<target>-ubsan/`. |
 | `make test-c` | The fork's C unit tests (runtime under ASan+UBSan) and the C codec test against `protocol/vectors/frames.tsv`, on the pinned commit. |
 | `make test` | `go vet` and the Go unit tests: codec vectors, the lockstep session and the scenario driver against the fork's fake test firmware. |
-| `make e2e` | End-to-end scenarios against the real D3AA firmware. |
+| `make e2e` | End-to-end scenarios against the real D3AA and 0461 firmware. |
 | `make check-avr` | Build `TARGET` with avr-gcc from the fork's `trunk` branch (upstream) and from the lock commit, and compare the hex files byte for byte. |
 
 The build reads the fork only through `git archive` of the pinned commit:
@@ -167,6 +170,7 @@ results to `--out`:
 ```sh
 make asil
 build/asil check --out build/sil-out                    # the D3AA suite
+build/asil check --target fireflies/lume-x1/attiny1616 --out build/sil-x4   # the X4 Stellar suite
 build/asil check --out build/sil-out --only on-off      # one scenario and its replays
 build/asil check --out build/sil-out --update-golden    # rewrite differing goldens
 ```
@@ -181,8 +185,10 @@ build/asil check --out build/sil-out --update-golden    # rewrite differing gold
    no commanded LED current), `sleep_off` (boost off and no current in
    standby and power-down), `power_off` (the enable pins drop only while
    the output clamp holds), `never_stuck` (back in `off_state` within 30 s
-   after the scenario), and `aux_chatter` on scenarios marked `chatter`
-   (at most one aux colour change per 60 s window from 60 s on).
+   after the scenario), `aux_chatter` on scenarios marked `chatter`
+   (at most one aux colour change per 60 s window from 60 s on), and
+   `sleep_voltage` on scenarios marked `sleep_voltage` (the aux colour
+   changes within 10 s of every scripted `vbat` step).
 4. Compare the goldens of the scenarios marked `golden`.
 5. Apply the known issues and run the bug replays.
 
@@ -197,9 +203,10 @@ Layout:
 ```
 suite/
   hank/emisar-d3aa/
-    suite.toml          # scenarios, golden and chatter flags, escape table
+    suite.toml          # scenarios with their flags, escape table
     scenarios/*.json    # scenario files (format above)
     golden/*.ndjson     # projected traces of the golden scenarios
+  fireflies/lume-x1/attiny1616/   # the same for the X4 Stellar
   known-issues.toml     # expected violations on the lock commit
   replays/*.toml        # bug replays
   patches/*.patch       # the patches the replays apply
@@ -233,7 +240,14 @@ How to add:
 The D3AA suite has two replays: `aux-chatter-canary` (the open aux colour
 chatter, with the hysteresis fix from fork branch
 `fix-aux-voltage-hysteresis`; also the one known issue) and
-`post-off-flash-4154e46` (upstream's post-off flash fix, reversed).
+`post-off-flash-4154e46` (upstream's post-off flash fix, reversed). The X4
+Stellar suite has `x1-aux-chatter-canary` (the same bug and known issue on
+0461) and `x1-sleep-voltage` (battery voltage no longer measured during
+sleep; a re-creation in current sources of the bug that upstream fixed in
+`aa4c627`).
+
+[`docs/hardware-checks/x4-stellar.md`](docs/hardware-checks/x4-stellar.md)
+lists bench predictions to compare with a real X4 Stellar.
 
 ## CI
 
@@ -243,8 +257,8 @@ install the Atmel DFP, and set `ANDURIL_DIR`
 (`.github/actions/setup`).
 
 - `test`: `make test`, `make test-c`, `make e2e`.
-- `sil`: `asil check` for every target of the matrix (now
-  `hank/emisar-d3aa`). The reports are uploaded as the artifact
+- `sil`: `asil check` for every target of the matrix
+  (`hank/emisar-d3aa` and `fireflies/lume-x1/attiny1616`). The reports are uploaded as the artifact
   `sil-<target with / as ->` and `summary.md` becomes the job summary, also
   when checks fail.
 

@@ -9,3 +9,10 @@ scenario = "aux-chatter"
 invariant = "aux_chatter"
 reason = "open upstream bug: the voltage colour of the aux LEDs has no hysteresis and flickers with cell voltage jitter around a threshold"
 reference = "replay aux-chatter-canary; fork branch fix-aux-voltage-hysteresis"
+
+[[issue]]
+target = "fireflies/lume-x1/attiny1616"
+scenario = "aux-chatter"
+invariant = "aux_chatter"
+reason = "open upstream bug: the voltage colour of the aux LEDs has no hysteresis and flickers with cell voltage jitter around a threshold"
+reference = "replay x1-aux-chatter-canary; fork branch fix-aux-voltage-hysteresis"
