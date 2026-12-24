@@ -93,8 +93,8 @@ and step 7 read the same, the sensor is saturated: more distance.
 | Real light | 91 % | 77 % | 65 % | 59 % | light off at 174 s (about 45 %) | | |
 
 Real light: one run on 2026-12-24 with a full `samsung-50s`, data in
-[`data/x4-2026-12-24.csv`](data/x4-2026-12-24.csv); room temperature,
-placement and thermal limit not recorded. The ranges come from two turbo
+[`data/x4-2026-12-24.csv`](data/x4-2026-12-24.csv); about 22 to 23 C,
+thermal limit at its default, placement not recorded, switched off by hand. The ranges come from two turbo
 starts (276 and 253 lx); the phone's sensor resolves about 8 %. The ramp
 matches. Turbo does not: the real light fades from about 17 s on and has no
 steep drop. In a trial with 36 variants of the thermal values none reproduced
@@ -106,5 +106,9 @@ bench 10.3 A, review 11.8 A.
 
 ## Result
 
-- Date, firmware readout, cell:
+- 2026-12-24, `samsung-50s`. Firmware: the newest 0461 build by the
+  maintainer's word, readout not noted.
+- Battery check (3C): 4.08 V, no multimeter at hand. An earlier comparison
+  with a multimeter agreed within 0.05 V.
+- Open: aux colours, a turbo run until the brightness levels out.
 - Differences and what they point at:
