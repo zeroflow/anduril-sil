@@ -149,14 +149,24 @@ def analyse(rows):
     top = peak(g)
     if top <= 0:
         sys.exit("no light in the recording")
-    # turbo is the last climb to the top; the highest step stays below 85 %
-    t0 = next(t for t, v in g if v >= 0.85 * top)
+    # The highest step stays below 85 %. Turbo may have been tried briefly
+    # before: the last climb counts for the curve, the first ends the steps.
+    first = next(t for t, v in g if v >= 0.85 * top)
+    t0, low = first, False
+    for t, v in g:
+        if v < 0.02 * top:
+            low = True
+        elif low and v >= 0.85 * top:
+            t0, low = t, False
     after = [(t - t0, v) for t, v in g if t >= t0]
+    off = next((t for t, v in after if v < 0.02 * top), None)  # light off
+    if off is not None:
+        after = [(t, v) for t, v in after if t < off]
     at = lambda s: next((v for t, v in after if t >= s), None)
-    ref = at(30)
-    if not ref:
+    if not at(30):
         sys.exit("less than 30 s of turbo in the recording")
-    lv = steps([x for x in g if x[0] < t0 - 0.5], max(0.005 * top, 2 * dark))
+    ref = top  # the start of turbo: the real light fades from there
+    lv = steps([x for x in g if x[0] < first - 0.5], max(0.005 * top, 2 * dark))
     pts = {p: 100 * at(p) / ref for p in POINTS if at(p) is not None}
     half = next((t for t, v in after if t > 30 and v < ref / 2), None)
     return t0, [(100 * v / ref, n) for v, n in lv], pts, half
@@ -174,7 +184,7 @@ def compare(a):
         sys.exit("no lux values in the CSV or no plant.lumens in the trace")
     t0, rs, r, rh = analyse(real)
     _, bs, b, bh = analyse(bench)
-    print(f"turbo starts at {t0:.1f} s; 100 % is turbo after 30 s")
+    print(f"turbo starts at {t0:.1f} s; 100 % is the start of turbo")
     print("\nsteps, brightest first (steps close to the dark value are left out)")
     print("        real  seen   bench")
     for i in range(max(len(rs), len(bs))):

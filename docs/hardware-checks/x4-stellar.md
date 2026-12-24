@@ -48,7 +48,7 @@ that voltage the colour can flicker (the known issue `aux_chatter`).
 
 A phone's light sensor records the ramp steps and the turbo curve;
 `bin/luxlog.py` compares them with the bench. All values are percent of
-turbo after 30 s, so the lux reading needs no calibration. They rest on
+the start of turbo, so the lux reading needs no calibration. They rest on
 **estimated** plant data (LED curve, thermal values, sense resistors): a
 difference points at `plant/lights/x4-stellar.toml` and the LED model first,
 not at the firmware.
