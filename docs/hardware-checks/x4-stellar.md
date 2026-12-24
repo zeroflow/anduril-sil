@@ -94,7 +94,7 @@ and step 7 read the same, the sensor is saturated: more distance.
 
 Real light: one run on 2026-12-24 with a full `samsung-50s`, data in
 [`data/x4-2026-12-24.csv`](data/x4-2026-12-24.csv); about 22 to 23 C,
-thermal limit at its default, placement not recorded, switched off by hand. The ranges come from two turbo
+thermal limit at its default, light free-standing, switched off by hand. The ranges come from two turbo
 starts (276 and 253 lx); the phone's sensor resolves about 8 %. The ramp
 matches. Turbo does not: the real light fades from about 17 s on and has no
 steep drop. In a trial with 36 variants of the thermal values none reproduced
