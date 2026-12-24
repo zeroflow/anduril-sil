@@ -78,6 +78,25 @@ in `plant/lights/x4-stellar.toml` first, not at the firmware.
 
 Stop the turbo check when the light gets too hot to hold.
 
+### Logging with a phone
+
+[phyphox](https://phyphox.org) (Android; iPhones give apps no lux values)
+serves its sensor data over the local network. `bin/luxlog.py` starts the
+measurement, saves the values while it runs and compares them with the bench:
+
+```sh
+bin/luxlog.py log http://PHONE:8080 out/turbo.csv --seconds 330
+build/asil run docs/hardware-checks/x4-turbo.json --target fireflies/lume-x1/attiny1616 --trace build/x4-turbo.ndjson
+bin/luxlog.py compare out/turbo.csv build/x4-turbo.ndjson
+```
+
+1. Phone and computer in the same network. In phyphox open "Light", then
+   "Allow remote access" in the menu; it shows the address. Anyone in the
+   network can read and control the experiment until you turn it off.
+2. Keep the screen on and the light off the sensor's direct axis. The lux
+   value must still rise in turbo; if it does not, the sensor is saturated.
+3. Start `log` (it clears the open phyphox measurement), then 1C, then 2C.
+
 ## Result
 
 - Date, firmware readout, cell:
