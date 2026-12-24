@@ -101,6 +101,26 @@ steep drop. In a trial with 36 variants of the thermal values none reproduced
 this, so the model seems to lack an effect, for example the LEDs giving less
 light when hot. The turbo did not level out in this run.
 
+### Better sensor: OPT101 on an ESP32
+
+[`luxmeter.yaml`](luxmeter.yaml) is an ESPHome light meter: OPT101 on an
+ADS1115, and two DS18B20 for the light's head and the room. The wiring is in
+the file. `log` takes its address in place of the phone's:
+
+```sh
+bin/luxlog.py log http://LUXMETER out/x4-turbo.csv
+```
+
+- The output is a voltage, linear in the light. Choose the distance so that
+  turbo starts at 1.5 to 1.8 V; it saturates at about 2.0 V.
+- The sensor also sees infrared: dark room, no sun, no incandescent lamps.
+- Press the head probe onto bare metal near the LEDs, with some thermal paste,
+  and tape it down. Keep the room probe away from the light.
+- For the turbo curve alone, start with the light off for 5 s, then 1C, 2C.
+
+The model's head temperature is the LED side, the probe sits outside, so the
+probe should read lower and later.
+
 Optional, with a clamp meter at the tail: battery current 1 s into turbo,
 bench 10.3 A, review 11.8 A.
 

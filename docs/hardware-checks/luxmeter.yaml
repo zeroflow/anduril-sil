@@ -1,0 +1,73 @@
+# ESPHome light meter for the hardware checks: OPT101 on an ADS1115, and two
+# DS18B20 (light head and room). bin/luxlog.py reads it over the web server.
+#
+# Everything runs from 3.3 V. OPT101: pin 1 to 3.3 V with 100 nF to GND, pins
+# 3 and 8 to GND, pins 4 and 5 joined; pin 5 is the output, to A0 of the
+# ADS1115. Each DS18B20 has its own pin, so no address is needed; 4.7 kOhm
+# from its data line to 3.3 V.
+#
+# Needs a secrets.yaml with wifi_ssid, wifi_password and ota_password next to
+# this file.
+substitutions:
+  board: esp32dev
+  sda: GPIO21
+  scl: GPIO22
+  pin_head: GPIO16
+  pin_ambient: GPIO17
+
+esphome:
+  name: luxmeter
+
+esp32:
+  board: ${board}
+  framework:
+    type: esp-idf
+
+logger:
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  power_save_mode: none
+
+web_server:
+  port: 80
+
+i2c:
+  sda: ${sda}
+  scl: ${scl}
+  frequency: 400kHz
+
+ads1115:
+  - address: 0x48
+
+one_wire:
+  - platform: gpio
+    id: wire_head
+    pin: ${pin_head}
+  - platform: gpio
+    id: wire_ambient
+    pin: ${pin_ambient}
+
+sensor:
+  # Output voltage. It ends at about 2.0 V on a 3.3 V supply, so 4.096 V is
+  # the smallest range that fits (0.125 mV per step).
+  - platform: ads1115
+    name: Light
+    multiplexer: A0_GND
+    gain: 4.096
+    sample_rate: 128
+    update_interval: 250ms
+    accuracy_decimals: 5
+  - platform: dallas_temp
+    one_wire_id: wire_head
+    name: Head
+    update_interval: 2s
+  - platform: dallas_temp
+    one_wire_id: wire_ambient
+    name: Ambient
+    update_interval: 10s

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Log a phone's light sensor through phyphox and compare it with the bench.
+"""Log a light sensor and compare the recording with the bench.
 
-On the phone (Android): phyphox, experiment "Light", menu, "Allow remote
-access". The phone shows an address such as http://PHONE:8080.
+Two sources, told apart by their answer:
+- phyphox on an Android phone: experiment "Light", menu, "Allow remote
+  access". The phone shows an address such as http://PHONE:8080.
+- the ESPHome light meter of docs/hardware-checks/luxmeter.yaml, at
+  http://ADDRESS.
 
   bin/luxlog.py log http://PHONE:8080 out/x4.csv
   bin/luxlog.py compare out/x4.csv build/x4-check.ndjson
@@ -36,7 +39,7 @@ def save(path, rows):
     tmp = path + ".part"
     with open(tmp, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["t_s", "lux"])
+        w.writerow(["t_s", "lux"] if len(rows[0]) == 2 else ["t_s", "volt", "head_c", "ambient_c"])
         w.writerows(rows)
     os.replace(tmp, path)
 
@@ -47,10 +50,76 @@ def fetch(base):
     return [(t, v) for t, v in pairs if t is not None and v is not None]
 
 
+def states(base):
+    """The (name, value) pairs of ESPHome's event stream; ends on an error."""
+    with urllib.request.urlopen(f"{base}/events", timeout=15) as r:
+        for line in r:
+            if not line.startswith(b"data: {"):
+                continue
+            try:
+                d = json.loads(line[6:])
+            except ValueError:
+                continue
+            if str(d.get("id", "")).startswith("sensor/"):
+                yield d["id"].split("/")[-1].lower(), d.get("value")
+
+
+def log_esphome(a, base):
+    print(f"ESPHome light meter: logging to {a.csv} until turbo levels out, at most {a.seconds:g} s")
+    begin, rows, temp, bad, shown, warned = time.monotonic(), [], {}, 0, 0, False
+    now = lambda: time.monotonic() - begin
+    done = False
+    try:
+        while not done and now() < a.seconds and bad < 15:
+            try:
+                for name, v in states(base):
+                    if name in ("head", "ambient"):
+                        temp[name] = v
+                    if name != "light" or not isinstance(v, (int, float)):
+                        continue
+                    bad = 0
+                    rows.append((round(now(), 3), v, temp.get("head"), temp.get("ambient")))
+                    if v > 1.95 and not warned:
+                        warned = True
+                        print("\nnear the sensor's limit: more distance")
+                    if now() - shown >= 2:
+                        shown = now()
+                        save(a.csv, rows)
+                        print(f"\r{shown:6.1f} s  {v:8.4f} V  head {temp.get('head')} C  {len(rows)} values", end="", flush=True)
+                        if levelled(rows, shown):
+                            print("\nturbo has levelled out")
+                            done = True
+                    if done or now() >= a.seconds:
+                        break
+                else:
+                    raise OSError("stream ended")
+            except (urllib.error.URLError, OSError) as e:
+                bad += 1
+                print(f"\nno data ({e}), retry {bad}")
+                time.sleep(2)
+    except KeyboardInterrupt:
+        pass
+    if not rows:
+        sys.exit("\nno values received")
+    save(a.csv, rows)
+    print(f"\n{len(rows)} values in {a.csv}")
+
+
+def is_esphome(base):
+    try:
+        with urllib.request.urlopen(f"{base}/events", timeout=5) as r:
+            return r.headers.get_content_type() == "text/event-stream"
+    except (urllib.error.URLError, OSError):
+        return False
+
+
 def log(a):
     base = a.url.rstrip("/")
     if os.path.exists(a.csv):
         sys.exit(f"{a.csv} exists; choose another name")
+    if is_esphome(base):
+        os.makedirs(os.path.dirname(a.csv) or ".", exist_ok=True)
+        return log_esphome(a, base)
     try:
         names = {b["name"] for b in get(base, "config")["buffers"]}
     except (urllib.error.URLError, OSError) as e:
@@ -101,6 +170,11 @@ def grid(rows, end=None, dt=0.25):
         out.append((t, rows[bisect.bisect_right(ts, t) - 1][1]))
         t += dt
     return out
+
+
+def held(rows, t):
+    """The value at t."""
+    return rows[max(bisect.bisect_right([r[0] for r in rows], t) - 1, 0)][1]
 
 
 def peak(g):
@@ -166,7 +240,7 @@ def analyse(rows):
     if not at(30):
         sys.exit("less than 30 s of turbo in the recording")
     ref = top  # the start of turbo: the real light fades from there
-    lv = steps([x for x in g if x[0] < first - 0.5], max(0.0015 * top, 2 * dark))
+    lv = steps([x for x in g if x[0] < first - 0.5], max(0.0015 * top, 0.5 * dark))
     pts = {p: 100 * at(p) / ref for p in POINTS if at(p) is not None}
     half = next((t for t, v in after if t > 30 and v < ref / 2), None)
     return t0, [(100 * v / ref, n) for v, n in lv], pts, half
@@ -174,7 +248,9 @@ def analyse(rows):
 
 def compare(a):
     with open(a.csv, newline="") as f:
-        real = [(float(r["t_s"]), float(r["lux"])) for r in csv.DictReader(f)]
+        rows = list(csv.reader(f))[1:]
+    real = [(float(r[0]), float(r[1])) for r in rows]
+    heads = [(float(r[0]), float(r[2])) for r in rows if len(r) > 2 and r[2]]
     with open(a.trace) as f:
         ev = [json.loads(line) for line in f]
     bench = [(e["t"] / 1e6, e["v"]) for e in ev if e.get("ch") == "plant.lumens"]
@@ -196,12 +272,20 @@ def compare(a):
         if p in r and p in b:
             print(f"{p:4d} {r[p]:5.0f}% {b[p]:5.0f}% {r[p] - b[p]:+5.0f}")
     fmt = lambda h: "not reached" if h is None else f"{h:.0f} s"
+    if heads:
+        tb = analyse(bench)[0]
+        th = [(e["t"] / 1e6, e["v"]) for e in ev if e.get("ch") == "plant.t_head"]
+        # the model's head node is the LED side, the probe sits outside
+        print("\nhead temperature, C\n   s   real  bench")
+        for p in (0,) + POINTS:
+            if t0 + p <= heads[-1][0] + 5:
+                print(f"{p:4d} {held(heads, t0 + p):6.1f} {held(th, tb + p):6.1f}")
     print(f"half brightness: real {fmt(rh)}, bench {fmt(bh)}")
 
 
 p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 sub = p.add_subparsers(required=True)
-q = sub.add_parser("log", help="start phyphox and save its lux values")
+q = sub.add_parser("log", help="save the values of the sensor")
 q.add_argument("url")
 q.add_argument("csv")
 q.add_argument("--seconds", type=float, default=1200)
