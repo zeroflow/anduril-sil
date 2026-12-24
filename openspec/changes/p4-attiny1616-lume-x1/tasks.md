@@ -48,7 +48,7 @@
 - [x] 7.2 Update `README.md` (second target, DFPs, `sleep_voltage`, replays), `plant/README.md` and the phase table in `docs/initial-idea.md`. Verify that every changed README command runs as written.
 - [x] 7.3 Write `docs/hardware-checks/x4-stellar.md` with the bench predictions (D9). Verify each prediction against a trace.
 - [x] 7.4 Run the full local gate: `make test`, `make test-c`, `make e2e`, `asil check` for both targets, `openspec validate p4-attiny1616-lume-x1 --strict`. Verify that all pass.
-- [ ] 7.5 **Checkpoint:** ask before pushing `claude/main`. Verify that both matrix entries are green and that both artifacts are uploaded.
+- [x] 7.5 **Checkpoint:** ask before pushing `claude/main`. Verify that both matrix entries are green and that both artifacts are uploaded.
 
 ## Workflow follow-up
 
