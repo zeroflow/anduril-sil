@@ -82,15 +82,24 @@ A miscounted step does no harm: the script groups equal brightnesses. The
 darkest one or two steps usually disappear in the sensor's noise. If turbo
 and step 7 read the same, the sensor is saturated: more distance.
 
-| Step, from the top | 7 | 6 | 5 | 4 | 3 |
-|---|---|---|---|---|---|
-| Bench | 56 % | 30 % | 14 % | 5 % | 1.4 % |
-| Real light | | | | | |
-
-| Turbo after | 60 s | 90 s | 2 min | 3 min | 5 min | 6 min |
+| Step, from the top | 7 | 6 | 5 | 4 | 3 | 2 |
 |---|---|---|---|---|---|---|
-| Bench | 91 % | 42 % | 28 % | 22 % | 18 % | 17 % |
-| Real light | | | | | | |
+| Bench | 56 % | 30 % | 14 % | 5 % | 1.4 % | 0.26 % |
+| Real light | 57-62 % | 32-35 % | 15-17 % | 5-6 % | 1.2-1.3 % | 0.26-0.32 % |
+
+| Turbo after | 30 s | 60 s | 90 s | 2 min | 3 min | 5 min | 6 min |
+|---|---|---|---|---|---|---|---|
+| Bench | 100 % | 91 % | 42 % | 28 % | 22 % | 18 % | 17 % |
+| Real light | 91 % | 77 % | 65 % | 59 % | light off at 174 s (about 45 %) | | |
+
+Real light: one run on 2026-12-24 with a full `samsung-50s`, data in
+[`data/x4-2026-12-24.csv`](data/x4-2026-12-24.csv); room temperature,
+placement and thermal limit not recorded. The ranges come from two turbo
+starts (276 and 253 lx); the phone's sensor resolves about 8 %. The ramp
+matches. Turbo does not: the real light fades from about 17 s on and has no
+steep drop. In a trial with 36 variants of the thermal values none reproduced
+this, so the model seems to lack an effect, for example the LEDs giving less
+light when hot. The turbo did not level out in this run.
 
 Optional, with a clamp meter at the tail: battery current 1 s into turbo,
 bench 10.3 A, review 11.8 A.

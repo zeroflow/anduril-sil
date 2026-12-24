@@ -166,7 +166,7 @@ def analyse(rows):
     if not at(30):
         sys.exit("less than 30 s of turbo in the recording")
     ref = top  # the start of turbo: the real light fades from there
-    lv = steps([x for x in g if x[0] < first - 0.5], max(0.005 * top, 2 * dark))
+    lv = steps([x for x in g if x[0] < first - 0.5], max(0.0015 * top, 2 * dark))
     pts = {p: 100 * at(p) / ref for p in POINTS if at(p) is not None}
     half = next((t for t, v in after if t > 30 and v < ref / 2), None)
     return t0, [(100 * v / ref, n) for v, n in lv], pts, half
