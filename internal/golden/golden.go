@@ -7,6 +7,13 @@
 // channels (deny-list), then collapses frames: one line per channel per sim
 // time with the last value, in the order of the channels' first appearance
 // at that time. Goldens use the trace line format.
+//
+// On an emulated target code takes time, so every firmware change moves all
+// later changes a little. Such a target compares with a time tolerance:
+// per channel the same values in the same order, each near its golden time.
+// Values that a channel holds for less than settleUs are dropped there,
+// because a shift by one instruction decides whether two writes share a
+// microsecond.
 package golden
 
 import (
@@ -15,14 +22,20 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/zeroflow/anduril-sil/internal/scenario"
 )
 
 // Denied reports whether the projection drops a channel. The ADC
-// reference is reg.vref_adc0ref (avr32dd20) or reg.vref_adc0refsel (attiny1616).
+// reference is reg.vref_adc0ref (avr32dd20) or reg.vref_adc0refsel (attiny1616);
+// on the attiny1634 it is part of reg.admux.
 func Denied(ch string) bool {
+	switch ch {
+	case "reg.clkpr", "reg.admux", "reg.adcsra", "reg.adcsrb", "dbg.voltage", "dbg.temperature":
+		return true
+	}
 	return strings.HasPrefix(ch, "reg.clkctrl_") || ch == "sleep" ||
 		strings.HasPrefix(ch, "reg.adc0_") || strings.HasPrefix(ch, "reg.vref_adc0ref")
 }
@@ -55,6 +68,39 @@ func Project(lines []scenario.Line) []byte {
 		i = j
 	}
 	return b.Bytes()
+}
+
+// settleUs is how long a value must last to count with a time tolerance.
+const settleUs = 100
+
+// settled drops the output values that last less than settleUs, and changes
+// back to the value before them.
+func settled(lines []scenario.Line) []scenario.Line {
+	next := map[string]int64{} // time of the channel's next change, from the end
+	drop := make([]bool, len(lines))
+	for i := len(lines) - 1; i >= 0; i-- {
+		if l := lines[i]; l.K == "out" {
+			t, ok := next[l.Ch]
+			drop[i] = ok && t-l.T < settleUs
+			next[l.Ch] = l.T
+		}
+	}
+	type val struct {
+		v float64
+		s string
+	}
+	last := map[string]val{}
+	var out []scenario.Line
+	for i, l := range lines {
+		if l.K == "out" {
+			if old, ok := last[l.Ch]; drop[i] || (ok && old == val{l.V, l.S}) {
+				continue
+			}
+			last[l.Ch] = val{l.V, l.S}
+		}
+		out = append(out, l)
+	}
+	return out
 }
 
 func q(s string) string { r, _ := json.Marshal(s); return string(r) }
@@ -120,6 +166,55 @@ func Compare(got, want []byte) *Mismatch {
 	return m
 }
 
+// CompareTolerant compares per channel: the same values in the same order,
+// each at most tolUs from its golden time. A mismatch shows the first
+// differing change of each channel.
+func CompareTolerant(got, want []byte, tolUs int64) *Mismatch {
+	g, w := split(got), split(want)
+	gc, wc := byChannel(g), byChannel(w)
+	m := &Mismatch{Channels: []string{}, Got: []string{}, Want: []string{}}
+	seen := map[string]bool{}
+	for _, l := range append(append([]string{}, w...), g...) {
+		ch := chanOf(l)
+		if seen[ch] {
+			continue
+		}
+		seen[ch] = true
+		a, b := gc[ch], wc[ch]
+		for i := range max(len(a), len(b)) {
+			if i < len(a) && i < len(b) && near(a[i], b[i], tolUs) {
+				continue
+			}
+			m.Channels = append(m.Channels, ch)
+			if i < len(a) && len(m.Got) < MaxLines {
+				m.Got = append(m.Got, a[i])
+			}
+			if i < len(b) && len(m.Want) < MaxLines {
+				m.Want = append(m.Want, b[i])
+			}
+			break
+		}
+	}
+	if len(m.Channels) == 0 {
+		return nil
+	}
+	return m
+}
+
+// near: the lines are equal but for a time difference of at most tolUs.
+func near(a, b string, tolUs int64) bool {
+	ta, ra := splitTime(a)
+	tb, rb := splitTime(b)
+	return ra == rb && ta-tb <= tolUs && tb-ta <= tolUs
+}
+
+// splitTime splits a golden line {"t":N,... into N and the rest.
+func splitTime(l string) (int64, string) {
+	n, rest, _ := strings.Cut(strings.TrimPrefix(l, `{"t":`), ",")
+	t, _ := strconv.ParseInt(n, 10, 64)
+	return t, rest
+}
+
 func split(b []byte) []string {
 	s := strings.TrimRight(string(b), "\n")
 	if s == "" {
@@ -167,13 +262,22 @@ type Result struct {
 
 // Check compares the projection of lines with the golden at path, or with
 // update rewrites it when it differs or is missing. rel is the path as
-// reports show it.
-func Check(scen, path, rel string, lines []scenario.Line, update bool) Result {
+// reports show it. tolUs 0 compares byte for byte, more with that tolerance.
+func Check(scen, path, rel string, lines []scenario.Line, tolUs int64, update bool) Result {
+	compare := Compare
+	if tolUs > 0 {
+		lines = settled(lines)
+		compare = func(got, want []byte) *Mismatch { return CompareTolerant(got, want, tolUs) }
+	}
 	got := Project(lines)
 	r := Result{Scenario: scen, Path: rel}
 	want, err := os.ReadFile(path)
+	var diff *Mismatch
+	if err == nil {
+		diff = compare(got, want)
+	}
 	switch {
-	case err == nil && bytes.Equal(got, want):
+	case err == nil && diff == nil:
 		r.Status = "match"
 	case update:
 		werr := os.MkdirAll(filepath.Dir(path), 0o755)
@@ -188,7 +292,7 @@ func Check(scen, path, rel string, lines []scenario.Line, update bool) Result {
 		r.Status = "golden_missing"
 	default:
 		r.Status = "mismatch"
-		r.Mismatch = Compare(got, want)
+		r.Mismatch = diff
 	}
 	return r
 }

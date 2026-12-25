@@ -13,7 +13,10 @@
 // its state, the output changes of one tick and the tick length.
 package plant
 
-import "math"
+import (
+	"math"
+	"slices"
+)
 
 // Schema is the schema value of every model file of this version.
 const Schema = 1
@@ -63,6 +66,18 @@ type Boost struct {
 	VinHiccupV float64 `toml:"vin_hiccup_v" json:"vin_hiccup_v"`
 }
 
+// PWMChannel is one channel of a linear-pwm driver: a constant-current sink
+// whose current is MaxA times the duty (the value of DutyCh over FullScale)
+// while its enable pin holds, and the LEDs it feeds in parallel.
+type PWMChannel struct {
+	Name      string  `toml:"name" json:"name"`
+	DutyCh    string  `toml:"duty_ch" json:"duty_ch"`
+	FullScale float64 `toml:"full_scale" json:"full_scale"`
+	MaxA      float64 `toml:"max_a" json:"max_a"`
+	LEDs      int     `toml:"leds" json:"leds"`
+	Enable    Pin     `toml:"enable" json:"enable"`
+}
+
 // LEDRef names the LED model, how many LEDs are in series, and how many
 // equal strings are in parallel (1 when absent).
 type LEDRef struct {
@@ -103,31 +118,62 @@ type BatterySlot struct {
 
 // Light is a light model (plant/lights/ID.toml).
 type Light struct {
-	ID      string         `toml:"-" json:"id"`
-	Schema  int            `toml:"schema" json:"-"`
-	Target  string         `toml:"target" json:"target"`
-	Driver  string         `toml:"driver" json:"driver"`
-	Source  string         `toml:"source" json:"source"`
-	DAC     DAC            `toml:"dac" json:"dac"`
-	Enable  map[string]Pin `toml:"enable" json:"enable"`
-	Ranges  []Range        `toml:"ranges" json:"ranges"`
-	Boost   Boost          `toml:"boost" json:"boost"`
-	LED     LEDRef         `toml:"led" json:"led"`
-	Thermal Thermal        `toml:"thermal" json:"thermal"`
-	Battery BatterySlot    `toml:"battery" json:"battery"`
+	ID     string         `toml:"-" json:"id"`
+	Schema int            `toml:"schema" json:"-"`
+	Target string         `toml:"target" json:"target"`
+	Driver string         `toml:"driver" json:"driver"`
+	Source string         `toml:"source" json:"source"`
+	DAC    DAC            `toml:"dac" json:"dac"`
+	Enable map[string]Pin `toml:"enable" json:"enable"`
+	Ranges []Range        `toml:"ranges" json:"ranges"`
+	Boost  Boost          `toml:"boost" json:"boost"`
+	// Channels are the channels of a linear-pwm driver, which has no DAC,
+	// enable, ranges or boost.
+	Channels []PWMChannel `toml:"channels" json:"channels,omitempty"`
+	LED      LEDRef       `toml:"led" json:"led"`
+	Thermal  Thermal      `toml:"thermal" json:"thermal"`
+	Battery  BatterySlot  `toml:"battery" json:"battery"`
 	// Aux, when present, are the passive aux RGB pins (sil-invariants).
 	Aux *Aux `toml:"aux" json:"aux,omitempty"`
 	// Clamp, when present, is the pin that forces the LED output to zero.
 	Clamp *Clamp `toml:"clamp" json:"clamp,omitempty"`
 }
 
+// Outputs are the output channels that decide the LED current, each once.
+func (l *Light) Outputs() []string {
+	var chs []string
+	add := func(ch string) {
+		if ch != "" && !slices.Contains(chs, ch) {
+			chs = append(chs, ch)
+		}
+	}
+	add(l.DAC.DataCh)
+	add(l.DAC.VrefCh)
+	for _, p := range l.Enable {
+		add(p.Ch)
+	}
+	for _, r := range l.Ranges {
+		if r.When != nil {
+			add(r.When.Ch)
+		}
+	}
+	for _, c := range l.Channels {
+		add(c.DutyCh)
+		add(c.Enable.Ch)
+	}
+	return chs
+}
+
 // AuxPin is one passive aux LED pin: the port's direction and output
 // registers and the bit. Off is an output low, low an input with pull-up,
 // high an output high.
 type AuxPin struct {
-	Ch  string `toml:"ch" json:"ch"`   // direction register, e.g. reg.porta_dir
-	Out string `toml:"out" json:"out"` // output register, e.g. reg.porta_out
+	Ch  string `toml:"ch" json:"ch"`   // direction register, e.g. reg.porta_dir or reg.ddra
+	Out string `toml:"out" json:"out"` // output register, e.g. reg.porta_out or reg.porta
 	Bit uint   `toml:"bit" json:"bit"`
+	// Pull is the pull-up register (reg.pue<x>) of a chip that has one:
+	// an input is then low only with its pull-up on, else off.
+	Pull string `toml:"pull" json:"pull,omitempty"`
 }
 
 // Aux are the red, green and blue aux pins.
@@ -143,9 +189,13 @@ type Clamp struct {
 	Pin Pin `toml:"pin" json:"pin"`
 }
 
-// DriverDACRanges is the only driver kind of this version: a DAC sets the
-// sense voltage, and pins select one of several sense resistors.
-const DriverDACRanges = "dac-ranges"
+// The driver kinds. dac-ranges: a DAC sets the sense voltage, pins select one
+// of several sense resistors, and a boost converter feeds the LEDs.
+// linear-pwm: current sinks between battery and LEDs, set by PWM.
+const (
+	DriverDACRanges = "dac-ranges"
+	DriverLinearPWM = "linear-pwm"
+)
 
 // LED is an LED model (plant/leds/ID.toml): forward voltage and luminous
 // flux of one LED over its current, and the luminous efficacy of its

@@ -1,0 +1,6 @@
+# simavr commit that the attiny1634 targets run on (backend/simavr/build.sh).
+# The build fetches it from url; SIMAVR_DIR names a checkout that already
+# has the commit (CI does that). The patches in backend/simavr/patches/ are
+# applied on top; one that no longer applies fails the build.
+url = https://github.com/buserror/simavr.git
+commit = 56ceb63de7a9529f24eddd3f5114c6a38fb3a1ae

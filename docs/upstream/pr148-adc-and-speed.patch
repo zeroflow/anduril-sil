@@ -1,0 +1,75 @@
+--- a/sim/tests/anduril-test.c
++++ b/sim/tests/anduril-test.c
+@@ -56,6 +56,11 @@
+ // Initialization
+ // =============================================================================
+ 
++static void no_sleep(avr_t* avr, avr_cycle_count_t how_long) {
++    (void)avr;
++    (void)how_long;
++}
++
+ avr_t* anduril_test_init(const char* hex_path) {
+     // Create AVR instance for ATtiny1634
+     avr_t* avr = avr_make_mcu_by_name("attiny1634");
+@@ -86,6 +91,10 @@
+     // Initialize button as released (PA7 high, active low)
+     anduril_button_set(avr, 0);
+ 
++    // Run as fast as possible: by default simavr sleeps in real time
++    // whenever the firmware sleeps
++    avr->sleep = no_sleep;
++
+     // Store global AVR reference for ADC updates
+     global_avr = avr;
+ 
+@@ -164,7 +173,7 @@
+                 fprintf(stderr, "[ADC] Ch6 complete: ADC=%u → %umV battery\n", adc_result, batt_mv);
+             } else if (channel == 12 || channel == 14) {
+                 // Temperature channel
+-                int16_t temp_c = (adc_result - 300) / 10 + 25;
++                int16_t temp_c = adc_result - 273;
+                 fprintf(stderr, "[ADC] Ch%u (temp) complete: ADC=%u → ~%d°C\n", channel, adc_result, temp_c);
+             } else {
+                 fprintf(stderr, "[ADC] Ch%u complete: ADC=%u\n", channel, adc_result);
+@@ -437,20 +446,18 @@
+     if (!avr) avr = global_avr;
+     if (!avr) return;
+ 
+-    // Voltage divider: Vpin = Vbat * 47 / 238
+-    uint16_t pin_millivolts = (uint32_t)millivolts * 47 / 238;
+-
+-    // EXPERIMENTAL: simavr seems to expect 3x the value for some reason
+-    // TODO: investigate why and fix properly
+-    uint16_t simavr_value = pin_millivolts * 3;
++    // The firmware expects Vbat / 4.3 at the pin against the 1.1 V reference,
++    // and corrects the result by 1024 / VOLTAGE_SLOPE (1046, hwdef.h); a real
++    // light has the inverse of that correction in its divider.
++    uint16_t simavr_value = (uint32_t)millivolts * 10460 / 44032;
+ 
+     // Immediately update simavr's ADC input for channel 6
+     avr_irq_t* irq = avr_io_getirq(avr, AVR_IOCTL_ADC_GETIRQ, ADC_IRQ_ADC6);
+     if (irq) {
+         avr_raise_irq(irq, simavr_value);
+         #if TEST_VERBOSE
+-        fprintf(stderr, "[ADC] Set voltage: %umV battery → %umV pin → %umV simavr (ADC6)\n",
+-                millivolts, pin_millivolts, simavr_value);
++        fprintf(stderr, "[ADC] Set voltage: %umV battery → %umV pin (ADC6)\n",
++                millivolts, simavr_value);
+         #endif
+     }
+ }
+@@ -467,10 +474,9 @@
+     if (!avr) avr = global_avr;
+     if (!avr) return;
+ 
+-    // Temperature sensor typically outputs voltage proportional to temp
+-    // Simple mapping: 25°C ≈ 300mV, each degree ≈ 10mV
+-    uint16_t temp_millivolts = 300 + (celsius - 25) * 10;
+-    if (temp_millivolts > 1100) temp_millivolts = 1100;  // Don't exceed Vref
++    // The ADC code of the sensor is the temperature in kelvin (datasheet
++    // 19.12): 1100 mV / 1024 per kelvin
++    uint16_t temp_millivolts = ((celsius + 273) * 1100L + 512) / 1024;
+ 
+     // Immediately update simavr's temperature ADC input
+     avr_irq_t* irq = avr_io_getirq(avr, AVR_IOCTL_ADC_GETIRQ, ADC_IRQ_TEMP);

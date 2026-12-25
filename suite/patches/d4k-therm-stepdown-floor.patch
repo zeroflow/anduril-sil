@@ -1,0 +1,5 @@
+--- a/hw/hank/emisar-d4k-3ch/anduril.h
++++ b/hw/hank/emisar-d4k-3ch/anduril.h
+@@ -23,1 +23,1 @@
+-#define MIN_THERM_STEPDOWN   50
++#define MIN_THERM_STEPDOWN   130

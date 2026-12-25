@@ -1,0 +1,61 @@
+# Emisar D4K with the 3-channel driver (Anduril model 0151): one 21700 cell,
+# 4 LEDs, three linear channels (LEDs 1 and 2, LED 3, LED 4).
+# Schema: plant/README.md.
+schema = 1
+target = "hank/emisar-d4k-3ch"
+driver = "linear-pwm"
+source = "hw/hank/emisar-d4k-3ch/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); currents: estimate after budgetlightforum.com/t/220557"
+
+# The duty is the delta-sigma level, 15 bits (DSM_TOP = 255 << 7). Enable
+# pins: hwdef.h. Full current: estimate, about 2 A per LED (forum post on the
+# D4K review); no maker's data was found. Wiring 8/16/16: LEDs 1 and 2 on the
+# 8-bit channel.
+[[channels]]
+name = "main2"
+duty_ch = "pwm.main2"
+full_scale = 32640
+max_a = 4.0
+leds = 2
+enable = { ch = "reg.portb", bit = 0, level = 1 }
+
+[[channels]]
+name = "led3"
+duty_ch = "pwm.led3"
+full_scale = 32640
+max_a = 2.0
+leds = 1
+enable = { ch = "reg.porta", bit = 1, level = 1 }
+
+[[channels]]
+name = "led4"
+duty_ch = "pwm.led4"
+full_scale = 32640
+max_a = 2.0
+leds = 1
+enable = { ch = "reg.porta", bit = 0, level = 1 }
+
+# Estimate: one of the LEDs this light is sold with; mixed tints are common.
+[led]
+model = "nichia-519a"
+series = 1
+
+# Estimates, no source: a compact aluminium light, assumed at about 100 g
+# without the cell and 0.9 J/(g K), split into head and driver side as in the
+# X4 Stellar model. Coupling and loss to still air as there.
+[thermal]
+c_head_j_per_k = 65.0
+c_driver_j_per_k = 25.0
+k_head_driver_w_per_k = 2.5
+k_driver_ambient_w_per_k = 0.18
+
+[battery]
+default = "samsung-50s"
+form_factors = ["21700", "18650"]
+
+# Passive aux RGB LEDs (hwdef.h): red PA5, green PA4, blue PA3. Per pin:
+# floating input or output low = off, input with pull-up = low, output high =
+# high. The attiny1634 has its pull-ups in a register of their own.
+[aux]
+r = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 5 }
+g = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 4 }
+b = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 3 }

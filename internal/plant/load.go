@@ -180,18 +180,26 @@ func (c *checker) pin(param string, p Pin) {
 	}
 }
 
-// portRE is a port register channel; aux pins live on GPIO ports.
-var portRE = regexp.MustCompile(`^reg\.port([a-z])_(dir|out)$`)
+// Port register channels, which aux pins live on: reg.porta_dir and
+// reg.porta_out on the AVR-1/2 series, reg.ddra and reg.porta on classic AVR.
+var (
+	portDirRE = regexp.MustCompile(`^reg\.(?:port([a-z])_dir|ddr([a-z]))$`)
+	portOutRE = regexp.MustCompile(`^reg\.(?:port([a-z])_out|port([a-z]))$`)
+)
 
 func (c *checker) auxPin(param string, p AuxPin) {
-	d, o := portRE.FindStringSubmatch(p.Ch), portRE.FindStringSubmatch(p.Out)
+	d, o := portDirRE.FindStringSubmatch(p.Ch), portOutRE.FindStringSubmatch(p.Out)
 	switch {
-	case d == nil || d[2] != "dir":
-		c.fail(param+".ch", "must be a port direction channel (reg.port<x>_dir), got %q", p.Ch)
-	case o == nil || o[2] != "out":
-		c.fail(param+".out", "must be a port output channel (reg.port<x>_out), got %q", p.Out)
-	case d[1] != o[1]:
+	case d == nil:
+		c.fail(param+".ch", "must be a port direction channel (reg.port<x>_dir or reg.ddr<x>), got %q", p.Ch)
+	case o == nil:
+		c.fail(param+".out", "must be a port output channel (reg.port<x>_out or reg.port<x>), got %q", p.Out)
+	case d[1] != o[1] || d[2] != o[2]:
 		c.fail(param+".out", "%s and %s are different ports", p.Ch, p.Out)
+	case d[2] != "" && p.Pull != "reg.pue"+d[2]:
+		c.fail(param+".pull", "must be reg.pue%s, the pull-up register of %s, got %q", d[2], p.Ch, p.Pull)
+	case d[2] == "" && p.Pull != "":
+		c.fail(param+".pull", "%s has its pull-ups in the pin control registers", p.Ch)
 	case p.Bit > 7:
 		c.fail(param+".bit", "must be 0 to 7, got %d", p.Bit)
 	}
@@ -249,13 +257,10 @@ func (l Library) Battery(id string) (Battery, error) {
 // BatteryIDs lists the battery model ids.
 func (l Library) BatteryIDs() []string { return l.ids(DirBatteries) }
 
-func validateLight(file string, m *Light) error {
-	c := &checker{file: file}
-	c.schema(m.Schema)
-	c.str("target", m.Target)
-	c.str("source", m.Source)
-	if m.Driver != DriverDACRanges {
-		c.fail("driver", "unknown driver kind %q (known: %s)", m.Driver, DriverDACRanges)
+// dacRanges checks the parameters of a dac-ranges driver.
+func (c *checker) dacRanges(m *Light) {
+	if len(m.Channels) > 0 {
+		c.fail("channels", "belongs to driver %s, not %s", DriverLinearPWM, m.Driver)
 	}
 	d := m.DAC
 	c.str("dac.data_ch", d.DataCh)
@@ -296,6 +301,59 @@ func validateLight(file string, m *Light) error {
 	c.nonNegative("boost.vin_min_v", m.Boost.VinMinV)
 	if h := m.Boost.VinHiccupV; h < 0 || h > m.Boost.VinMinV {
 		c.fail("boost.vin_hiccup_v", "must be in [0, vin_min_v], got %g", h)
+	}
+}
+
+// linearPWM checks the parameters of a linear-pwm driver.
+func (c *checker) linearPWM(m *Light) {
+	d := m.DAC
+	for _, x := range []struct {
+		key string
+		set bool
+	}{
+		{"boost", m.Boost != Boost{}},
+		{"dac", d.DataCh != "" || d.VrefCh != "" || d.Bits != 0 || d.Shift != 0 || d.VrefMask != 0 || d.VrefV != nil || d.Scale != 0},
+		{"enable", len(m.Enable) > 0},
+		{"ranges", len(m.Ranges) > 0},
+	} {
+		if x.set {
+			c.fail(x.key, "belongs to driver %s, not %s", DriverDACRanges, m.Driver)
+		}
+	}
+	if len(m.Channels) == 0 {
+		c.fail("channels", "missing")
+	}
+	for i, ch := range m.Channels {
+		p := fmt.Sprintf("channels[%d]", i)
+		c.str(p+".name", ch.Name)
+		c.str(p+".duty_ch", ch.DutyCh)
+		c.positive(p+".full_scale", ch.FullScale)
+		c.positive(p+".max_a", ch.MaxA)
+		if ch.LEDs < 1 {
+			c.fail(p+".leds", "must be at least 1, got %d", ch.LEDs)
+		}
+		c.pin(p+".enable", ch.Enable)
+	}
+	if m.LED.Series != 1 {
+		c.fail("led.series", "must be 1 with driver %s, got %d", m.Driver, m.LED.Series)
+	}
+	if m.LED.Parallel != nil {
+		c.fail("led.parallel", "give the channels' leds with driver %s", m.Driver)
+	}
+}
+
+func validateLight(file string, m *Light) error {
+	c := &checker{file: file}
+	c.schema(m.Schema)
+	c.str("target", m.Target)
+	c.str("source", m.Source)
+	switch m.Driver {
+	case DriverDACRanges:
+		c.dacRanges(m)
+	case DriverLinearPWM:
+		c.linearPWM(m)
+	default:
+		c.fail("driver", "unknown driver kind %q (known: %s, %s)", m.Driver, DriverDACRanges, DriverLinearPWM)
 	}
 	c.str("led.model", m.LED.Model)
 	if m.LED.Series < 1 {

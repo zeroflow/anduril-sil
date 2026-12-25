@@ -148,12 +148,15 @@ for example).
 
 | Channel | Meaning |
 |---|---|
-| `reg.<sfr>` | a register of the target, lowercase SFR name: pin direction and level (`reg.porta_dir`, `reg.porta_out`, ...), pin control (`reg.porta_pin0ctrl`, ...), aux PWM (`reg.tca0_split_*`), DAC (`reg.dac0_ctrla`, `reg.dac0_data`), voltage references (`reg.vref_dac0ref`, `reg.vref_adc0ref`), clock prescaler (`reg.clkctrl_mclkctrlb`), ADC control (`reg.adc0_ctrla`, `reg.adc0_muxpos`). The value is the register value. |
+| `reg.<sfr>` | a register of the target, lowercase SFR name: pin direction and level (`reg.porta_dir`, `reg.porta_out`, ...), pin control (`reg.porta_pin0ctrl`, ...), aux PWM (`reg.tca0_split_*`), DAC (`reg.dac0_ctrla`, `reg.dac0_data`), voltage references (`reg.vref_dac0ref`, `reg.vref_adc0ref`), clock prescaler (`reg.clkctrl_mclkctrlb`), ADC control (`reg.adc0_ctrla`, `reg.adc0_muxpos`). The value is the register value. On the attiny1634 the names are those of its registers (`reg.ddra`, `reg.porta`, `reg.puea`, `reg.icr1`, `reg.clkpr`, `reg.admux`, ...). |
+| `pwm.<name>` | the level that an interrupt dithers a PWM output to (delta-sigma), in the firmware's own scale. Reported in place of the PWM register, which changes thousands of times per second. Emulated targets only. |
 | `sleep` | `0` awake, `1` idle, `2` standby, `3` power-down. Entry into and exit from standby and power-down are reported; idle sleeps (every main-loop pass with `USE_IDLE_MODE`) are not. |
 | `dbg.state` | type `str`: the name of the UI's current state function (`off_state`, `steady_state`, `lockout_state`, ...), `unknown` for one outside the build's table. Firmware builds only, not the fake firmware. |
 | `dbg.level` | the current ramp level (`actual_level`), 0 when off. Firmware builds only. |
+| `dbg.voltage`, `dbg.temperature` | the firmware's own readings: battery voltage in 1/50 V, temperature in °C. Emulated targets only. |
 
-The register list is data (fork: `arch/host/mcu/avr32dd20_outputs.def`);
+The register list is data (fork: `arch/host/mcu/<mcu>_outputs.def`; emulated
+targets: `backend/simavr/`);
 the `chan` manifest tells the simulator what a target reports. Values are
 f32, exact up to 2^24. The debug channels are sampled when the firmware
 hands control to the runtime, so a change carries the sim time of the code
@@ -171,8 +174,10 @@ When the firmware ends its run, it sends its pending `out` frames and
 | `error` | 1 | runtime fatal (bad EEPROM or flash access, invalid arguments) |
 | `peer_error` | 2 | decode error, `err` received, unexpected EOF, `run` into the past |
 | `wall_limit` | 3 | wall time between two time points exceeds `--wall-limit` |
-| `no_progress` | 4 | 10 s of sim time without a main-loop pass or a non-idle sleep |
-| `reset` | 5 | the firmware requested a software reset |
+| `no_progress` | 4 | 10 s of sim time without a main-loop pass or a non-idle sleep (host builds) |
+| `reset` | 5 | the firmware requested a software reset, or its watchdog reset the chip |
+| `crash` | 6 | the AVR code left its image (emulated targets) |
+| `dead_sleep` | 7 | sleep with interrupts off, which nothing can end (emulated targets) |
 
 `bye` from the simulator ends the run with reason `bye` and status 0; the
 EEPROM file (`--eeprom`) is current at every end because every write goes

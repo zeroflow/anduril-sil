@@ -46,7 +46,7 @@ func forkFile(t *testing.T, path string) string {
 // levels parses a #define NAME \ list of the ramp table.
 func levels(t *testing.T, src, name string) []string {
 	t.Helper()
-	m := regexp.MustCompile(`(?s)#define ` + name + ` \\\n(.*?)\n\s*(?://|#)`).FindStringSubmatch(src)
+	m := regexp.MustCompile(`(?s)#define ` + name + ` (?:\\\n)?(.*?)\n\s*(?://|#)`).FindStringSubmatch(src)
 	if m == nil {
 		t.Fatalf("no %s in anduril.h", name)
 	}

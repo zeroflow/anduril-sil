@@ -283,3 +283,58 @@ func TestSleepVoltage(t *testing.T) {
 		}
 	}
 }
+
+// A target whose code takes time: a short disagreement passes, a long one
+// fails at its start, also when the trace ends in it.
+func TestLevelZeroSettle(t *testing.T) {
+	light := d3aa(false)
+	on := []scenario.Line{
+		{T: 10, K: "out", Ch: "reg.portd_out", V: 1 << 5}, {T: 10, K: "out", Ch: "reg.vref_dac0ref", V: 3},
+		{T: 10, K: "out", Ch: "reg.porta_out", V: 1 << 6}, {T: 1000, K: "out", Ch: "reg.dac0_data", V: 0x0A00}}
+	level := func(t int64) scenario.Line { return scenario.Line{T: t, K: "out", Ch: "dbg.level", V: 50} }
+	end := scenario.Line{T: 5000, K: "end"}
+	for name, c := range map[string]struct {
+		tail   []scenario.Line
+		settle int64
+		status string
+	}{
+		"short":         {[]scenario.Line{level(1080), end}, 200, Pass},
+		"short, strict": {[]scenario.Line{level(1080), end}, 0, Fail},
+		"long":          {[]scenario.Line{level(1300), end}, 200, Fail},
+		"to the end":    {[]scenario.Line{end}, 200, Fail},
+	} {
+		v := CheckLevelZero(append(append([]scenario.Line{}, on...), c.tail...), light, Meta{Scenario: "s", SettleUs: c.settle})
+		if v.Status != c.status || (c.status == Fail && v.T != 1000) {
+			t.Errorf("%s: %+v, want %s at 1000", name, v, c.status)
+		}
+	}
+}
+
+// The attiny1634 has pull-ups in a register of their own.
+func TestAuxPullRegister(t *testing.T) {
+	p := plant.AuxPin{Ch: "reg.ddra", Out: "reg.porta", Pull: "reg.puea", Bit: 4}
+	for _, c := range []struct {
+		ddr, port, pue float64
+		want           int
+	}{{0, 0, 0, AuxOff}, {0, 0, 16, AuxLow}, {16, 16, 16, AuxHigh}, {16, 0, 0, AuxOff}} {
+		if got := pinLevel(p, &State{V: map[string]float64{"reg.ddra": c.ddr, "reg.porta": c.port, "reg.puea": c.pue}}); got != c.want {
+			t.Errorf("%+v: level %d", c, got)
+		}
+	}
+}
+
+// Two pins of one colour written 10 us apart are no colour of their own.
+func TestAuxSettle(t *testing.T) {
+	aux := &plant.Aux{R: plant.AuxPin{Ch: "d", Out: "o", Bit: 0}, G: plant.AuxPin{Ch: "d", Out: "o", Bit: 1}, B: plant.AuxPin{Ch: "d", Out: "o", Bit: 2}}
+	ls := []scenario.Line{{T: 1, K: "out", Ch: "d", V: 7}}
+	for i := range int64(5) { // cyan blinks: green 10 us before blue
+		ls = append(ls, scenario.Line{T: i*1e6 + 10, K: "out", Ch: "o", V: 2}, scenario.Line{T: i*1e6 + 20, K: "out", Ch: "o", V: 6},
+			scenario.Line{T: i*1e6 + 50000, K: "out", Ch: "o", V: 0})
+	}
+	if n := len(AuxChanges(ls, aux, 1e7, 200)); n != 0 {
+		t.Errorf("%d changes with a settle time, want 0", n)
+	}
+	if n := len(AuxChanges(ls, aux, 1e7, 0)); n == 0 {
+		t.Error("no change without a settle time: the test tells nothing")
+	}
+}

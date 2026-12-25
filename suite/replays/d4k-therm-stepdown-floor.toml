@@ -1,0 +1,13 @@
+# Upstream 43c020c "fixed thermal regulation on KR4": its hwdef had lost
+# MIN_THERM_STEPDOWN, and the fallback of that time (MAX_1x7135) was level
+# 130, so thermal regulation never went below it. Today's fallback is
+# RAMP_SIZE/3, so removing the line no longer brings the bug back. The patch
+# re-creates it on another light, the D4K, by setting the value that the bug
+# had in effect.
+target = "hank/emisar-d4k-3ch"
+scenario = "plant-thermal"
+invariant = "thermal_regulation"
+patch = "d4k-therm-stepdown-floor.patch"
+direction = "forward"
+bug = "patched"
+reference = "re-creation on the D4K of the KR4 bug fixed by upstream commit 43c020c"

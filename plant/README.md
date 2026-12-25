@@ -1,7 +1,7 @@
 # Plant models
 
-The plant (`internal/plant`, changes `p2-plant-d3aa` and
-`p4-attiny1616-lume-x1`) reads its models from
+The plant (`internal/plant`, changes `p2-plant-d3aa`,
+`p4-attiny1616-lume-x1` and `p5-simavr-attiny1634`) reads its models from
 TOML files in this directory, at `asil up` and `asil run`, from the repo
 that `asil` finds (`$ASIL_REPO`, the working directory, the executable).
 A model's id is its file name without `.toml`. Every file has
@@ -20,7 +20,7 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | Key | Unit | Meaning |
 |---|---|---|
 | `target` | | firmware target, e.g. `hank/emisar-d3aa` |
-| `driver` | | driver kind; only `dac-ranges` |
+| `driver` | | driver kind: `dac-ranges` (DAC, sense resistors, boost converter; keys `dac`, `enable`, `ranges`, `boost`) or `linear-pwm` (current sinks set by PWM; key `channels`). A key of the other kind is an error |
 | `dac.data_ch`, `dac.shift`, `dac.bits` | | sim-bus channel of the DAC data register; the value is `bits` wide, `shift` bits up |
 | `dac.vref_ch`, `dac.vref_mask`, `dac.vref_v` | V | reference register channel, the mask of its selector bits, and the volts per masked value (keys are register values: `{ "0" = 1.024 }`) |
 | `dac.scale` | V/V | sense volts per DAC volt |
@@ -30,15 +30,21 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | `boost.i_in_max_a` | A | input (battery) current limit |
 | `boost.vin_min_v` | V | UVLO: a load that would pull the cell below it makes the boost hiccup |
 | `boost.vin_hiccup_v` | V | average cell voltage while hiccupping, in [0, `vin_min_v`] |
+| `[[channels]] name`, `duty_ch`, `full_scale`, `max_a`, `leds`, `enable` | A | `linear-pwm`: one channel each; its current is `max_a` times `duty_ch / full_scale` while `enable` holds, split over `leds` LEDs in parallel. `led.series` is 1 and `led.parallel` absent |
 | `led.model`, `led.series` | | LED id and the number of LEDs in series |
 | `led.parallel` | | optional: number of equal strings in parallel (default 1); the driver current splits equally |
 | `thermal.c_head_j_per_k`, `thermal.c_driver_j_per_k` | J/K | heat capacity of the head (LEDs) and of the driver board (MCU temperature sensor) |
 | `thermal.k_head_driver_w_per_k`, `thermal.k_driver_ambient_w_per_k` | W/K | conductances head to driver and driver to ambient; the smallest time constant C/k must be at least 0.1 s |
 | `battery.default`, `battery.form_factors` | | default battery id and the form factors the light takes |
-| `[aux] r/g/b = { ch, out, bit }` | | optional: passive aux RGB pins, `ch` the port direction channel (`reg.port<x>_dir`), `out` the same port's output channel, `bit` 0 to 7; output low = off, input with pull-up = low, output high = high (sil-invariants aux colour) |
+| `[aux] r/g/b = { ch, out, bit, pull }` | | optional: passive aux RGB pins, `ch` the port direction channel (`reg.port<x>_dir`, or `reg.ddr<x>` on the attiny1634), `out` the same port's output channel (`reg.port<x>_out` or `reg.port<x>`), `bit` 0 to 7; output low = off, input with pull-up = low, output high = high; `pull` is the pull-up register `reg.pue<x>` on the attiny1634, where an input without pull-up is off (sil-invariants aux colour) |
 | `[clamp] pin = { ch, bit, level }` | | optional: the pin that forces the LED output to zero at `level` (D3AA IN- NFET); without it the power-off invariant is `not_applicable` |
 
-The commanded LED current is `code / 2^bits * vref * scale / rsense`.
+The commanded LED current of `dac-ranges` is `code / 2^bits * vref * scale / rsense`.
+
+With `linear-pwm` the battery gives the current that the LEDs carry, and the
+voltage between cell and LEDs becomes heat in the driver. When the cell under
+load has less voltage than a channel's LEDs need, that channel carries the
+current the voltage allows. The voltage drop of the sink itself is not modelled.
 
 ## leds/ID.toml
 
@@ -59,4 +65,4 @@ flux into the optical power that does not heat the head.
 | `rc_r_ohm`, `rc_tau_s` | Ω, s | one RC pair for the relaxation after a load change |
 
 `samsung-50s` (21700) is the default cell of the X4 Stellar, which also
-takes the `sony-vtc6` (18650). Neither fits the D3AA.
+takes the `sony-vtc6` (18650); the Emisar D4K has the same default and takes both. Neither fits the D3AA.

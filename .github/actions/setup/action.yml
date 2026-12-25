@@ -1,32 +1,48 @@
 name: setup
 description: >-
-  Check out the Anduril fork commit pinned in anduril.lock into anduril/,
-  install the Atmel DFP (cached), set up Go and export ANDURIL_DIR.
+  Check out the Anduril fork commit pinned in anduril.lock into anduril/ and
+  the simavr commit pinned in simavr.lock into simavr/, install the Atmel DFP
+  (cached) and avr-gcc, set up Go and export ANDURIL_DIR and SIMAVR_DIR.
 runs:
   using: composite
   steps:
-    - name: Read anduril.lock
+    - name: Read the lock files
       id: lock
       shell: bash
       run: |
-        url=$(sed -n 's/^url = //p' anduril.lock)
-        commit=$(sed -n 's/^commit = //p' anduril.lock)
-        if [ -z "$url" ] || [ -z "$commit" ]; then
-          echo "::error file=anduril.lock::anduril.lock needs url and commit"
-          exit 1
-        fi
-        repo=${url#https://github.com/}
-        repo=${repo%.git}
-        echo "repository=$repo" >> "$GITHUB_OUTPUT"
-        echo "commit=$commit" >> "$GITHUB_OUTPUT"
-        echo "fork $repo @ $commit"
+        for name in anduril simavr; do
+          url=$(sed -n 's/^url = //p' "$name.lock")
+          commit=$(sed -n 's/^commit = //p' "$name.lock")
+          if [ -z "$url" ] || [ -z "$commit" ]; then
+            echo "::error file=$name.lock::$name.lock needs url and commit"
+            exit 1
+          fi
+          repo=${url#https://github.com/}
+          repo=${repo%.git}
+          echo "$name-repository=$repo" >> "$GITHUB_OUTPUT"
+          echo "$name-commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "$name: $repo @ $commit"
+        done
 
     - name: Check out the fork
       uses: actions/checkout@v7
       with:
-        repository: ${{ steps.lock.outputs.repository }}
-        ref: ${{ steps.lock.outputs.commit }}
+        repository: ${{ steps.lock.outputs.anduril-repository }}
+        ref: ${{ steps.lock.outputs.anduril-commit }}
         path: anduril
+
+    - name: Check out simavr
+      uses: actions/checkout@v7
+      with:
+        repository: ${{ steps.lock.outputs.simavr-repository }}
+        ref: ${{ steps.lock.outputs.simavr-commit }}
+        path: simavr
+
+    - name: Install the AVR toolchain
+      shell: bash
+      run: |
+        sudo apt-get -qqy update
+        sudo apt-get -qqy install gcc-avr avr-libc
 
     - name: Cache the Atmel DFP
       id: dfp
@@ -49,6 +65,8 @@ runs:
       with:
         go-version-file: go.mod
 
-    - name: Point the build at the fork
+    - name: Point the build at the checkouts
       shell: bash
-      run: echo "ANDURIL_DIR=$GITHUB_WORKSPACE/anduril" >> "$GITHUB_ENV"
+      run: |
+        echo "ANDURIL_DIR=$GITHUB_WORKSPACE/anduril" >> "$GITHUB_ENV"
+        echo "SIMAVR_DIR=$GITHUB_WORKSPACE/simavr" >> "$GITHUB_ENV"

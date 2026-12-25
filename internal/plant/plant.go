@@ -77,15 +77,8 @@ type Plant struct {
 // their reset values (0).
 func New(cfg *Config) *Plant {
 	p := &Plant{cfg: cfg, regs: map[string]float64{}, sent: map[string]float64{}, last: map[string]float64{}}
-	l := &cfg.Light
-	p.regs[l.DAC.DataCh], p.regs[l.DAC.VrefCh] = 0, 0
-	for _, e := range l.Enable {
-		p.regs[e.Ch] = 0
-	}
-	for _, r := range l.Ranges {
-		if r.When != nil {
-			p.regs[r.When.Ch] = 0
-		}
+	for _, ch := range cfg.Light.Outputs() {
+		p.regs[ch] = 0
 	}
 	p.st = state{soc: cfg.SOC, tHead: cfg.Ambient, tDriver: cfg.Ambient, ambient: cfg.Ambient}
 	return p
@@ -168,10 +161,9 @@ func (p *Plant) integrate(t int64) {
 	if t <= p.t {
 		return
 	}
-	iCmd := Commanded(&p.cfg.Light, p.regs)
 	for p.t < t {
 		seg := min(t-p.t, maxSegUs)
-		op := solve(p.cfg, p.st.soc, p.st.vrc, iCmd)
+		op := operate(p.cfg, p.st.soc, p.st.vrc, p.regs)
 		p.st.advance(p.cfg, op, float64(seg)/1e6)
 		p.t += seg
 	}
@@ -180,7 +172,7 @@ func (p *Plant) integrate(t int64) {
 // values computes the operating point at the current time and returns the
 // rounded inputs and debug values that changed (all with force).
 func (p *Plant) values(force bool) (inputs, debug []Value) {
-	op := solve(p.cfg, p.st.soc, p.st.vrc, Commanded(&p.cfg.Light, p.regs))
+	op := operate(p.cfg, p.st.soc, p.st.vrc, p.regs)
 	pick := func(ch string, v float64) (Value, bool) {
 		r := Round(ch, v)
 		if old, ok := p.sent[ch]; ok && old == r && !force {

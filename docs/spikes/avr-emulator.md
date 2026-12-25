@@ -5,13 +5,17 @@ upstream PR #166, 2026-04-29) and names PR #148 (simavr) as the likely
 direction. Question: can our scenarios drive the real AVR firmware in
 simavr, and does that find what the x86 host build cannot?
 
+Moved here when change `p5-simavr-attiny1634` replaced the spike's code with
+`backend/simavr/`; the original files are in commit `173d432`. Text marked
+"P5" was added then.
+
 **Answer: yes and yes.** `simavr-bus.c` puts an unmodified attiny1634
 image behind the sim-bus. `asil run` drives it with the existing scenario
 files and no change to the Go code. A 16-bit overflow that leaves the host
 trace byte-identical breaks the ramp on AVR.
 
 Firmware: `hank/emisar-d4k-3ch` (0151, the light of PR #148) from the lock
-commit `3627788`. simavr `56ceb63`. Rebuild: `build.sh WORKDIR`.
+commit `3627788`. simavr `56ceb63`.
 
 ## Results
 
@@ -44,7 +48,10 @@ has no attiny1634 model. The canary is in shared UI code.
    `simavr-phase-pwm.patch` (measured 511). With it, 17 of the 18 PR tests
    pass; `ramp_floor` fails. Likely cause: it takes one sample of the PWM
    registers at about level 29, where delta-sigma alternates between 0 and 1
-   (level 101 of 128, so 0 about a fifth of the time).
+   (level 101 of 128, so 0 about a fifth of the time). P5: the failure did
+   not come back with the same patch; see `docs/upstream/README.md`.
+   P5 found another one: **with an ADC prescaler of 128 a conversion takes
+   256 instead of 1664 CPU clocks** (an 8-bit overflow).
 4. **simavr ignores CLKPR.** The D4K runs at a quarter of the clock
    whenever it is lit (`QUARTERSPEED_LEVEL 255`). The backend models it (`NO_CLKPR=1` switches that off).
 
@@ -60,9 +67,12 @@ processes the 3C event and changes the state; back in `loop()`,
 
 It needs the fade-out to be still running when 3C is recognised (about
 0.35 s). In simavr it is; on the host build (D3AA without smooth POVD) the
-fade-out ends about 0.08 s earlier and the readout works. `nice_delay_ms(10)`
-takes 22 ms in the emulator, and nothing here shows how long it takes on
-the real chip. So this is a race in the code, but **not a confirmed bug**.
+fade-out ends about 0.08 s earlier and the readout works.
+
+P5: the spike measured 22 ms for `nice_delay_ms(10)`, because of the two
+simavr errors above. Counted from the disassembly and the datasheet it is
+about 13 ms, and the emulator with both fixes takes 13.2 ms. Battery check
+still ends early with that (entered at 8.720 s, left at 8.746 s). So this is a race in the code, but **not a confirmed bug**.
 Test: a real attiny1634 light with factory reset, off, 3C.
 
 ## yasimavr 0.2.0 for the attiny1616 (X4, 0461)

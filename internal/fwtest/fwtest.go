@@ -38,8 +38,9 @@ var (
 	built = map[string]string{}
 )
 
-// Firmware returns the host firmware for target ("hank/emisar-d3aa", or
-// "fake" for the fork's arch/host/test/fake_fw.c), built from the commit in
+// Firmware returns the firmware for target ("hank/emisar-d3aa", "fake" for
+// the fork's arch/host/test/fake_fw.c, or "test/NAME" for the AVR test
+// program backend/simavr/test/NAME.c), built from the commit in
 // anduril.lock by bin/build-fw.sh, once per test binary. Test binaries of
 // several packages may build at once, so the build holds a file lock.
 func Firmware(t testing.TB, target string, ubsan bool) string {
@@ -49,6 +50,9 @@ func Firmware(t testing.TB, target string, ubsan bool) string {
 	args := []string{target}
 	if target == "fake" {
 		args = []string{"--fake"}
+	}
+	if name, ok := strings.CutPrefix(target, "test/"); ok {
+		args = []string{"--simavr-test", name}
 	}
 	if ubsan {
 		key += "-ubsan"

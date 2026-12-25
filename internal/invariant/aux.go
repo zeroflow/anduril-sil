@@ -11,7 +11,7 @@ import (
 
 // Aux pin levels.
 const (
-	AuxOff  = 0 // output low
+	AuxOff  = 0 // output low, or a floating input
 	AuxLow  = 1 // input with pull-up
 	AuxHigh = 2 // output high
 )
@@ -58,6 +58,9 @@ func (c Colour) Hue() string {
 func pinLevel(p plant.AuxPin, st *State) int {
 	m := uint64(1) << p.Bit
 	if uint64(st.V[p.Ch])&m == 0 {
+		if p.Pull != "" && uint64(st.V[p.Pull])&m == 0 {
+			return AuxOff // floating
+		}
 		return AuxLow
 	}
 	if uint64(st.V[p.Out])&m != 0 {
@@ -83,27 +86,46 @@ type Change struct {
 	From, To Colour
 }
 
-// AuxChanges lists the hue changes between lit frames up to endUs; dark
-// frames are skipped and the drive level is ignored, so a blink does not
-// count.
-func AuxChanges(lines []scenario.Line, a *plant.Aux, endUs int64) []Change {
-	var out []Change
-	var last Colour
-	seen := false
+// shown is a lit colour from a sim time on.
+type shown struct {
+	t int64
+	c Colour
+}
+
+// colours lists the lit colours in time order. Dark frames are skipped, and
+// with settleUs also colours that last at most that long: the pins of one
+// colour are written one after the other.
+func colours(lines []scenario.Line, a *plant.Aux, settleUs int64) []shown {
+	var out []shown
+	cur, open := shown{}, false
+	flush := func(t int64) {
+		if open && !cur.c.Dark() && (settleUs == 0 || t-cur.t > settleUs) {
+			out = append(out, cur)
+		}
+	}
 	Frames(lines, func(t int64, st *State) bool {
-		if t > endUs {
-			return false
+		if c := AuxColour(a, st); !open || c != cur.c {
+			flush(t)
+			cur, open = shown{t, c}, true
 		}
-		c := AuxColour(a, st)
-		if c.Dark() {
-			return true
-		}
-		if seen && c.Hue() != last.Hue() {
-			out = append(out, Change{t, last, c})
-		}
-		last, seen = c, true
 		return true
 	})
+	if len(lines) > 0 {
+		flush(lines[len(lines)-1].T)
+	}
+	return out
+}
+
+// AuxChanges lists the hue changes between lit colours up to endUs; the
+// drive level is ignored, so a blink does not count.
+func AuxChanges(lines []scenario.Line, a *plant.Aux, endUs, settleUs int64) []Change {
+	var out []Change
+	cs := colours(lines, a, settleUs)
+	for i := 1; i < len(cs) && cs[i].t <= endUs; i++ {
+		if cs[i].c.Hue() != cs[i-1].c.Hue() {
+			out = append(out, Change{cs[i].t, cs[i-1].c, cs[i].c})
+		}
+	}
 	return out
 }
 
@@ -114,7 +136,7 @@ func CheckAuxChatter(lines []scenario.Line, light *plant.Light, m Meta) Verdict 
 		return Verdict{Invariant: AuxChatter, Scenario: m.Scenario, Status: NotApplicable, Msg: "the light model declares no aux pins"}
 	}
 	var ch []Change
-	for _, c := range AuxChanges(lines, light.Aux, m.EndUs) {
+	for _, c := range AuxChanges(lines, light.Aux, m.EndUs, m.SettleUs) {
 		if c.T >= ChatterStartUs {
 			ch = append(ch, c)
 		}
@@ -177,24 +199,14 @@ func CheckSleepVoltage(lines []scenario.Line, light *plant.Light, m Meta) Verdic
 	if len(steps) == 0 {
 		return fail(0, nil, "the scenario has no battery voltage step")
 	}
-	type shown struct {
-		t   int64
-		hue string
-	}
-	var hues []shown
-	Frames(lines, func(t int64, st *State) bool {
-		if c := AuxColour(light.Aux, st); !c.Dark() {
-			hues = append(hues, shown{t, c.Hue()})
-		}
-		return true
-	})
+	hues := colours(lines, light.Aux, m.SettleUs)
 	for _, s := range steps {
 		before, changed := "", false
 		for _, h := range hues {
 			switch {
 			case h.t <= s.t:
-				before = h.hue
-			case h.t <= s.t+SleepVoltageLimitUs && before != "" && h.hue != before:
+				before = h.c.Hue()
+			case h.t <= s.t+SleepVoltageLimitUs && before != "" && h.c.Hue() != before:
 				changed = true
 			}
 		}
