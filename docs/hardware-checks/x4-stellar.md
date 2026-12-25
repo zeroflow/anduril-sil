@@ -118,6 +118,22 @@ bin/luxlog.py log http://LUXMETER out/x4-turbo.csv
   and tape it down. Keep the room probe away from the light.
 - For the turbo curve alone, start with the light off for 5 s, then 1C, 2C.
 
+### Measuring tube: VEML7700
+
+A closed tube with a VEML7700 (separate project `diy-integrating-sphere`)
+reports lux instead of volts; `log` and `compare` tell the two apart. It is
+not built yet. `log` warns above 1000 lx, where the sensor stops being linear.
+
+```sh
+bin/luxlog.py log http://luxmeter.local out/x4-runtime.csv --keep-going  # a whole cell, up to 6 h
+bin/luxlog.py levels out/ramp.csv                      # the held levels
+bin/luxlog.py levels out/ramp-1.csv out/ramp-2.csv     # same ramp, two apertures: is the sensor linear?
+bin/luxlog.py levels out/repeat.csv --each             # spread when a light is put on again and again
+```
+
+With `--each`, take the light off between two readings: a change below 15 %
+without a dark pause counts as the same level.
+
 The model's head temperature is the LED side, the probe sits outside, so the
 probe should read lower and later.
 
