@@ -7,7 +7,7 @@
 Sim time SHALL advance only when the firmware delays, sleeps, spins on a
 hooked busy-wait, or passes `HOST_IDLE()`. Code between two time points SHALL
 take zero sim time, except the ADC interrupt (see ADC interrupt time in
-delays). Given the same inputs at the same sim times, two runs
+delays) and the wait for an EEPROM write (see EEPROM write time). Given the same inputs at the same sim times, two runs
 SHALL produce identical register histories.
 
 #### Scenario: Repeat run is identical
@@ -87,6 +87,30 @@ trace.
 
 - **WHEN** a scenario with battery check runs with one grant per input change and with 1 ms grants
 - **THEN** both traces are byte-identical
+
+### Requirement: EEPROM write time
+
+Writing a changed EEPROM byte SHALL take the typical time that the family's
+datasheet gives for erasing and writing one byte. The write SHALL run in the
+background: the firmware goes on, and its next EEPROM access, read or write,
+SHALL wait for the end of the write. Writing the value that a byte already has
+SHALL take no time. The number SHALL NOT be adjusted to match a trace.
+
+#### Scenario: First save of the configuration
+
+- **GIVEN** an attiny1616 with an erased EEPROM, at 4 ms per byte
+- **WHEN** the firmware saves its configuration, which changes 67 bytes
+- **THEN** the save holds the CPU for 264 ms
+
+#### Scenario: Saving without a change
+
+- **WHEN** the same configuration is saved again
+- **THEN** no sim time passes in the save
+
+#### Scenario: Interrupts during the wait
+
+- **WHEN** interrupts are delivered while the firmware waits for a write
+- **THEN** the write ends at the same sim time as without them
 
 ### Requirement: attiny1616 conversion time
 
