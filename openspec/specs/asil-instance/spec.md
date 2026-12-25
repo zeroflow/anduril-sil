@@ -22,12 +22,12 @@ it broke.
 
 ### Requirement: Start an instance
 
-`asil up NAME` SHALL build the host firmware for `--target` (default
-`hank/emisar-d3aa`) from the fork commit pinned in `anduril.lock`, or use
+`asil up NAME` SHALL build the firmware for `--target` (default
+`hank/emisar-d3aa`) and `--backend` from the fork commit pinned in `anduril.lock`, or use
 `--fw BINARY`. It then starts a supervisor process that outlives the
 command and returns once the firmware has completed the sim-bus handshake.
 The result SHALL name the instance, the supervisor PID, the target, the
-fork commit, the time mode and the speed.
+fork commit, the backend, the time mode and the speed.
 
 #### Scenario: Up and ready
 
@@ -217,3 +217,13 @@ each `plant.*` channel.
 - **GIVEN** a manual D3AA instance with the plant and battery `nimh-aa`, clicked on and stepped 10 s
 - **WHEN** `asil status` runs
 - **THEN** `plant.battery` is `nimh-aa`, `plant.i_led` is greater than 0, and `plant.soc` is below 1
+
+### Requirement: EEPROM is shared between backends
+
+An instance's EEPROM SHALL belong to its target, not to its backend.
+
+#### Scenario: Change the backend
+
+- **GIVEN** an X4 instance on the host build that left the Simple UI and was stopped
+- **WHEN** it starts again with `--backend avr`
+- **THEN** it starts in the Advanced UI
