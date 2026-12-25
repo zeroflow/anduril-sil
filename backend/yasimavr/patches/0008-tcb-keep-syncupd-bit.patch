@@ -1,0 +1,13 @@
+diff --git a/lib_arch_xt/src/arch_xt_timer_b.cpp b/lib_arch_xt/src/arch_xt_timer_b.cpp
+index 1a7b784..7bf8919 100644
+--- a/lib_arch_xt/src/arch_xt_timer_b.cpp
++++ b/lib_arch_xt/src/arch_xt_timer_b.cpp
+@@ -113,7 +113,7 @@ bool ArchXT_TimerB::init(Device& device)
+ {
+     bool status = Peripheral::init(device);
+ 
+-    add_ioreg(REG_ADDR(CTRLA), TCB_RUNSTDBY_bm | TCB_CASCADE_bm | TCB_CLKSEL_gm | TCB_ENABLE_bm);
++    add_ioreg(REG_ADDR(CTRLA), TCB_RUNSTDBY_bm | TCB_CASCADE_bm | TCB_SYNCUPD_bm | TCB_CLKSEL_gm | TCB_ENABLE_bm);
+     add_ioreg(REG_ADDR(CTRLB), TCB_ASYNC_bm | TCB_CCMPINIT_bm | TCB_CCMPEN_bm | TCB_CNTMODE_gm);
+     add_ioreg(REG_ADDR(EVCTRL), TCB_FILTER_bm | TCB_EDGE_bm | TCB_CAPTEI_bm);
+     add_ioreg(REG_ADDR(STATUS), TCB_RUN_bm, IORegister::RO);

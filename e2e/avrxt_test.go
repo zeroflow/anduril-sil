@@ -106,6 +106,12 @@ func TestXTVPort(t *testing.T) {
 	}
 }
 
+func TestXTTCB(t *testing.T) {
+	if v := xtProgram(t, "tcb", 10, scenario.Options{}).state(10 * ms)["reg.portb_dir"]; v != 0x15 {
+		t.Errorf("TCB0.CTRLA reads %v after a write of 21", v)
+	}
+}
+
 // "Cycle counts": the numbers of the AVR instruction set manual
 // (DS40002198) for AVRxt with internal SRAM.
 func TestXTCycles(t *testing.T) {
