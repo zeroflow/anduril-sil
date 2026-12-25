@@ -1,0 +1,14 @@
+diff --git a/simavr/sim/avr_timer.c b/simavr/sim/avr_timer.c
+index ea35dd5..3347a3a 100644
+--- a/simavr/sim/avr_timer.c
++++ b/simavr/sim/avr_timer.c
+@@ -583,7 +583,8 @@ avr_timer_reconfigure(
+ 			avr_timer_configure(p, p->cs_div_value, p->wgm_op_mode_size, reset);
+ 			break;
+ 		case avr_timer_wgm_fc_pwm:
+-			avr_timer_configure(p, p->cs_div_value, p->wgm_op_mode_size, reset);
++			// counts up and down: 2 * TOP clocks per overflow
++			avr_timer_configure(p, p->cs_div_value, 2 * p->wgm_op_mode_size - 1, reset);
+ 			break;
+ 		case avr_timer_wgm_ctc: {
+ 			avr_timer_configure(p, p->cs_div_value, _timer_get_ocr(p, AVR_TIMER_COMPA), reset);
