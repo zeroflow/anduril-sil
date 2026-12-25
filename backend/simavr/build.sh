@@ -7,8 +7,7 @@
 #   --src   the exported Anduril tree (patched, if any)
 #   --out   gets anduril-host, build-record.txt and the AVR files
 #
-# 1. The AVR image: Anduril's own ./make, with avr-gcc from PATH, else in the
-#    docker image AVR_IMAGE (default anduril-build:latest).
+# 1. The AVR image: Anduril's own ./make (backend/avr-image.sh).
 # 2. simavr at the commit in simavr.lock with patches/*.patch, as a static
 #    library under build/simavr/, built once per lock and patch state.
 # 3. Image, symbols, backend and simavr in one executable.
@@ -27,38 +26,12 @@ while [ $# -gt 0 ]; do
     shift 2
 done
 CC="${CC:-gcc}"
-IMAGE="${AVR_IMAGE:-anduril-build:latest}"
 MCU=attiny1634
 
-# ---- AVR toolchain: runs a shell script in $OUT, which is all it can see in docker
-avr() {
-    if command -v avr-gcc >/dev/null; then
-        # the export has no .git: keep git from finding the repo around it
-        (cd "$OUT" && GIT_CEILING_DIRECTORIES="$OUT" sh -euc "$1")
-    else
-        command -v docker >/dev/null || die "no avr-gcc in PATH and no docker (install gcc-avr and avr-libc, or set AVR_IMAGE)"
-        docker image inspect "$IMAGE" >/dev/null 2>&1 \
-            || die "no avr-gcc in PATH and no docker image $IMAGE (install gcc-avr and avr-libc, or set AVR_IMAGE)"
-        docker run --rm --network none -u "$(id -u):$(id -g)" -e HOME=/tmp -v "$OUT:$OUT" -w "$OUT" "$IMAGE" sh -euc "$1"
-    fi
-}
-EXTRACT='avr-objcopy -O binary -R .eeprom -R .fuse avr.elf avr.bin
-avr-nm avr.elf > avr.nm
-avr-gcc -dumpfullversion > avr-gcc.version
-echo "#include <avr/io.h>" | avr-gcc -mmcu='$MCU' -M -E - | tr " \\\\" "\n\n" | grep "/iotn1634.h$" | head -1 | xargs -I{} cp {} iotn1634.h'
-
-if [ "${TARGET#test/}" != "$TARGET" ]; then
-    T="$HERE/test/${TARGET#test/}.c"
-    [ -f "$T" ] || die "no test program $T"
-    cp "$T" "$OUT/test.c"
-    avr "avr-gcc -mmcu=$MCU -DF_CPU=8000000UL -Os -Wall -std=gnu99 -o avr.elf test.c
-$EXTRACT" > "$OUT/avr-build.log" 2>&1 || { tail -20 "$OUT/avr-build.log" >&2; die "AVR build of $TARGET failed"; }
-else
-    avr "(cd src && ./make $TARGET)
-cp src/ui/anduril/anduril.elf avr.elf
-$EXTRACT" > "$OUT/avr-build.log" 2>&1 || { tail -20 "$OUT/avr-build.log" >&2; die "AVR build of $TARGET failed"; }
-fi
-[ -s "$OUT/avr.bin" ] && [ -s "$OUT/iotn1634.h" ] || die "the AVR build of $TARGET left no image (log: $OUT/avr-build.log)"
+# ---- the AVR image, and the device header that simavr's core includes
+. "$ROOT/backend/avr-image.sh"
+avr_image "$TARGET" "$HERE" "$MCU" 8000000 'echo "#include <avr/io.h>" | avr-gcc -mmcu='$MCU' -M -E - | tr " \\\\" "\n\n" | grep "/iotn1634.h$" | head -1 | xargs -I{} cp {} iotn1634.h'
+[ -s "$OUT/iotn1634.h" ] || die "the AVR toolchain has no iotn1634.h (log: $OUT/avr-build.log)"
 python3 "$HERE/gen_image.py" "$HERE/boards.def" "$TARGET" "$OUT/avr.bin" "$OUT/avr.nm" > "$OUT/image.c" || die "no image for $TARGET"
 
 # ---- simavr

@@ -1,0 +1,112 @@
+diff --git a/lib_arch_xt/src/arch_xt_adc.cpp b/lib_arch_xt/src/arch_xt_adc.cpp
+index 5e4e7ac..55e5b18 100644
+--- a/lib_arch_xt/src/arch_xt_adc.cpp
++++ b/lib_arch_xt/src/arch_xt_adc.cpp
+@@ -174,8 +174,9 @@ void ArchXT_ADC::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data)
+ 
+ /*
+  * Method that starts a conversion cycle
++ * from_free_run: true if it follows a completed conversion in free-running mode
+  */
+-void ArchXT_ADC::start_conversion_cycle()
++void ArchXT_ADC::start_conversion_cycle(bool from_free_run)
+ {
+     logger().dbg("Starting a conversion cycle");
+ 
+@@ -186,6 +187,14 @@ void ArchXT_ADC::start_conversion_cycle()
+     m_latched_ch_mux = READ_IOREG_F(MUXPOS, ADC_MUXPOS);
+     m_latched_ref_mux = READ_IOREG_F(CTRLC, ADC_REFSEL);
+ 
++    //In free-running mode, the ADC clock is already running and the next
++    //conversion follows without the delay of a trigger
++    if (from_free_run) {
++        start_first_sample();
++        m_signal.raise(Signal_ConversionStarted);
++        return;
++    }
++
+     //Number of cycles before the actual start of the conversion
+     uint8_t ps_setting = READ_IOREG_F(CTRLC, ADC_PRESC);
+     uint16_t ps_factor = m_config.clk_ps_factors[ps_setting];
+@@ -200,6 +209,31 @@ void ArchXT_ADC::start_conversion_cycle()
+     m_signal.raise(Signal_ConversionStarted);
+ }
+ 
++/*
++ * Starts the prescaled timer for the first sample of a conversion cycle
++ */
++void ArchXT_ADC::start_first_sample()
++{
++    m_state = ADC_PendingConversion;
++
++    //Number of cycles to perform the sample
++    uint32_t adc_ticks = 2 + READ_IOREG_F(CTRLD, ADC_SAMPDLY);
++
++    //If this is the first sample, we add the initial delay
++    if (m_first) {
++        uint8_t init_delay_setting = READ_IOREG_F(CTRLD, ADC_INITDLY);
++        adc_ticks += m_config.init_delays[init_delay_setting];
++        m_first = false;
++    }
++
++    //Reset, setup and start the prescaled timer
++    uint8_t ps_setting = READ_IOREG_F(CTRLC, ADC_PRESC);
++    uint16_t ps_factor = m_config.clk_ps_factors[ps_setting];
++    m_timer.reset();
++    m_timer.set_prescaler(PrescalerMax, ps_factor);
++    m_timer.set_timer_delay(adc_ticks);
++}
++
+ /*
+ * Main function for reading and converting analog values
+ */
+@@ -321,25 +355,7 @@ void ArchXT_ADC::timer_raised(const signal_data_t& sigdata, int)
+     if (sigdata.index != 1) return;
+ 
+     if (m_state == ADC_Starting) {
+-
+-        m_state = ADC_PendingConversion;
+-
+-        //Number of cycles to perform the sample
+-        uint32_t adc_ticks = 2 + READ_IOREG_F(CTRLD, ADC_SAMPDLY);
+-
+-        //If this is the first sample, we add the initial delay
+-        if (m_first) {
+-            uint8_t init_delay_setting = READ_IOREG_F(CTRLD, ADC_INITDLY);
+-            adc_ticks += m_config.init_delays[init_delay_setting];
+-            m_first = false;
+-        }
+-
+-        //Reset, setup and start the prescaled timer
+-        uint8_t ps_setting = READ_IOREG_F(CTRLC, ADC_PRESC);
+-        uint16_t ps_factor = m_config.clk_ps_factors[ps_setting];
+-        m_timer.reset();
+-        m_timer.set_prescaler(PrescalerMax, ps_factor);
+-        m_timer.set_timer_delay(adc_ticks);
++        start_first_sample();
+     }
+ 
+     else if (m_state == ADC_PendingConversion) {
+@@ -407,7 +423,7 @@ void ArchXT_ADC::timer_raised(const signal_data_t& sigdata, int)
+ 
+         //If free run mode is enabled, start immediately another conversion cycle
+         if (TEST_IOREG(CTRLA, ADC_FREERUN))
+-            start_conversion_cycle();
++            start_conversion_cycle(true);
+     }
+ }
+ 
+diff --git a/lib_arch_xt/src/arch_xt_adc.h b/lib_arch_xt/src/arch_xt_adc.h
+index 7456ca0..ccd048d 100644
+--- a/lib_arch_xt/src/arch_xt_adc.h
++++ b/lib_arch_xt/src/arch_xt_adc.h
+@@ -111,7 +111,8 @@ private:
+     InterruptFlag m_cmp_intflag;
+     Signal m_signal;
+ 
+-    void start_conversion_cycle();
++    void start_conversion_cycle(bool from_free_run = false);
++    void start_first_sample();
+     void read_analog_value();
+     void timer_raised(const signal_data_t& sigdata, int hooktag);
+ 

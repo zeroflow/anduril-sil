@@ -6,25 +6,25 @@ explicit approval.
 
 ## 1. Emulator build (host-firmware-build, avr-emulator-backend, D1 to D3)
 
-- [ ] 1.1 Save verdicts and traces of `asil check` for all three targets as the reference in `build/`. Verify that a second run is identical.
-- [ ] 1.2 **[user OK]** Install the libelf headers (`libelf-dev`, needs root). Verify that `/usr/include/libelf.h` exists.
+- [x] 1.1 Save verdicts and traces of `asil check` for all three targets as the reference in `build/`. Verify that a second run is identical.
+- [x] 1.2 **[user OK]** Install the libelf headers (`libelf-dev`, needs root). Verify that `/usr/include/libelf.h` exists.
 - [ ] 1.3 Add `yasimavr.lock`, `backend/yasimavr/patches/` (0001 to 0005), the package list with hashes and `backend/yasimavr/build.sh`; move the shared AVR image step out of `backend/simavr/build.sh`. Verify that yasimavr's own tests pass on the build, that a second build reuses it, that a broken patch fails with its name, and that a missing `libelf.h` fails naming the package.
-- [ ] 1.4 Add `--backend host|avr` to `bin/build-fw.sh` with the output directory `<target>@avr`, and include the new files in its up-to-date check. Verify that both X4 builds exist side by side, that the D3AA with `avr` and the X4 with `avr --ubsan` fail with the specified messages, and that the D3AA, X4 host and D4K builds are unchanged against 1.1.
-- [ ] 1.5 Move `bus.cpp` and `launch.py` to `backend/yasimavr/` with the launcher; add the end for dead sleep, the program counter in crash messages and the refusal of unknown options. Verify with e2e tests: image equal to `./make`, build record, handshake, click scenario, grant size, EEPROM across runs, run ends, `--test-no-adc` refused.
-- [ ] 1.6 Document the backend, its prerequisites and `YASIMAVR_DIR` in the README. Verify that the documented commands run as written.
+- [x] 1.4 Add `--backend host|avr` to `bin/build-fw.sh` with the output directory `<target>@avr`, and include the new files in its up-to-date check. Verify that both X4 builds exist side by side, that the D3AA with `avr` and the X4 with `avr --ubsan` fail with the specified messages, and that the D3AA, X4 host and D4K builds are unchanged against 1.1.
+- [x] 1.5 Move `bus.cpp` and `launch.py` to `backend/yasimavr/` with the launcher; add the end for dead sleep, the program counter in crash messages and the refusal of unknown options. Verify with e2e tests: image equal to `./make`, build record, handshake, click scenario, grant size, EEPROM across runs, run ends, `--test-no-adc` refused.
+- [x] 1.6 Document the backend, its prerequisites and `YASIMAVR_DIR` in the README. Verify that the documented commands run as written.
 
 ## 2. Emulator timing against the datasheet (avr-emulator-backend, D4)
 
-- [ ] 2.1 Turn the spike's test programs into Go tests: periodic interrupt awake, in standby and in power-down, change of period, EEPROM, VPORT direction. Verify that each fails without its patch and passes with it.
-- [ ] 2.2 Write patch 0006 (AVRxt cycles, interrupt entry) and a test program that times each instruction listed in the spec. Verify against the manual's table, that yasimavr's own tests pass, and that the X4's ADC interrupt takes the counted 109 cycles within 2.
-- [ ] 2.3 Measure the ADC rate with a test program (4 samples, 1/16, 10 MHz) and find the cause of the difference to 832 cycles. Write patch 0007 if it is an error of the emulator. Verify 832 within 2 %. If the cause stays unclear, stop and ask.
-- [ ] 2.4 Check the ADC's pause in power-down and standby, sample delay and length, and the X4's voltage and temperature readings against the host build. Verify the scenarios of "Peripheral timing" and "X4 analog inputs".
+- [x] 2.1 Turn the spike's test programs into Go tests: periodic interrupt awake, in standby and in power-down, change of period, EEPROM, VPORT direction. Verify that each fails without its patch and passes with it.
+- [x] 2.2 Write patch 0006 (AVRxt cycles, interrupt entry) and a test program that times each instruction listed in the spec. Verify against the manual's table, that yasimavr's own tests pass, and that the X4's ADC interrupt takes the counted 109 cycles within 2.
+- [x] 2.3 Measure the ADC rate with a test program (4 samples, 1/16, 10 MHz) and find the cause of the difference to 832 cycles. Write patch 0007 if it is an error of the emulator. Verify 832 within 2 %. If the cause stays unclear, stop and ask.
+- [x] 2.4 Check the ADC's pause in power-down and standby, sample delay and length, and the X4's voltage and temperature readings against the host build. Verify the scenarios of "Peripheral timing" and "X4 analog inputs".
 - [ ] 2.5 Run all X4 scenarios on the corrected backend by hand and compare with the spike's findings. Verify that each ends with `bye`; list every scenario that behaves differently from the spike, with its cause.
 
 ## 3. Commands (asil-cli, asil-instance, sil-suite, D1, D7)
 
-- [ ] 3.1 Add `--backend` to `up`, `run` and `check`, with the default of D1 and `backend_unavailable`; name the backend in results, status and reports. Verify with unit and e2e tests for each scenario of "Backend selection", and for an EEPROM shared between backends.
-- [ ] 3.2 Add the `[avr]` table to the manifest and `golden-avr/` to the suite. Verify with unit tests that host runs ignore both, that an update touches only its own backend, and that the table is refused for a target without the backend.
+- [x] 3.1 Add `--backend` to `up`, `run` and `check`, with the default of D1 and `backend_unavailable`; name the backend in results, status and reports. Verify with unit and e2e tests for each scenario of "Backend selection", and for an EEPROM shared between backends.
+- [x] 3.2 Add the `[avr]` table to the manifest and `golden-avr/` to the suite. Verify with unit tests that host runs ignore both, that an update touches only its own backend, and that the table is refused for a target without the backend.
 
 ## 4. Host build accuracy (mcu-runtime, D5, D6)
 

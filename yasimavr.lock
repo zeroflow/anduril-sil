@@ -1,0 +1,7 @@
+# yasimavr commit that the AVR backend of the attiny1616 targets runs on
+# (backend/yasimavr/build.sh). The build fetches it from url; YASIMAVR_DIR
+# names a checkout that already has the commit (CI does that). The patches
+# in backend/yasimavr/patches/ are applied on top; one that no longer
+# applies fails the build.
+url = https://github.com/clesav/yasimavr.git
+commit = 4b6c7c565312dcfadcff5baecd2d015c031f0805
