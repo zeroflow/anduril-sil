@@ -4,4 +4,4 @@
 # fork that holds the commit (CI checks it out from there).
 repo = ~/anduril-fork
 url = https://github.com/zeroflow/anduril.git
-commit = 49159a33525d7b8173f7570b6dfe46b2c5920e87
+commit = 6e2c8c071facb2426e568ff8efb5738447c18f8a
