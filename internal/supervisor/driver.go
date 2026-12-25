@@ -55,6 +55,7 @@ const (
 // DriverConfig configures a Driver.
 type DriverConfig struct {
 	Instance string
+	Backend  string // host or avr; for status only
 	PID      int
 	Manual   bool
 	Speed    float64 // real-time factor, > 0 (ignored in manual mode)
@@ -153,6 +154,7 @@ func NewDriver(cfg DriverConfig) *Driver {
 	d.st = control.Status{
 		Schema:   control.SchemaVersion,
 		Instance: cfg.Instance,
+		Backend:  cfg.Backend,
 		PID:      cfg.PID,
 		Phase:    control.PhaseStarting,
 		Mode:     mode,

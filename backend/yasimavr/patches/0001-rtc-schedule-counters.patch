@@ -1,0 +1,39 @@
+diff --git a/lib_arch_xt/src/arch_xt_rtc.cpp b/lib_arch_xt/src/arch_xt_rtc.cpp
+index 7816fa4..6163b68 100644
+--- a/lib_arch_xt/src/arch_xt_rtc.cpp
++++ b/lib_arch_xt/src/arch_xt_rtc.cpp
+@@ -219,7 +219,12 @@ void ArchXT_RTC::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data)
+             uint8_t period_index = READ_IOREG_F(PITCTRLA, RTC_PERIOD);
+             if (period_index > 0 || period_index < 0xFF) {
+                 m_clk_mode |= PIT_Enabled;
+-                m_pit_counter.set_top((1 << (period_index + 1)) - 1);
++                //The period selects a tap of a free-running counter. Keep the counter
++                //within the new period, or it would run on to its wrapping value first.
++                m_pit_counter.update();
++                long top = (1 << (period_index + 1)) - 1;
++                m_pit_counter.set_top(top);
++                m_pit_counter.set_counter(m_pit_counter.counter() & top);
+             }
+         } else {
+             m_clk_mode &= ~PIT_Enabled;
+@@ -270,6 +275,10 @@ void ArchXT_RTC::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data)
+ 
+ void ArchXT_RTC::configure_timers()
+ {
++    //Account for the time spent with the previous clock
++    m_rtc_counter.update();
++    m_pit_counter.update();
++
+     if (m_clk_mode) {
+         //Read and configure the clock source for RTC
+         uint8_t clk_mode = READ_IOREG_F_GC(CLKSEL, RTC_CLKSEL);
+@@ -308,6 +317,9 @@ void ArchXT_RTC::configure_timers()
+         m_rtc_counter.set_tick_source((m_clk_mode | RTC_Enabled) ? TimerCounter::Tick_Timer : TimerCounter::Tick_Stopped);
+         m_pit_counter.set_tick_source((m_clk_mode | PIT_Enabled) ? TimerCounter::Tick_Timer : TimerCounter::Tick_Stopped);
+ 
++        m_rtc_counter.reschedule();
++        m_pit_counter.reschedule();
++
+     } else {
+ 
+         device()->cycle_manager()->configure_clock_domain(Clk_RTC, "ULP32K", 0);

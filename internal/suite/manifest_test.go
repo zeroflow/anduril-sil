@@ -95,7 +95,7 @@ bug = "lock"
 reference = "x"
 `
 	writeTree(t, root, files)
-	s, err := Load(root, "fake")
+	s, err := Load(root, "fake", "host", []string{"host"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ reference = "x"
 }
 
 func TestLoadNoSuite(t *testing.T) {
-	_, err := Load(t.TempDir(), "hank/nothing")
+	_, err := Load(t.TempDir(), "hank/nothing", "host", []string{"host"})
 	if errCode(err) != "no_suite" || apperr.ExitCode(err) != 1 || !strings.Contains(err.Error(), "suite/hank/nothing/suite.toml") {
 		t.Errorf("err %v code %q", err, errCode(err))
 	}
@@ -135,7 +135,7 @@ func TestLoadBadManifest(t *testing.T) {
 			files := baseTree()
 			files["suite/fake/suite.toml"] = c.manifest
 			writeTree(t, root, files)
-			_, err := Load(root, "fake")
+			_, err := Load(root, "fake", "host", []string{"host"})
 			if errCode(err) != "invalid_argument" {
 				t.Fatalf("err %v", err)
 			}
@@ -151,7 +151,7 @@ func TestLoadBadKnownIssue(t *testing.T) {
 	files := baseTree()
 	files["suite/known-issues.toml"] = "[[issue]]\ntarget = \"fake\"\nscenario = \"a\"\ninvariant = \"nope\"\nreason = \"r\"\nreference = \"x\"\n"
 	writeTree(t, root, files)
-	if _, err := Load(root, "fake"); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), "issue[0]") {
+	if _, err := Load(root, "fake", "host", []string{"host"}); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), "issue[0]") {
 		t.Errorf("err %v", err)
 	}
 }
@@ -188,7 +188,7 @@ func TestLoadInvalidReplays(t *testing.T) {
 			}
 			files["suite/replays/bad.toml"] = b.String()
 			writeTree(t, root, files)
-			s, err := Load(root, "fake")
+			s, err := Load(root, "fake", "host", []string{"host"})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -213,7 +213,7 @@ func TestLoadThermalAndTolerance(t *testing.T) {
 		tree["suite/fake/suite.toml"] = top + strings.Replace(tree["suite/fake/suite.toml"], `name = "a"`, "name = \"a\"\n"+thermal, 1)
 		tree["suite/replays/r.toml"] = "target = \"fake\"\nscenario = \"b\"\ninvariant = \"thermal_regulation\"\npatch = \"p.patch\"\ndirection = \"forward\"\nbug = \"patched\"\nreference = \"x\"\n"
 		writeTree(t, root, tree)
-		return Load(root, "fake")
+		return Load(root, "fake", "host", []string{"host"})
 	}
 	s, err := load(plantScenario, "thermal = { max_c = 50, by_ms = 500 }", "golden_tolerance_ms = 5\n")
 	if err != nil {
@@ -233,6 +233,66 @@ func TestLoadThermalAndTolerance(t *testing.T) {
 	} {
 		if _, err := load(c.scen, c.thermal, c.top); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: %v, want an error with %q", name, err, c.want)
+		}
+	}
+}
+
+// sil-suite "Backend settings in the manifest", golden-traces "Goldens per
+// backend".
+func TestLoadBackendSettings(t *testing.T) {
+	load := func(top, backend string, backends ...string) (*Suite, error) {
+		root := t.TempDir()
+		tree := baseTree()
+		tree["suite/fake/suite.toml"] = top + tree["suite/fake/suite.toml"] + "\n[avr]\ngolden_tolerance_ms = 5\nsettle_us = 200\n"
+		writeTree(t, root, tree)
+		return Load(root, "fake", backend, backends)
+	}
+	s, err := load("settle_us = 10\n", "host", "host", "avr")
+	if err != nil || s.Manifest.GoldenToleranceMs != 0 || s.Manifest.SettleUs != 10 || s.Goldens != "golden" || s.Backend != "host" {
+		t.Errorf("host run: %+v, %v; want the manifest's own settings", s, err)
+	}
+	s, err = load("settle_us = 10\n", "avr", "host", "avr")
+	if err != nil || s.Manifest.GoldenToleranceMs != 5 || s.Manifest.SettleUs != 200 || s.Goldens != "golden-avr" || s.Backend != "avr" {
+		t.Errorf("AVR run: %+v, %v; want the settings of [avr]", s, err)
+	}
+	for _, only := range []string{"host", "avr"} {
+		if _, err := load("", only, only); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), "avr:") {
+			t.Errorf("[avr] for a target with only the backend %s: %v", only, err)
+		}
+	}
+}
+
+// backend-comparison: the [compare] table and its listed differences.
+func TestLoadCompareSettings(t *testing.T) {
+	load := func(table string, backends ...string) (*Suite, error) {
+		root := t.TempDir()
+		tree := baseTree()
+		tree["suite/fake/suite.toml"] += "\n[compare]\n" + table
+		writeTree(t, root, tree)
+		return Load(root, "fake", "host", backends)
+	}
+	const ok = "tolerance_ms = 20\nawake_percent = 5\n"
+	const entry = ok + "[[compare.difference]]\nscenario = \"a\"\nchannel = \"dbg.level\"\nreason = \"because\"\n"
+	s, err := load(entry, "host", "avr")
+	if err != nil || s.Manifest.Compare.ToleranceMs != 20 || s.Manifest.Compare.AwakePercent != 5 ||
+		s.Manifest.Compare.CarryMs != 0 || s.Manifest.Compare.ShortUs != 200 || len(s.Manifest.Compare.Differences) != 1 {
+		t.Fatalf("%+v, %v", s, err)
+	}
+	if _, err := load(ok, "host"); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), "compare:") {
+		t.Errorf("[compare] for a target with one backend: %v", err)
+	}
+	for want, table := range map[string]string{
+		"compare.tolerance_ms":           "awake_percent = 5\n",
+		"compare.awake_percent":          "tolerance_ms = 20\nawake_percent = -1\n",
+		"compare.carry_ms":               ok + "carry_ms = -1\n",
+		"compare.short_us":               ok + "short_us = 5000\n",
+		"compare.difference[0].from_ms":  entry + "from_ms = -1\n",
+		"compare.difference[0].scenario": strings.Replace(entry, `"a"`, `"nope"`, 1),
+		"compare.difference[0].channel":  strings.Replace(entry, "dbg.level", "", 1),
+		"compare.difference[0].reason":   strings.Replace(entry, "because", "", 1),
+	} {
+		if _, err := load(table, "host", "avr"); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), want+":") {
+			t.Errorf("%s: %v", want, err)
 		}
 	}
 }

@@ -39,9 +39,10 @@ var (
 )
 
 // Firmware returns the firmware for target ("hank/emisar-d3aa", "fake" for
-// the fork's arch/host/test/fake_fw.c, or "test/NAME" for the AVR test
-// program backend/simavr/test/NAME.c), built from the commit in
-// anduril.lock by bin/build-fw.sh, once per test binary. Test binaries of
+// the fork's arch/host/test/fake_fw.c, "test/NAME" and "yasimavr-test/NAME"
+// for the AVR test program NAME.c in backend/simavr/test and
+// backend/yasimavr/test, or a target with "@avr" for its AVR image), built
+// from the commit in anduril.lock by bin/build-fw.sh, once per test binary. Test binaries of
 // several packages may build at once, so the build holds a file lock.
 func Firmware(t testing.TB, target string, ubsan bool) string {
 	t.Helper()
@@ -53,6 +54,12 @@ func Firmware(t testing.TB, target string, ubsan bool) string {
 	}
 	if name, ok := strings.CutPrefix(target, "test/"); ok {
 		args = []string{"--simavr-test", name}
+	}
+	if name, ok := strings.CutPrefix(target, "yasimavr-test/"); ok {
+		args = []string{"--yasimavr-test", name}
+	}
+	if name, ok := strings.CutSuffix(target, "@avr"); ok {
+		args = []string{name, "--backend", "avr"}
 	}
 	if ubsan {
 		key += "-ubsan"

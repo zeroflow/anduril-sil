@@ -37,7 +37,45 @@ type Manifest struct {
 	// SettleUs: level_zero and the aux colour checks ignore states that last
 	// at most this long (code takes time between writes that belong together).
 	SettleUs int64 `toml:"settle_us"`
+	// AVR replaces the two for runs on the AVR image, on a target that has a
+	// host build as well.
+	AVR *BackendSettings `toml:"avr"`
+	// Compare holds the limits of `asil compare`, on a target with two
+	// backends.
+	Compare *CompareSettings `toml:"compare"`
 }
+
+// CompareSettings is the manifest's [compare] table: how far the two
+// backends may be apart. The numbers hold for every scenario.
+type CompareSettings struct {
+	ToleranceMs  float64            `toml:"tolerance_ms"`
+	AwakePercent float64            `toml:"awake_percent"` // of the time awake since the last button change
+	CarryMs      float64            `toml:"carry_ms"`      // so long after a button change, the tolerance from before it holds too
+	ShortUs      int64              `toml:"short_us"`      // states shorter than this are left out; default 200
+	Differences  []ListedDifference `toml:"difference"`
+}
+
+// ListedDifference is a difference that does not fail the comparison, if
+// the channel is within the tolerance up to FromMs.
+type ListedDifference struct {
+	Scenario string `toml:"scenario" json:"scenario"`
+	Channel  string `toml:"channel" json:"channel"`
+	FromMs   int64  `toml:"from_ms" json:"from_ms"` // sim time
+	Reason   string `toml:"reason" json:"reason"`
+}
+
+// BackendSettings is the manifest's [avr] table.
+type BackendSettings struct {
+	GoldenToleranceMs float64 `toml:"golden_tolerance_ms"`
+	SettleUs          int64   `toml:"settle_us"`
+}
+
+// The directories of the goldens; the second is for runs on the AVR image of
+// a target that has a host build as well.
+const (
+	goldenDir    = "golden"
+	goldenDirAVR = "golden-avr"
+)
 
 // ScenarioEntry is one scenario: scenarios/<name>.json.
 type ScenarioEntry struct {
@@ -92,6 +130,8 @@ type Replay struct {
 // Suite is everything loaded for one target.
 type Suite struct {
 	Root     string // repo root
+	Backend  string // host or avr; the manifest holds its settings
+	Goldens  string // golden or golden-avr
 	Manifest Manifest
 	Known    []KnownIssue
 	Replays  []Replay
@@ -122,15 +162,16 @@ func strict(path string, v any) error {
 	return dec.Decode(v)
 }
 
-// Load reads the suite of target from the repo at root.
-func Load(root, target string) (*Suite, error) {
+// Load reads the suite of target from the repo at root, for a run on backend.
+// backends are all the backends the target has.
+func Load(root, target, backend string, backends []string) (*Suite, error) {
 	dir := filepath.Join(root, Dir, target)
 	mpath := filepath.Join(dir, "suite.toml")
 	if _, err := os.Stat(mpath); errors.Is(err, os.ErrNotExist) {
 		return nil, apperr.Failed("no_suite", "target "+target+" has no suite manifest ("+filepath.Join(Dir, target, "suite.toml")+")",
 			map[string]any{"target": target})
 	}
-	s := &Suite{Root: root}
+	s := &Suite{Root: root, Backend: backend, Goldens: goldenDir}
 	bad := func(field, msg string) error {
 		return apperr.Failed("invalid_argument", fmt.Sprintf("%s: %s: %s", filepath.Join(Dir, target, "suite.toml"), field, msg),
 			map[string]any{"file": filepath.Join(Dir, target, "suite.toml"), "field": field})
@@ -142,11 +183,31 @@ func Load(root, target string) (*Suite, error) {
 	if m.Target != target {
 		return nil, bad("target", fmt.Sprintf("names %q, not %q", m.Target, target))
 	}
-	if !(m.GoldenToleranceMs >= 0 && m.GoldenToleranceMs <= 1000) {
-		return nil, bad("golden_tolerance_ms", fmt.Sprintf("must be 0 to 1000, got %g", m.GoldenToleranceMs))
+	check := func(table string, ms float64, us int64) error {
+		if !(ms >= 0 && ms <= 1000) {
+			return bad(table+"golden_tolerance_ms", fmt.Sprintf("must be 0 to 1000, got %g", ms))
+		}
+		if us < 0 || us > 1000 {
+			return bad(table+"settle_us", fmt.Sprintf("must be 0 to 1000, got %d", us))
+		}
+		return nil
 	}
-	if m.SettleUs < 0 || m.SettleUs > 1000 {
-		return nil, bad("settle_us", fmt.Sprintf("must be 0 to 1000, got %d", m.SettleUs))
+	if err := check("", m.GoldenToleranceMs, m.SettleUs); err != nil {
+		return nil, err
+	}
+	if m.AVR != nil {
+		if len(backends) < 2 {
+			return nil, bad("avr", "the target has one backend ("+strings.Join(backends, "")+"); its settings belong to the manifest itself")
+		}
+		if err := check("avr.", m.AVR.GoldenToleranceMs, m.AVR.SettleUs); err != nil {
+			return nil, err
+		}
+	}
+	if backend == "avr" && len(backends) > 1 {
+		s.Goldens = goldenDirAVR
+		if m.AVR != nil {
+			m.GoldenToleranceMs, m.SettleUs = m.AVR.GoldenToleranceMs, m.AVR.SettleUs
+		}
 	}
 	seen := map[string]bool{}
 	thermal := map[string]bool{}
@@ -172,6 +233,39 @@ func Load(root, target string) (*Suite, error) {
 				return nil, bad(f, fmt.Sprintf("by_ms must lie inside scenario %s (0 to %d), got %d", sc.Name, file.EndMs, sc.Thermal.ByMs))
 			case !(sc.Thermal.MaxC > 0):
 				return nil, bad(f, fmt.Sprintf("max_c must be greater than 0, got %g", sc.Thermal.MaxC))
+			}
+		}
+	}
+	if c := m.Compare; c != nil {
+		if len(backends) < 2 {
+			return nil, bad("compare", "the target has one backend ("+strings.Join(backends, "")+"), so there is nothing to compare")
+		}
+		if !(c.ToleranceMs > 0 && c.ToleranceMs <= 1000) {
+			return nil, bad("compare.tolerance_ms", fmt.Sprintf("must be more than 0 and at most 1000, got %g", c.ToleranceMs))
+		}
+		if !(c.AwakePercent >= 0 && c.AwakePercent <= 100) {
+			return nil, bad("compare.awake_percent", fmt.Sprintf("must be 0 to 100, got %g", c.AwakePercent))
+		}
+		if !(c.CarryMs >= 0 && c.CarryMs <= 10000) {
+			return nil, bad("compare.carry_ms", fmt.Sprintf("must be 0 to 10000, got %g", c.CarryMs))
+		}
+		if c.ShortUs == 0 {
+			c.ShortUs = 200
+		}
+		if c.ShortUs < 0 || c.ShortUs > 1000 {
+			return nil, bad("compare.short_us", fmt.Sprintf("must be 1 to 1000, got %d", c.ShortUs))
+		}
+		for i, d := range c.Differences {
+			f := fmt.Sprintf("compare.difference[%d]", i)
+			switch {
+			case !seen[d.Scenario]:
+				return nil, bad(f+".scenario", fmt.Sprintf("%q is not a scenario of the manifest", d.Scenario))
+			case d.Channel == "":
+				return nil, bad(f+".channel", "missing")
+			case d.Reason == "":
+				return nil, bad(f+".reason", "missing")
+			case d.FromMs < 0:
+				return nil, bad(f+".from_ms", "must not be negative")
 			}
 		}
 	}

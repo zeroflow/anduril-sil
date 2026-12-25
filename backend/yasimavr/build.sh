@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Build the yasimavr backend for one target (called by bin/build-fw.sh).
+#
+# Usage: backend/yasimavr/build.sh TARGET --src DIR --out DIR --commit SHA
+#        backend/yasimavr/build.sh --test
+#   TARGET  an attiny1616 target, or test/NAME for backend/yasimavr/test/NAME.c
+#   --src   the exported Anduril tree (patched, if any)
+#   --out   gets anduril-host, build-record.txt and the files they need
+#   --test  build the emulator and run yasimavr's own tests on it
+#
+# 1. The AVR image: Anduril's own ./make (backend/avr-image.sh).
+# 2. yasimavr at the commit in yasimavr.lock with patches/*.patch, in a venv
+#    under build/yasimavr/, built once per lock, patches, package list,
+#    Python version and version of this script.
+# 3. bus.cpp with the fork's bus client, codec, noise generator and board
+#    table as libbus.so, and the launcher anduril-host. yasimavr describes
+#    its chips in Python, so the launcher starts the venv's Python with
+#    launch.py, which builds the chip model and hands over to libbus.so.
+# Env: AVR_IMAGE; YASIMAVR_DIR, a yasimavr checkout to take the commit from.
+set -euo pipefail
+die() { echo "build-yasimavr: $*" >&2; exit 1; }
+
+HERE="$(cd "$(dirname "$0")" && pwd)"; ROOT="$(cd "$HERE/../.." && pwd)"
+TARGET="$1"; shift
+SRC="" OUT="" COMMIT=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --src) SRC="$2" ;; --out) OUT="$2" ;; --commit) COMMIT="$2" ;;
+        *) die "unknown option $1" ;;
+    esac
+    shift 2
+done
+CXX="${CXX:-g++}" CC="${CC:-gcc}"
+MCU=attiny1616
+
+# ---- what the machine must have
+command -v "$CXX" >/dev/null || die "no C++ compiler $CXX (Debian/Ubuntu: install g++)"
+command -v "$CC" >/dev/null || die "no C compiler $CC (Debian/Ubuntu: install gcc)"
+command -v python3 >/dev/null || die "no python3 (Debian/Ubuntu: install python3)"
+python3 -I -c 'import venv, ensurepip' 2>/dev/null || die "python3 cannot make a venv (Debian/Ubuntu: install python3-venv)"
+echo '#include <Python.h>' | "$CC" -E $(python3 -I -c 'import sysconfig; print("-I" + sysconfig.get_path("include"))') - >/dev/null 2>&1 \
+    || die "no Python headers (Debian/Ubuntu: install python3-dev)"
+echo '#include <libelf.h>' | "$CXX" -E -x c++ - >/dev/null 2>&1 || die "no libelf.h (Debian/Ubuntu: install libelf-dev)"
+
+# ---- yasimavr
+lockval() { sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" "$ROOT/yasimavr.lock" | tail -1; }
+URL="$(lockval url)" YCOMMIT="$(lockval commit)"
+[ -n "$URL" ] && [ -n "$YCOMMIT" ] || die "yasimavr.lock needs url and commit"
+PATCHES=("$HERE"/patches/*.patch)
+KEY="$({ cat "${PATCHES[@]}" "$HERE/requirements.txt" "$HERE/build.sh"; python3 -I -c 'import sys; print(sys.version)'; } | sha256sum | cut -c1-8)"
+EMU="$ROOT/build/yasimavr/${YCOMMIT:0:12}-$KEY"
+if [ ! -f "$EMU/ok" ]; then
+    mkdir -p "$ROOT/build/yasimavr"
+    W="$(mktemp -d "$ROOT/build/yasimavr/tmp.XXXXXX")"; trap 'rm -rf "$W"' EXIT
+    if [ -n "${YASIMAVR_DIR:-}" ]; then
+        G="$YASIMAVR_DIR"
+        git -C "$G" cat-file -e "$YCOMMIT^{commit}" 2>/dev/null || die "commit $YCOMMIT not in YASIMAVR_DIR=$G"
+    else
+        G="$ROOT/build/yasimavr/git"
+        [ -d "$G" ] || git init -q --bare "$G"
+        git -C "$G" cat-file -e "$YCOMMIT^{commit}" 2>/dev/null || git -C "$G" fetch -q --depth 1 "$URL" "$YCOMMIT" \
+            || die "cannot fetch yasimavr commit $YCOMMIT from $URL"
+    fi
+    mkdir "$W/src"
+    git -C "$G" archive "$YCOMMIT" | tar -x -C "$W/src"
+    for p in "${PATCHES[@]}"; do
+        patch -d "$W/src" -p1 --batch --forward --no-backup-if-mismatch -r - < "$p" > "$W/patch.log" 2>&1 \
+            || { cat "$W/patch.log" >&2; die "yasimavr patch $(basename "$p") does not apply to yasimavr ${YCOMMIT:0:12}"; }
+    done
+    python3 -I -m venv "$W/emu" || die "cannot make a venv (Debian/Ubuntu: install python3-venv)"
+    PIP=("$W/emu/bin/python" -I -m pip --disable-pip-version-check --no-cache-dir -q install)
+    "${PIP[@]}" --only-binary :all: --require-hashes -r "$HERE/requirements.txt" \
+        || die "cannot install the packages of backend/yasimavr/requirements.txt"
+    "${PIP[@]}" --no-index --no-deps --no-build-isolation "$W/src" > "$W/pip.log" 2>&1 \
+        || { tail -40 "$W/pip.log" >&2; die "yasimavr does not compile"; }
+    # for bus.cpp and --test; lib/yasimavr does not depend on the Python version
+    mkdir "$W/emu/yasimavr-include"
+    cp -r "$W"/src/lib_core/src/. "$W"/src/lib_arch_xt/src/. "$W/emu/yasimavr-include/"
+    cp -r "$W/src/tests" "$W/emu/yasimavr-tests"
+    (cd "$W/emu/lib" && ln -s python3*/site-packages/yasimavr/lib yasimavr)
+    touch "$W/emu/ok"
+    mv -T "$W/emu" "$EMU" 2>/dev/null || [ -f "$EMU/ok" ] || die "cannot store $EMU"
+fi
+
+if [ "$TARGET" = --test ]; then
+    # pytest goes to a directory of its own: the emulator stays as it is in use
+    T="$(mktemp -d "$ROOT/build/yasimavr/test.XXXXXX")"; trap 'rm -rf "$T" ${W:+"$W"}' EXIT
+    "$EMU/bin/python" -I -m pip --disable-pip-version-check --no-cache-dir -q install --only-binary :all: --require-hashes \
+        --target "$T/pytest" -r "$HERE/requirements-test.txt" || die "cannot install pytest"
+    cp -r "$EMU/yasimavr-tests" "$T/tests"
+    cd "$T/tests"
+    PYTHONPATH="$T/pytest" "$EMU/bin/python" -m pytest -q -p no:cacheprovider
+    exit
+fi
+
+# ---- the board and the AVR image
+BOARD="$TARGET"
+[ "${TARGET#test/}" = "$TARGET" ] || BOARD=fireflies/lume-x1/attiny1616     # a test program borrows the X4's wiring
+grep -q "^BOARD_INTREF(\"$BOARD\"," "$SRC/arch/host/boards.def" \
+    || die "target $TARGET has no BOARD_INTREF line in the fork's arch/host/boards.def (battery sensing)"
+. "$ROOT/backend/avr-image.sh"
+avr_image "$TARGET" "$HERE" "$MCU" 10000000
+
+# ---- the executable: a launcher, and the files it loads from its directory
+HOST="$SRC/arch/host" OBJ="$OUT/obj"
+mkdir -p "$OBJ"
+ln -sfnr "$EMU" "$OUT/emulator"
+cp "$HERE/launch.py" "$OUT/launch.py"
+for f in bus simbus_codec noise board; do
+    "$CC" -c -O2 -g -Wall -Wextra -std=gnu11 -fPIC -DHOST_TARGET="\"$TARGET\"" -DHOST_COMMIT="\"$COMMIT\"" \
+        -o "$OBJ/$f.o" "$HOST/runtime/$f.c"
+done > "$OUT/link.log" 2>&1 || { tail -30 "$OUT/link.log" >&2; die "the bus client does not compile (log: $OUT/link.log)"; }
+"$CXX" -shared -O2 -g -Wall -Wextra -Wno-unused-parameter -std=c++20 -fPIC -DBOARD_NAME="\"$BOARD\"" -DHOST_TARGET="\"$TARGET\"" \
+    -I"$HOST/runtime" -isystem "$EMU/yasimavr-include" -o "$OUT/libbus.so" "$HERE/bus.cpp" "$OBJ"/*.o \
+    -L"$EMU/lib/yasimavr" -lyasimavr_core -lyasimavr_arch_xt -Wl,-rpath,'$ORIGIN/emulator/lib/yasimavr' >> "$OUT/link.log" 2>&1 \
+    || { tail -30 "$OUT/link.log" >&2; die "the backend does not compile (log: $OUT/link.log)"; }
+cat > "$OUT/anduril-host" <<'EOF'
+#!/bin/sh
+# Starts the AVR image next to this file in yasimavr (backend/yasimavr/build.sh).
+here="$(cd "$(dirname "$0")" && pwd)" || exit 1
+for f in emulator/ok emulator/bin/python launch.py libbus.so avr.elf avr.nm; do
+    [ -e "$here/$f" ] || { echo "anduril-host: missing file $here/$f (build the target again)" >&2; exit 1; }
+done
+exec "$here/emulator/bin/python" -I "$here/launch.py" "$@"
+EOF
+chmod +x "$OUT/anduril-host"
+{
+    printf 'target %s\ncommit %s\nbackend yasimavr\nyasimavr %s\n' "$TARGET" "$COMMIT" "$YCOMMIT"
+    for p in "${PATCHES[@]}"; do printf 'yasimavr-patch %s sha256:%s\n' "$(basename "$p")" "$(sha256sum < "$p" | cut -d' ' -f1)"; done
+    printf 'avr-gcc %s\nbinary %s\n' "$(cat "$OUT/avr-gcc.version")" "$OUT/anduril-host"
+} > "$OUT/build-record.txt"

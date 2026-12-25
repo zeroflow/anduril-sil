@@ -125,6 +125,16 @@ func TestContract(t *testing.T) {
 		code string
 		args []string
 	}{
+		{"invalid_argument", []string{"up", "a", "--backend", "qemu"}},
+		{"invalid_argument", []string{"up", "a", "--backend", "avr", "--fw", "/bin/true"}},
+		{"backend_unavailable", []string{"up", "a", "--backend", "avr"}},
+		{"backend_unavailable", []string{"up", "a", "--target", "hank/emisar-d4k-3ch", "--backend", "host"}},
+		{"backend_unavailable", []string{"check", "--backend", "avr", "--out", t.TempDir()}},
+		{"backend_unavailable", []string{"compare", "--target", "hank/emisar-d3aa", "--out", t.TempDir()}},
+		{"backend_unavailable", []string{"compare", "--target", "hank/emisar-d4k-3ch", "--out", t.TempDir()}},
+		{"invalid_argument", []string{"compare", "--target", "fireflies/lume-x1/attiny1616"}},
+		{"invalid_argument", []string{"compare", "--out", t.TempDir()}},
+		{"invalid_argument", []string{"compare", "--target", "fireflies/lume-x1/attiny1616", "--out", t.TempDir(), "--only", "no-such-scenario"}},
 		{"invalid_argument", []string{"up", "a", "--plant", "maybe"}},
 		{"invalid_argument", []string{"up", "a", "--vbat", "3.0"}},
 		{"invalid_argument", []string{"up", "a", "--plant", "none", "--battery", "nimh-aa"}},
@@ -170,8 +180,8 @@ func TestCommands(t *testing.T) {
 	fw := fwtest.FakeFW(t)
 	up := one(t, 0, "--quiet", "up", "a", "--target", "fake", "--fw", fw, "--manual")
 	t.Cleanup(func() { run(t, "down", "a") })
-	keys(t, up, "instance", "pid", "target", "commit", "mode", "speed")
-	if up["instance"] != "a" || up["mode"] != "manual" || up["target"] != "fake" {
+	keys(t, up, "instance", "pid", "target", "commit", "backend", "mode", "speed")
+	if up["instance"] != "a" || up["mode"] != "manual" || up["target"] != "fake" || up["backend"] != "host" {
 		t.Errorf("up: %v", up)
 	}
 	if v := one(t, 1, "up", "a", "--target", "fake", "--fw", fw, "--manual"); errCode(v) != "already_running" {
@@ -179,8 +189,8 @@ func TestCommands(t *testing.T) {
 	}
 
 	st := one(t, 0, "status") // the single live instance
-	keys(t, st, "schema", "instance", "pid", "phase", "target", "commit", "mode", "speed", "t", "inputs", "outputs", "boots", "last_end", "lag_us", "skipped_us")
-	if st["phase"] != "ready" || st["instance"] != "a" {
+	keys(t, st, "schema", "instance", "pid", "phase", "target", "commit", "backend", "mode", "speed", "t", "inputs", "outputs", "boots", "last_end", "lag_us", "skipped_us")
+	if st["phase"] != "ready" || st["instance"] != "a" || st["backend"] != "host" {
 		t.Errorf("status: %v", st)
 	}
 
@@ -308,7 +318,7 @@ func ndjson(t *testing.T, s string) []map[string]any {
 
 // asil check: --out is required (nothing is built), a target without a
 // manifest is no_suite, --only must name a scenario or replay, and help
-// lists the ten commands.
+// lists the eleven commands.
 func TestCheckFlags(t *testing.T) {
 	isolate(t)
 	if v := one(t, 1, "check"); errCode(v) != "invalid_argument" {
@@ -323,7 +333,7 @@ func TestCheckFlags(t *testing.T) {
 		}
 	}
 	_, errs, code := run(t, "--help")
-	for _, c := range []string{"up", "down", "status", "list", "set", "press", "step", "watch", "run", "check"} {
+	for _, c := range []string{"up", "down", "status", "list", "set", "press", "step", "watch", "run", "check", "compare"} {
 		if code != 0 || !strings.Contains(errs, "\n  "+c) {
 			t.Errorf("help does not list %s:\n%s", c, errs)
 		}
@@ -332,7 +342,7 @@ func TestCheckFlags(t *testing.T) {
 		t.Error("help lists the hidden serve command")
 	}
 	_, errs, code = run(t, "check", "--help")
-	for _, f := range []string{"--target", "--out", "--update-golden", "--only"} {
+	for _, f := range []string{"--target", "--backend", "--out", "--update-golden", "--only"} {
 		if code != 0 || !strings.Contains(errs, f) {
 			t.Errorf("check --help lacks %s:\n%s", f, errs)
 		}

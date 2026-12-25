@@ -70,6 +70,7 @@ type Counts struct {
 type Verdict struct {
 	Target  string   `json:"target"`
 	Commit  string   `json:"commit"`
+	Backend string   `json:"backend"`
 	Counts  Counts   `json:"counts"`
 	Updated []string `json:"updated_goldens"`
 	Checks  []Result `json:"checks"`
@@ -185,7 +186,8 @@ func (s *Suite) playEscaped(ctx context.Context, fw string, sc *scenario.Scenari
 
 func (s *Suite) dir() string { return filepath.Join(s.Root, Dir, s.Manifest.Target) }
 
-func (s *Suite) loadScenario(name string, lib plant.Library) (*scenario.Scenario, *plant.Config, error) {
+// LoadScenario reads a scenario of the manifest and resolves its plant.
+func (s *Suite) LoadScenario(name string, lib plant.Library) (*scenario.Scenario, *plant.Config, error) {
 	sc, err := scenario.Load(filepath.Join(s.dir(), "scenarios", name+".json"))
 	if err != nil {
 		return nil, nil, err
@@ -199,7 +201,7 @@ func (s *Suite) loadScenario(name string, lib plant.Library) (*scenario.Scenario
 
 // Run runs the suite and writes the report files to out.
 func (s *Suite) Run(ctx context.Context, out string, opt Options) (*Verdict, error) {
-	v := &Verdict{Target: s.Manifest.Target, Updated: []string{}, Checks: []Result{}}
+	v := &Verdict{Target: s.Manifest.Target, Backend: s.Backend, Updated: []string{}, Checks: []Result{}}
 	fw, err := opt.Firmware(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -238,7 +240,7 @@ func (s *Suite) Run(ctx context.Context, out string, opt Options) (*Verdict, err
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			sc, pc, err := s.loadScenario(e.Name, opt.Library)
+			sc, pc, err := s.LoadScenario(e.Name, opt.Library)
 			if err != nil {
 				runs[i] = run{err: err}
 				return
@@ -269,7 +271,7 @@ func (s *Suite) Run(ctx context.Context, out string, opt Options) (*Verdict, err
 			v.Checks = append(v.Checks, s.judge(iv))
 		}
 		if e.Golden && !pcs[i] {
-			rel := filepath.Join("golden", e.Name+".ndjson")
+			rel := filepath.Join(s.Goldens, e.Name+".ndjson")
 			g := golden.Check(e.Name, filepath.Join(s.dir(), rel), filepath.Join(Dir, s.Manifest.Target, rel), r.lines, int64(s.Manifest.GoldenToleranceMs*1000), opt.UpdateGolden)
 			res := Result{Kind: KindGolden, Scenario: e.Name, Name: "golden", Golden: &g}
 			switch g.Status {
@@ -314,7 +316,7 @@ func (s *Suite) Run(ctx context.Context, out string, opt Options) (*Verdict, err
 		v.Checks = append(v.Checks, s.replay(ctx, r, base[r.Scenario], opt))
 	}
 	finish(v)
-	if commit := commitOf(fw); commit != "" {
+	if commit := CommitOf(fw); commit != "" {
 		v.Commit = commit
 	}
 	return v, write(out, v)
@@ -359,7 +361,7 @@ func (s *Suite) replay(ctx context.Context, r Replay, lockLines []scenario.Line,
 	if err != nil {
 		return fail("patch_failed", err.Error())
 	}
-	sc, pc, err := s.loadScenario(r.Scenario, opt.Library)
+	sc, pc, err := s.LoadScenario(r.Scenario, opt.Library)
 	if err != nil {
 		return fail("run_failed", err.Error())
 	}
@@ -432,8 +434,8 @@ func finish(v *Verdict) {
 	}
 }
 
-// commitOf reads the commit from the firmware's build record.
-func commitOf(fw string) string {
+// CommitOf reads the commit from the firmware's build record.
+func CommitOf(fw string) string {
 	b, err := os.ReadFile(filepath.Join(filepath.Dir(fw), "build-record.txt"))
 	if err != nil {
 		return ""

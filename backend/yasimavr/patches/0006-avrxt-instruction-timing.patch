@@ -1,0 +1,295 @@
+diff --git a/bindings/src/lib_core/core/config.sip b/bindings/src/lib_core/core/config.sip
+index 19dcad1..43519cf 100644
+--- a/bindings/src/lib_core/core/config.sip
++++ b/bindings/src/lib_core/core/config.sip
+@@ -28,7 +28,8 @@ struct CoreConfiguration {
+ 
+     enum Attributes /BaseType=IntFlag/ {
+         ExtendedAddressing = 0x01,
+-        ClearGIEOnInt = 0x02
++        ClearGIEOnInt = 0x02,
++        AVRxtTiming = 0x04
+     };
+ 
+     uint32_t            attributes;
+diff --git a/lib_core/src/core/sim_config.h b/lib_core/src/core/sim_config.h
+index 3d48feb..985098b 100644
+--- a/lib_core/src/core/sim_config.h
++++ b/lib_core/src/core/sim_config.h
+@@ -40,7 +40,9 @@ struct CoreConfiguration {
+         //Set if flash addresses use more than 16 bits
+         ExtendedAddressing = 0x01,
+         //Set if the Global Interrupt Enable bit is cleared automatically on interrupt routine
+-        ClearGIEOnInt = 0x02
++        ClearGIEOnInt = 0x02,
++        //Set if instructions and interrupt entry take the cycles of the AVRxt core
++        AVRxtTiming = 0x04
+     };
+ 
+     uint32_t                attributes;     //OR'ed value of Attributes flags
+diff --git a/lib_core/src/core/sim_core.cpp b/lib_core/src/core/sim_core.cpp
+index baf92d9..d7d9682 100644
+--- a/lib_core/src/core/sim_core.cpp
++++ b/lib_core/src/core/sim_core.cpp
+@@ -149,6 +149,8 @@ void Core::reset()
+  */
+ int Core::exec_cycle()
+ {
++    int cycles = 0;
++
+     //Check if we have a interrupt request and if we can handle it
+     if (m_intrctl->cpu_has_irq() && !m_int_inhib_counter) {
+         InterruptController::IRQ_t irq = m_intrctl->cpu_get_irq();
+@@ -163,6 +165,9 @@ int Core::exec_cycle()
+             //Clear the GIE flag if allowed by the core options
+             if (m_config.attributes & CoreConfiguration::ClearGIEOnInt)
+                 m_sreg[SREG_I] = 0;
++            //Storing the PC takes 2 cycles, or 3 for a 22-bits PC
++            if (use_avrxt_timing())
++                cycles = use_extended_addressing() ? 3 : 2;
+         }
+     }
+ 
+@@ -172,7 +177,7 @@ int Core::exec_cycle()
+         m_int_inhib_counter--;
+ 
+     //Executes one instruction and returns the number of clock cycles spent
+-    int cycles = run_instruction();
++    cycles += run_instruction();
+ 
+     return cycles;
+ }
+diff --git a/lib_core/src/core/sim_core.h b/lib_core/src/core/sim_core.h
+index 0ba16df..7ba7c0e 100644
+--- a/lib_core/src/core/sim_core.h
++++ b/lib_core/src/core/sim_core.h
+@@ -209,6 +209,11 @@ protected:
+         return m_config.attributes & CoreConfiguration::ExtendedAddressing;
+     }
+ 
++    inline bool use_avrxt_timing() const
++    {
++        return m_config.attributes & CoreConfiguration::AVRxtTiming;
++    }
++
+     //===== Debugging management (used by DeviceDebugProbe) =====
+ 
+     //Debug probe access to memory data in blocks
+diff --git a/lib_core/src/core/sim_cpu.cpp b/lib_core/src/core/sim_cpu.cpp
+index 10648a2..cc623ba 100644
+--- a/lib_core/src/core/sim_cpu.cpp
++++ b/lib_core/src/core/sim_cpu.cpp
+@@ -508,7 +508,8 @@ cycle_count_t Core::run_instruction()
+                         TRACE_OP("ld r%d, (Z+%d[%04x])=[%02x]", d, q, z+q, vd);
+                         CPU_WRITE_GPREG(d, vd);
+                     }
+-                    cycle += 1; // 2 cycles, 3 for tinyavr
++                    if (!(opcode & 0x0200) || !use_avrxt_timing())
++                        cycle++; // 2 cycles, 1 for a store on AVRxt
+                 }   break;
+                 case 0xa008:
+                 case 0x8008: {  // LD (LDD) -- Load Indirect using Y -- 10q0 qqsd dddd yqqq
+@@ -523,7 +524,8 @@ cycle_count_t Core::run_instruction()
+                         TRACE_OP("ld r%d, (Y+%d[%04x])=[%02x]", d, q, y+q, vd);
+                         CPU_WRITE_GPREG(d, vd);
+                     }
+-                    cycle += 1; // 2 cycles, 3 for tinyavr
++                    if (!(opcode & 0x0200) || !use_avrxt_timing())
++                        cycle++; // 2 cycles, 1 for a store on AVRxt
+                 }   break;
+                 default: INVALID_OPCODE;
+             }
+@@ -606,7 +608,7 @@ cycle_count_t Core::run_instruction()
+                     cpu_push_flash_addr(new_pc >> 1);
+                     new_pc = z << 1;
+                     TRACE_OP("%sicall Z[%04x] SP[%04x]", (e ? "e" : ""), z << 1, read_sp());
+-                    cycle += use_extended_addressing() ? 3 : 2;
++                    cycle += (use_avrxt_timing() ? 1 : 2) + (use_extended_addressing() ? 1 : 0);
+                     TRACE_CALL;
+                 }   break;
+                 case 0x9518:    // RETI -- Return from Interrupt -- 1001 0101 0001 1000
+@@ -647,7 +649,7 @@ cycle_count_t Core::run_instruction()
+                             uint8_t v = cpu_read_data(x);
+                             TRACE_OP("lds r%d[%02x], 0x%04x", d, v, x);
+                             CPU_WRITE_GPREG(d, v);
+-                            cycle++; // 2 cycles
++                            cycle += use_avrxt_timing() ? 2 : 1; // 2 cycles, 3 on AVRxt
+                         }   break;
+                         case 0x9005:
+                         case 0x9004: {  // LPM -- Load Program Memory -- 1001 000d dddd 01oo
+@@ -721,7 +723,8 @@ cycle_count_t Core::run_instruction()
+                             get_vd5(opcode);
+                             uint16_t x = get_r16le(R_X);
+                             TRACE_OP("st %sX[%04x]%s, r%d[%02x] ", op == 2 ? "--" : "", x, op == 1 ? "++" : "", d, vd);
+-                            cycle++; // 2 cycles, except tinyavr
++                            if (!use_avrxt_timing())
++                                cycle++; // 2 cycles, 1 on AVRxt
+                             if (op == 2) x--;
+                             cpu_write_data(x, vd);
+                             if (op == 1) x++;
+@@ -746,7 +749,8 @@ cycle_count_t Core::run_instruction()
+                             get_vd5(opcode);
+                             uint16_t y = get_r16le(R_Y);
+                             TRACE_OP("st %sY[%04x]%s, r%d[%02x] ", op == 2 ? "--" : "", y, op == 1 ? "++" : "", d, vd);
+-                            cycle++;
++                            if (!use_avrxt_timing())
++                                cycle++; // 2 cycles, 1 on AVRxt
+                             if (op == 2) y--;
+                             cpu_write_data(y, vd);
+                             if (op == 1) y++;
+@@ -779,7 +783,8 @@ cycle_count_t Core::run_instruction()
+                             get_vd5(opcode);
+                             uint16_t z = get_r16le(R_Z);
+                             TRACE_OP("st %sZ[%04x]%s, r%d[%02x] ", op == 2 ? "--" : "", z, op == 1 ? "++" : "", d, vd);
+-                            cycle++; // 2 cycles, except tinyavr
++                            if (!use_avrxt_timing())
++                                cycle++; // 2 cycles, 1 on AVRxt
+                             if (op == 2) z--;
+                             cpu_write_data(z, vd);
+                             if (op == 1) z++;
+@@ -809,7 +814,8 @@ cycle_count_t Core::run_instruction()
+                             cpu_write_data(sp, vd);
+                             write_sp(sp - 1);
+                             TRACE_OP("push r%d[%02x] SP[%04x]", d, vd, sp - 1);
+-                            cycle++;
++                            if (!use_avrxt_timing())
++                                cycle++; // 2 cycles, 1 on AVRxt
+                         }   break;
+                         case 0x9400: {  // COM -- One's Complement -- 1001 010d dddd 0000
+                             get_vd5(opcode);
+@@ -889,7 +895,7 @@ cycle_count_t Core::run_instruction()
+                             cpu_push_flash_addr((new_pc >> 1) + 1);
+                             new_pc = a << 1;
+                             TRACE_OP("call 0x%04x SP[%04x]", new_pc, read_sp());
+-                            cycle += 3 + (use_extended_addressing() ? 1 : 0);
++                            cycle += (use_avrxt_timing() ? 2 : 3) + (use_extended_addressing() ? 1 : 0);
+                             TRACE_CALL;
+                         }   break;
+ 
+@@ -921,7 +927,8 @@ cycle_count_t Core::run_instruction()
+                                     uint8_t res = va & ~mask;
+                                     TRACE_OP("cbi r%d[%04x], 0x%02x = 0x%02x", a, va, mask, res);
+                                     cpu_write_ioreg(a, res);
+-                                    cycle++;
++                                    if (!use_avrxt_timing())
++                                        cycle++; // 2 cycles, 1 on AVRxt
+                                 }   break;
+                                 case 0x9900: {  // SBIC -- Skip if Bit in I/O Register is Cleared -- 1001 1001 AAAA Abbb
+                                     get_a5_b3mask(opcode);
+@@ -942,7 +949,8 @@ cycle_count_t Core::run_instruction()
+                                     uint8_t res = va | mask;
+                                     TRACE_OP("sbi r%d[%04x], 0x%02x = %02x", a, va, mask, res);
+                                     cpu_write_ioreg(a, res);
+-                                    cycle++;
++                                    if (!use_avrxt_timing())
++                                        cycle++; // 2 cycles, 1 on AVRxt
+                                 }   break;
+                                 case 0x9b00: {  // SBIS -- Skip if Bit in I/O Register is Set -- 1001 1011 AAAA Abbb
+                                     get_a5_b3mask(opcode);
+@@ -1009,7 +1017,7 @@ cycle_count_t Core::run_instruction()
+             get_o12(opcode);
+             cpu_push_flash_addr(new_pc >> 1);
+             TRACE_OP("rcall .%+d [%04x] SP[%04x]", o, new_pc + o, read_sp());
+-            cycle += 3 + (use_extended_addressing() ? 1 : 0);
++            cycle += (use_avrxt_timing() ? 1 : 3) + (use_extended_addressing() ? 1 : 0);
+             new_pc = (new_pc + o) % m_config.flashsize;
+             // 'rcall .1' is used as a cheap "push 16 bits of room on the stack"
+             if (o != 0)
+diff --git a/py/yasimavr/device_library/builders/_base.py b/py/yasimavr/device_library/builders/_base.py
+index 50d1554..95c6627 100644
+--- a/py/yasimavr/device_library/builders/_base.py
++++ b/py/yasimavr/device_library/builders/_base.py
+@@ -197,7 +197,8 @@ class PeripheralConfigBuilder:
+ 
+ _core_attrs_map = {
+     'ExtendedAddressing': 'extended_addressing',
+-    'ClearGIEOnInt': 'clear_GIE_on_int'
++    'ClearGIEOnInt': 'clear_GIE_on_int',
++    'AVRxtTiming': 'AVRxt_timing'
+ }
+ 
+ def get_core_attributes(dev_desc):
+diff --git a/py/yasimavr/device_library/configs/### device config template ###.yml b/py/yasimavr/device_library/configs/### device config template ###.yml
+index 29eea73..0887e9b 100644
+--- a/py/yasimavr/device_library/configs/### device config template ###.yml	
++++ b/py/yasimavr/device_library/configs/### device config template ###.yml	
+@@ -65,6 +65,7 @@ memory:
+ core:
+     extended_addressing: yes
+     clear_GIE_on_int: no
++    AVRxt_timing: yes
+ 
+ #Definition of factory values for the fuses and lock bits
+ fuses:
+diff --git a/py/yasimavr/device_library/configs/AVR/atmega48-88-168-328/atmegaxx8.yml b/py/yasimavr/device_library/configs/AVR/atmega48-88-168-328/atmegaxx8.yml
+index 556ffbd..a722fdf 100644
+--- a/py/yasimavr/device_library/configs/AVR/atmega48-88-168-328/atmegaxx8.yml
++++ b/py/yasimavr/device_library/configs/AVR/atmega48-88-168-328/atmegaxx8.yml
+@@ -28,6 +28,7 @@ architecture: AVR
+ core:
+     extended_addressing: no
+     clear_GIE_on_int: yes
++    AVRxt_timing: no
+ 
+ access:
+     lsb_first_on_write: yes
+diff --git a/py/yasimavr/device_library/configs/AVR/attiny24-44-84/attinyx4.yml b/py/yasimavr/device_library/configs/AVR/attiny24-44-84/attinyx4.yml
+index e6dd417..febb8c0 100644
+--- a/py/yasimavr/device_library/configs/AVR/attiny24-44-84/attinyx4.yml
++++ b/py/yasimavr/device_library/configs/AVR/attiny24-44-84/attinyx4.yml
+@@ -28,6 +28,7 @@ architecture: AVR
+ core:
+     extended_addressing: no
+     clear_GIE_on_int: yes
++    AVRxt_timing: no
+ 
+ fuses:
+     size: 3
+diff --git a/py/yasimavr/device_library/configs/XT/atmega0-series/atmega-0series.yml b/py/yasimavr/device_library/configs/XT/atmega0-series/atmega-0series.yml
+index b37d762..ee15f07 100644
+--- a/py/yasimavr/device_library/configs/XT/atmega0-series/atmega-0series.yml
++++ b/py/yasimavr/device_library/configs/XT/atmega0-series/atmega-0series.yml
+@@ -27,6 +27,7 @@ architecture: XT
+ core:
+     extended_addressing: no
+     clear_GIE_on_int: no
++    AVRxt_timing: yes
+ 
+ fuses:
+     size: 11
+diff --git a/py/yasimavr/device_library/configs/XT/attiny0-series/attiny-0series.yml b/py/yasimavr/device_library/configs/XT/attiny0-series/attiny-0series.yml
+index 6674699..9a197b3 100644
+--- a/py/yasimavr/device_library/configs/XT/attiny0-series/attiny-0series.yml
++++ b/py/yasimavr/device_library/configs/XT/attiny0-series/attiny-0series.yml
+@@ -28,6 +28,7 @@ architecture: XT
+ core:
+     extended_addressing: no
+     clear_GIE_on_int: no
++    AVRxt_timing: yes
+ 
+ fuses:
+     size: 11
+diff --git a/py/yasimavr/device_library/configs/XT/attiny1-series/attiny-1series.yml b/py/yasimavr/device_library/configs/XT/attiny1-series/attiny-1series.yml
+index 63fe1ff..03a85fe 100644
+--- a/py/yasimavr/device_library/configs/XT/attiny1-series/attiny-1series.yml
++++ b/py/yasimavr/device_library/configs/XT/attiny1-series/attiny-1series.yml
+@@ -28,6 +28,7 @@ architecture: XT
+ core:
+     extended_addressing: no
+     clear_GIE_on_int: no
++    AVRxt_timing: yes
+ 
+ fuses:
+     size: 11
+diff --git a/py/yasimavr/device_library/configs/XT/attiny2-series/attiny-2series.yml b/py/yasimavr/device_library/configs/XT/attiny2-series/attiny-2series.yml
+index 90132b6..a383532 100644
+--- a/py/yasimavr/device_library/configs/XT/attiny2-series/attiny-2series.yml
++++ b/py/yasimavr/device_library/configs/XT/attiny2-series/attiny-2series.yml
+@@ -29,6 +29,7 @@ architecture: XT
+ core:
+     extended_addressing: no
+     clear_GIE_on_int: no
++    AVRxt_timing: yes
+ 
+ fuses:
+     size: 11

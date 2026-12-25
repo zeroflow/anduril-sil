@@ -1,8 +1,10 @@
 name: setup
 description: >-
   Check out the Anduril fork commit pinned in anduril.lock into anduril/ and
-  the simavr commit pinned in simavr.lock into simavr/, install the Atmel DFP
-  (cached) and avr-gcc, set up Go and export ANDURIL_DIR and SIMAVR_DIR.
+  the emulator commits pinned in simavr.lock and yasimavr.lock into simavr/ and
+  yasimavr/, install the Atmel DFP (cached), avr-gcc and what yasimavr needs to
+  build, restore a built yasimavr, set up Go and export ANDURIL_DIR, SIMAVR_DIR
+  and YASIMAVR_DIR.
 runs:
   using: composite
   steps:
@@ -10,7 +12,7 @@ runs:
       id: lock
       shell: bash
       run: |
-        for name in anduril simavr; do
+        for name in anduril simavr yasimavr; do
           url=$(sed -n 's/^url = //p' "$name.lock")
           commit=$(sed -n 's/^commit = //p' "$name.lock")
           if [ -z "$url" ] || [ -z "$commit" ]; then
@@ -38,11 +40,26 @@ runs:
         ref: ${{ steps.lock.outputs.simavr-commit }}
         path: simavr
 
-    - name: Install the AVR toolchain
+    - name: Check out yasimavr
+      uses: actions/checkout@v7
+      with:
+        repository: ${{ steps.lock.outputs.yasimavr-repository }}
+        ref: ${{ steps.lock.outputs.yasimavr-commit }}
+        path: yasimavr
+
+    - name: Install the AVR toolchain and the prerequisites of yasimavr
       shell: bash
       run: |
         sudo apt-get -qqy update
-        sudo apt-get -qqy install gcc-avr avr-libc
+        sudo apt-get -qqy install gcc-avr avr-libc g++ python3-dev python3-venv libelf-dev
+
+    # backend/yasimavr/build.sh checks the content itself and builds yasimavr
+    # when it does not fit, for example after a new Python on the runner
+    - name: Cache the built yasimavr
+      uses: actions/cache@v6
+      with:
+        path: build/yasimavr
+        key: yasimavr-${{ runner.os }}-${{ hashFiles('yasimavr.lock', 'backend/yasimavr/patches/*.patch', 'backend/yasimavr/requirements.txt', 'backend/yasimavr/build.sh') }}
 
     - name: Cache the Atmel DFP
       id: dfp
@@ -70,3 +87,4 @@ runs:
       run: |
         echo "ANDURIL_DIR=$GITHUB_WORKSPACE/anduril" >> "$GITHUB_ENV"
         echo "SIMAVR_DIR=$GITHUB_WORKSPACE/simavr" >> "$GITHUB_ENV"
+        echo "YASIMAVR_DIR=$GITHUB_WORKSPACE/yasimavr" >> "$GITHUB_ENV"

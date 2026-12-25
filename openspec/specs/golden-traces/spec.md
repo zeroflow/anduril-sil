@@ -91,3 +91,21 @@ that a channel holds for less than 100 us SHALL be left out on both sides.
 - **GIVEN** the same target, and two writes to one channel that share a sim time in the golden and are 1 us apart in the run
 - **WHEN** the suite runs
 - **THEN** the golden matches
+
+### Requirement: Goldens per backend
+
+A target with two backends SHALL have separate goldens for each. A run SHALL
+compare with, and update, only the goldens of its own backend. The goldens of
+the AVR backend SHALL use a time tolerance. The report SHALL give each
+golden's path.
+
+#### Scenario: Update one backend
+
+- **WHEN** `asil check --target fireflies/lume-x1/attiny1616 --backend avr --update-golden` runs
+- **THEN** no golden of the host build changes
+
+#### Scenario: Small firmware change
+
+- **GIVEN** a firmware change that adds a few instructions and changes no behaviour
+- **WHEN** the X4 suite runs on both backends
+- **THEN** every golden matches without an update

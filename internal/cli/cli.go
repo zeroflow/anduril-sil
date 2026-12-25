@@ -40,17 +40,18 @@ const envInstance = "ASIL_INSTANCE"
 type CLI struct {
 	Quiet bool `help:"Write nothing to stderr on success." short:"q"`
 
-	Up     UpCmd     `cmd:"" help:"Build the firmware and start an instance; returns after the firmware's handshake."`
-	Down   DownCmd   `cmd:"" help:"Stop an instance (stopped:false when it was not running)."`
-	Status StatusCmd `cmd:"" help:"Print an instance's status."`
-	List   ListCmd   `cmd:"" help:"List the live instances."`
-	Set    SetCmd    `cmd:"" help:"Set inputs (button, vbat, temp; ambient with a plant) at one sim time: asil set vbat=3.2 temp=45."`
-	Press  PressCmd  `cmd:"" help:"Press the button in click notation: NC (N clicks) or NH (N-1 clicks and a hold), N 1..20."`
-	Step   StepCmd   `cmd:"" help:"Advance sim time of a manual instance (Go duration: 8s, 100ms)."`
-	Watch  WatchCmd  `cmd:"" help:"Follow an instance as NDJSON: a snapshot line, one line per event, a stopped line."`
-	Run    RunCmd    `cmd:"" help:"Run a scenario file against a firmware without an instance; the trace goes to --trace."`
-	Check  CheckCmd  `cmd:"" help:"Run a target's suite: scenarios, invariants, goldens, known issues and bug replays; reports go to --out."`
-	Serve  ServeCmd  `cmd:"" hidden:"" help:"Run the supervisor of an instance (started by up)."`
+	Up      UpCmd      `cmd:"" help:"Build the firmware and start an instance; returns after the firmware's handshake."`
+	Down    DownCmd    `cmd:"" help:"Stop an instance (stopped:false when it was not running)."`
+	Status  StatusCmd  `cmd:"" help:"Print an instance's status."`
+	List    ListCmd    `cmd:"" help:"List the live instances."`
+	Set     SetCmd     `cmd:"" help:"Set inputs (button, vbat, temp; ambient with a plant) at one sim time: asil set vbat=3.2 temp=45."`
+	Press   PressCmd   `cmd:"" help:"Press the button in click notation: NC (N clicks) or NH (N-1 clicks and a hold), N 1..20."`
+	Step    StepCmd    `cmd:"" help:"Advance sim time of a manual instance (Go duration: 8s, 100ms)."`
+	Watch   WatchCmd   `cmd:"" help:"Follow an instance as NDJSON: a snapshot line, one line per event, a stopped line."`
+	Run     RunCmd     `cmd:"" help:"Run a scenario file against a firmware without an instance; the trace goes to --trace."`
+	Check   CheckCmd   `cmd:"" help:"Run a target's suite: scenarios, invariants, goldens, known issues and bug replays; reports go to --out."`
+	Compare CompareCmd `cmd:"" help:"Run a target's scenarios on the host build and on the AVR image and compare the traces; report and traces go to --out."`
+	Serve   ServeCmd   `cmd:"" hidden:"" help:"Run the supervisor of an instance (started by up)."`
 }
 
 // runEnv is what every command's Run gets.
@@ -263,6 +264,7 @@ type UpCmd struct {
 	Name string `arg:"" optional:"" help:"Instance name."`
 	InstanceFlag
 	Target      string   `default:"hank/emisar-d3aa" help:"Firmware target (fake: the fork's test firmware)."`
+	Backend     string   `help:"Backend: host or avr (default: host where the target has it)."`
 	FW          string   `name:"fw" help:"Use this firmware binary instead of building --target."`
 	Manual      bool     `help:"Manual time: sim time moves only on step and press."`
 	Speed       float64  `default:"1" help:"Real-time speed factor (0.01 to 1000)."`
@@ -293,7 +295,7 @@ func (c *UpCmd) Run(env *runEnv) error {
 		return err
 	}
 	res, err := lifecycle.Up(env.context, lifecycle.UpOptions{
-		Name: name, Target: c.Target, FW: c.FW, Manual: c.Manual, Speed: c.Speed,
+		Name: name, Target: c.Target, Backend: c.Backend, FW: c.FW, Manual: c.Manual, Speed: c.Speed,
 		Plant: c.Plant, Battery: c.Battery, SOC: c.SOC, Ambient: c.Ambient,
 		VBat: c.VBat, Temp: c.Temp, FreshEEPROM: c.FreshEEPROM, WallLimitS: int((ms + 999) / 1000),
 	})

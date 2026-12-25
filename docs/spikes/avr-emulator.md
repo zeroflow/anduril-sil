@@ -77,9 +77,8 @@ Test: a real attiny1634 light with factory reset, off, 3C.
 
 ## yasimavr 0.2.0 for the attiny1616 (X4, 0461)
 
-The unmodified firmware boots, sets the DAC and reaches the off state, but
-the RTC periodic interrupt never fires (0 in 1 s of simulated time; the ADC
-interrupt does), so the UI has no clock. Cause not investigated.
+The unmodified firmware boots, but the RTC periodic interrupt never fires, so
+the UI has no clock. Solved in a later spike: [yasimavr-x4.md](yasimavr-x4.md).
 `yasim_probe.py`. avr32dd20 is not supported by either emulator.
 
 ## Limits

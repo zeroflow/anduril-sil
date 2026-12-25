@@ -1,0 +1,26 @@
+diff --git a/py/yasimavr/device_library/builders/dev_tiny_1series.py b/py/yasimavr/device_library/builders/dev_tiny_1series.py
+index 2c15530..67b76df 100644
+--- a/py/yasimavr/device_library/builders/dev_tiny_1series.py
++++ b/py/yasimavr/device_library/builders/dev_tiny_1series.py
+@@ -42,8 +42,6 @@ class dev_tiny_1series(XT_BaseDevice):
+             'NVMCTRL',
+             'MISC',
+             'PORTA',
+-            'PORTB',
+-            'PORTC',
+             'PORTMUX',
+             'RTC',
+             'TCA0',
+diff --git a/py/yasimavr/device_library/configs/XT/attiny1-series/attiny-1series-himem.yml b/py/yasimavr/device_library/configs/XT/attiny1-series/attiny-1series-himem.yml
+index af0d218..1e33cdd 100644
+--- a/py/yasimavr/device_library/configs/XT/attiny1-series/attiny-1series-himem.yml
++++ b/py/yasimavr/device_library/configs/XT/attiny1-series/attiny-1series-himem.yml
+@@ -131,6 +131,8 @@ peripherals:
+                 0x1E: [ DAC, 1 ]
+                 0x1F: Zero
+             vref_channel: 2
++            iv_resready: ADC1_RESRDY
++            iv_wincmp: ADC1_WCOMP
+ 
+     ACP0:
+         class: ACP

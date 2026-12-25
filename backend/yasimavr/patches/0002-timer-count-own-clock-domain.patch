@@ -1,0 +1,98 @@
+diff --git a/lib_core/src/core/sim_cycle_timer.cpp b/lib_core/src/core/sim_cycle_timer.cpp
+index 36e9194..584d77b 100644
+--- a/lib_core/src/core/sim_cycle_timer.cpp
++++ b/lib_core/src/core/sim_cycle_timer.cpp
+@@ -248,7 +248,16 @@ CycleManager::~CycleManager()
+  */
+ double CycleManager::elapsed_time() const
+ {
+-    return m_ref_time + (m_cycle - m_ref_cycle) / m_ref_clk_freq;
++    return elapsed_time(m_cycle);
++}
++
++/**
++ * Same as elapsed_time() for another cycle, which must not be before the last
++ * change of the reference frequency.
++ */
++double CycleManager::elapsed_time(cycle_count_t when) const
++{
++    return m_ref_time + (when - m_ref_cycle) / m_ref_clk_freq;
+ }
+ 
+ /**
+diff --git a/lib_core/src/core/sim_cycle_timer.h b/lib_core/src/core/sim_cycle_timer.h
+index f7d2fa8..1b4a047 100644
+--- a/lib_core/src/core/sim_cycle_timer.h
++++ b/lib_core/src/core/sim_cycle_timer.h
+@@ -51,6 +51,7 @@ public:
+     void init(CycleManager& manager, sim_id_t clock_domain = "CPU");
+ 
+     inline CycleManager* manager() const { return m_manager; }
++    inline sim_id_t clock_domain() const { return m_clock_domain; }
+ 
+     void delay(cycle_count_t count);
+     void delay_s(double secs);
+@@ -158,6 +159,7 @@ public:
+     void increment_cycle(cycle_count_t count);
+ 
+     double elapsed_time() const;
++    double elapsed_time(cycle_count_t when) const;
+ 
+     void process_timers();
+ 
+diff --git a/lib_core/src/ioctrl_common/sim_timer.cpp b/lib_core/src/ioctrl_common/sim_timer.cpp
+index ac86efc..13735ce 100644
+--- a/lib_core/src/ioctrl_common/sim_timer.cpp
++++ b/lib_core/src/ioctrl_common/sim_timer.cpp
+@@ -23,6 +23,8 @@
+ 
+ #include "sim_timer.h"
+ 
++#include <cmath>
++
+ YASIMAVR_USING_NAMESPACE
+ 
+ 
+@@ -38,6 +40,8 @@ PrescaledTimer::PrescaledTimer()
+ ,m_paused(false)
+ ,m_updating(false)
+ ,m_update_cycle(0)
++,m_update_time(0.0)
++,m_cycle_rem(0.0)
+ ,m_parent_timer(nullptr)
+ {}
+ 
+@@ -176,7 +180,19 @@ void PrescaledTimer::update_timer(cycle_count_t when)
+ 
+     //Checking for dt != 0 ensures ticks are generated only once
+     if (dt > 0) {
+-        process_cycles(dt);
++        if (!(clock_domain() == CycleManager::ReferenceDomain)) {
++            //'when' counts cycles of the reference domain: convert the time since the last
++            //update into cycles of our own clock and keep the fraction. The time takes
++            //changes of the reference frequency into account.
++            double now = manager()->elapsed_time(when);
++            m_cycle_rem += (now - m_update_time) * manager()->domain_frequency(clock_domain());
++            m_update_time = now;
++            dt = (cycle_count_t) std::floor(m_cycle_rem + 1e-6);
++            if (dt < 0) dt = 0;
++            m_cycle_rem -= dt;
++        }
++        if (dt)
++            process_cycles(dt);
+         //Remember the update cycle number for the next update
+         m_update_cycle = when;
+     }
+diff --git a/lib_core/src/ioctrl_common/sim_timer.h b/lib_core/src/ioctrl_common/sim_timer.h
+index 44f41aa..0e4f3ba 100644
+--- a/lib_core/src/ioctrl_common/sim_timer.h
++++ b/lib_core/src/ioctrl_common/sim_timer.h
+@@ -112,6 +112,8 @@ private:
+     bool m_paused;                      //Boolean indicating if the timer is paused
+     bool m_updating;                    //Boolean used to avoid infinite updating reentrance
+     cycle_count_t m_update_cycle;       //Cycle number of the last update
++    double m_update_time;               //Time of the last update, in seconds (other clock domains)
++    double m_cycle_rem;                 //Fraction of a domain cycle not processed yet
+     Signal m_signal;                    //Signal raised for processing ticks
+ 
+     //***** Timer chain management *****

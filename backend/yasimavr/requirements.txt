@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# What builds and runs yasimavr, pinned by version and hash (wheels for
+# Python 3.10 to 3.14 on x86-64). build.sh installs them from PyPI into the
+# venv of the emulator build.
+packaging==26.4 \
+    --hash=sha256:81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2
+setuptools==84.2.1 \
+    --hash=sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2
+wheel==0.48.0 \
+    --hash=sha256:3217dcc807155e45db462d7ef2431f5ddda0d7273b700d05a67b271ceb1287ab
+sip==6.17.5 \
+    --hash=sha256:c59a8a12a59a759b7c4407c4ad47610a92e374e5994dc19bf85e6f5e8ff350b5
+PyYAML==6.0.5 \
+    --hash=sha256:b8af7b47814023c0a0be0a7d33e1d33100c02d11a3adbd77c04eb9e1d25c32b6 \
+    --hash=sha256:de71486f7196b2a0300b1df9688baefd98f4795ef18d9b67d0b284a62bec6fae \
+    --hash=sha256:16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426 \
+    --hash=sha256:7ff4001d34d9ff63ad938638843db68848258d6c7f5d3590b2fd95ace847002e \
+    --hash=sha256:33a42822785818bfb7622680a044ac602ff6552c4fd42b126d6ffeee0829e041
+pyvcd==0.5.3 \
+    --hash=sha256:7a59cb9546c18c04db767f9a37621fb41066909883f98d7f619c2d824c9af32f

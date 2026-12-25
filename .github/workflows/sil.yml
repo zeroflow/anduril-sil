@@ -1,5 +1,6 @@
 # SiL bench CI (design D11): unit and end-to-end tests, then the suite of
-# every target in the matrix with its reports as artifact and job summary.
+# every target and backend in the matrix with its reports as artifact and job
+# summary, and the comparison of the two backends of the X4 Stellar.
 name: sil
 
 on:
@@ -28,7 +29,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [hank/emisar-d3aa, fireflies/lume-x1/attiny1616, hank/emisar-d4k-3ch]
+        include:
+          - { target: hank/emisar-d3aa, backend: host }
+          - { target: fireflies/lume-x1/attiny1616, backend: host }
+          - { target: fireflies/lume-x1/attiny1616, backend: avr }
+          - { target: hank/emisar-d4k-3ch, backend: avr }
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -36,11 +41,13 @@ jobs:
         id: name
         env:
           TARGET: ${{ matrix.target }}
-        run: echo "artifact=sil-${TARGET//\//-}" >> "$GITHUB_OUTPUT"
+          BACKEND: ${{ matrix.backend }}
+        run: echo "artifact=sil-${TARGET//\//-}-$BACKEND" >> "$GITHUB_OUTPUT"
       - name: asil check
         env:
           TARGET: ${{ matrix.target }}
-        run: go run ./cmd/asil check --target "$TARGET" --out sil-out
+          BACKEND: ${{ matrix.backend }}
+        run: go run ./cmd/asil check --target "$TARGET" --backend "$BACKEND" --out sil-out
       - name: Job summary
         if: always()
         run: |
@@ -55,4 +62,28 @@ jobs:
         with:
           name: ${{ steps.name.outputs.artifact }}
           path: sil-out/
+          if-no-files-found: warn
+
+  # is the fast host build close enough to the real AVR image?
+  compare:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: asil compare
+        run: go run ./cmd/asil compare --target fireflies/lume-x1/attiny1616 --out compare-out
+      - name: Job summary
+        if: always()
+        run: |
+          if [ -f compare-out/summary.md ]; then
+            cat compare-out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "asil compare wrote no summary (it failed before the runs); see the step log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: compare-fireflies-lume-x1-attiny1616
+          path: compare-out/
           if-no-files-found: warn

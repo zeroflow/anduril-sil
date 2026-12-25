@@ -19,6 +19,7 @@ type RunCmd struct {
 	Scenario  string `arg:"" help:"Scenario file (the scenario driver's JSON format)."`
 	Trace     string `required:"" help:"Write the NDJSON trace to this file."`
 	Target    string `default:"hank/emisar-d3aa" help:"Firmware target to build (fake: the fork's test firmware)."`
+	Backend   string `help:"Backend: host or avr (default: host where the target has it)."`
 	FW        string `name:"fw" help:"Use this firmware binary instead of building --target."`
 	GrantUs   int64  `name:"grant-us" help:"Longest grant in µs (0: grant to the next input change)."`
 	EEPROM    string `name:"eeprom" help:"EEPROM file passed to the firmware (absent: erased, in memory)."`
@@ -37,7 +38,9 @@ type RunResult struct {
 	End    RunEnd `json:"end"`
 	Target string `json:"target"`
 	Commit string `json:"commit"`
-	Trace  string `json:"trace"`
+	// Backend is host or avr, or empty for a --fw binary without a build record.
+	Backend string `json:"backend"`
+	Trace   string `json:"trace"`
 	// Plant is the plant the scenario ran with; null without one.
 	Plant *plant.Summary `json:"plant"`
 }
@@ -50,6 +53,10 @@ func (c *RunCmd) Run(env *runEnv) error {
 	}
 	if c.GrantUs < 0 {
 		return apperr.Failed("invalid_argument", "--grant-us must not be negative", map[string]any{"grant_us": c.GrantUs})
+	}
+	backend, err := lifecycle.ResolveBackend(env.context, c.FW, c.Target, c.Backend)
+	if err != nil {
+		return err
 	}
 	var pc *plant.Config
 	if sc.Plant != nil {
@@ -73,7 +80,7 @@ func (c *RunCmd) Run(env *runEnv) error {
 		return apperr.Infra("internal", "cannot create a temp directory: "+err.Error(), nil)
 	}
 	defer os.RemoveAll(tmp)
-	fw, err := lifecycle.ResolveFirmware(env.context, c.FW, c.Target, filepath.Join(tmp, "build.log"))
+	fw, err := lifecycle.ResolveFirmware(env.context, c.FW, c.Target, backend, filepath.Join(tmp, "build.log"))
 	if err != nil {
 		return err
 	}
@@ -99,7 +106,7 @@ func (c *RunCmd) Run(env *runEnv) error {
 		return apperr.Infra("firmware_start_failed", "the scenario run failed: "+runErr.Error(),
 			map[string]any{"reason": end.Reason, "t": end.T, "status": end.Status, "trace": tracePath})
 	}
-	res := RunResult{End: RunEnd{end.Reason, end.T, end.Status}, Target: hello.Name, Commit: hello.Commit, Trace: tracePath}
+	res := RunResult{End: RunEnd{end.Reason, end.T, end.Status}, Target: hello.Name, Commit: hello.Commit, Backend: backend, Trace: tracePath}
 	if pc != nil {
 		sum := pc.Summary()
 		res.Plant = &sum

@@ -1,0 +1,22 @@
+diff --git a/lib_arch_xt/src/arch_xt_nvm.cpp b/lib_arch_xt/src/arch_xt_nvm.cpp
+index 9240a46..6b53238 100644
+--- a/lib_arch_xt/src/arch_xt_nvm.cpp
++++ b/lib_arch_xt/src/arch_xt_nvm.cpp
+@@ -247,6 +247,8 @@ bool ArchXT_NVM::init(Device& device)
+                                 DEF_REGBIT_B(INTFLAGS, NVMCTRL_EEREADY),
+                                 m_config.iv_eeready);
+ 
++    m_timer.init(*device.cycle_manager());
++
+     //Obtain the pointer to the flash section manager
+     ctlreq_data_t req;
+     if (!device.ctlreq(AVR_IOCTL_CORE, AVR_CTLREQ_CORE_SECTIONS, &req))
+@@ -283,7 +285,7 @@ bool ArchXT_NVM::ctlreq(ctlreq_id_t req, ctlreq_data_t* data)
+ 
+         //Check that the operation is allowed wrt. section access control. If not, crash the device.
+     #ifndef YASIMAVR_NO_ACC_CTRL
+-            if (!m_section_manager->can_write(nvm_req->addr)) {
++            if (nvm_req->nvm == Core::NVM_Flash && !m_section_manager->can_write(nvm_req->addr)) {
+                 device()->logger().err("CPU writing a locked flash address: 0x%04x", nvm_req->addr);
+                 device()->crash(CRASH_ACCESS_REFUSED, "Flash write refused");
+                 nvm_req->result = -1;

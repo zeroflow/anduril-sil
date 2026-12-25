@@ -1,0 +1,36 @@
+--- a/arch/attiny1616.c
++++ b/arch/attiny1616.c
+@@ -42,7 +42,8 @@
+     ADC0.CTRLA = ADC_ENABLE_bm | ADC_FREERUN_bm | ADC_RUNSTBY_bm;
+     // set a INITDLY value because the AVR manual says so (section 30.3.5)
+     // (delay 1st reading until Vref is stable)
+-    ADC0.CTRLD |= ADC_INITDLY_DLY16_gc;
++    ADC0.CTRLD = ADC_INITDLY_DLY16_gc;  // and undo what WDT_inner() sets
++    ADC0.SAMPCTRL = 0;
+     #ifdef USE_VOLTAGE_DIVIDER  // measure an arbitrary pin
+         // result = resolution * Vdiv / 1.1V
+         mcu_set_adc0_vref(VREF_ADC0REFSEL_1V1_gc);  // Set Vbg ref to 1.1V
+@@ -63,7 +64,7 @@
+ }
+ 
+ inline void mcu_adc_sleep_mode() {
+-    set_sleep_mode(SLEEP_MODE_STANDBY);
++    set_sleep_mode(SLEEP_MODE_PWR_DOWN);
+ }
+ 
+ inline void mcu_adc_start_measurement() {
+--- a/fsm/wdt.c
++++ b/fsm/wdt.c
+@@ -54,6 +54,12 @@
+         adc_trigger = 0;  // make sure a measurement will happen
+         adc_active_now = 1;  // use ADC noise reduction sleep mode
+         ADC_on();  // enable ADC voltage measurement functions temporarily
++        // as slow as it goes, from the start each time: 2 results take 12 ms
++        ADC0.CTRLA &= ~(ADC_ENABLE_bm);
++        ADC0.CTRLC = ADC_SAMPCAP_bm | ADC_PRESC_DIV256_gc | ADC_REFSEL_VDDREF_gc;
++        ADC0.CTRLD = ADC_INITDLY_DLY16_gc | ADC_SAMPDLY_gm;
++        ADC0.SAMPCTRL = ADC_SAMPLEN_gm;
++        ADC0.CTRLA |= ADC_ENABLE_bm;
+         #endif
+     }
+     else {  // button handling should only happen while awake

@@ -56,7 +56,7 @@ type jSkipped struct {
 // junit has one case per invariant per scenario, per golden, per replay and
 // per known issue.
 func junit(v *Verdict) []byte {
-	s := jSuite{Name: "sil " + v.Target}
+	s := jSuite{Name: "sil " + v.Target + " " + v.Backend}
 	for _, c := range v.Checks {
 		jc := jCase{Class: c.Kind + "." + orDash(c.Scenario), Name: c.Name}
 		switch c.Status {
@@ -101,7 +101,7 @@ func short(c string) string {
 // goldens an update rewrote.
 func Summary(v *Verdict) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "## SIL %s @ %s\n\n", v.Target, short(v.Commit))
+	fmt.Fprintf(&b, "## SIL %s (%s) @ %s\n\n", v.Target, v.Backend, short(v.Commit))
 	fmt.Fprintf(&b, "| passed | known | failed | not applicable |\n|---:|---:|---:|---:|\n| %d | %d | %d | %d |\n\n",
 		v.Counts.Passed, v.Counts.Known, v.Counts.Failed, v.Counts.NotApplicable)
 	var fails, known []Result

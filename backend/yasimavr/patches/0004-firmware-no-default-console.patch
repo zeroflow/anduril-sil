@@ -1,0 +1,13 @@
+diff --git a/lib_core/src/core/sim_firmware.cpp b/lib_core/src/core/sim_firmware.cpp
+index a8cebe2..67cf0b7 100644
+--- a/lib_core/src/core/sim_firmware.cpp
++++ b/lib_core/src/core/sim_firmware.cpp
+@@ -39,7 +39,7 @@ Firmware::Firmware()
+ :frequency(0)
+ ,vcc(0.0)
+ ,aref(0.0)
+-,console_register(0)
++,console_register(-1)
+ ,m_datasize(0)
+ ,m_bsssize(0)
+ {}

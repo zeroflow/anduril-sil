@@ -56,9 +56,11 @@ const (
 type UpOptions struct {
 	Name   string
 	Target string
-	FW     string
-	Manual bool
-	Speed  float64
+	// Backend is host or avr; empty is the target's default.
+	Backend string
+	FW      string
+	Manual  bool
+	Speed   float64
 	// Plant is auto (the default: on when the target has a light model),
 	// on or none.
 	Plant string
@@ -77,12 +79,14 @@ type UpOptions struct {
 
 // UpResult is what `asil up` prints.
 type UpResult struct {
-	Instance string  `json:"instance"`
-	PID      int     `json:"pid"`
-	Target   string  `json:"target"`
-	Commit   string  `json:"commit"`
-	Mode     string  `json:"mode"`
-	Speed    float64 `json:"speed"`
+	Instance string `json:"instance"`
+	PID      int    `json:"pid"`
+	Target   string `json:"target"`
+	Commit   string `json:"commit"`
+	// Backend is host or avr, or empty for a --fw binary without a build record.
+	Backend string  `json:"backend"`
+	Mode    string  `json:"mode"`
+	Speed   float64 `json:"speed"`
 	// Plant is the plant the instance runs with; null without one.
 	Plant *plant.Summary `json:"plant"`
 }
@@ -225,6 +229,10 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 	if err != nil {
 		return UpResult{}, err
 	}
+	backend, err := ResolveBackend(ctx, o.FW, o.Target, o.Backend)
+	if err != nil {
+		return UpResult{}, err
+	}
 	if err := p.CheckSocketPath(); err != nil {
 		return UpResult{}, err
 	}
@@ -246,12 +254,12 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 	if err := instance.ResetRunDir(p); err != nil {
 		return UpResult{}, err
 	}
-	fw, err := ResolveFirmware(ctx, o.FW, o.Target, p.BuildLog())
+	fw, err := ResolveFirmware(ctx, o.FW, o.Target, backend, p.BuildLog())
 	if err != nil {
 		return UpResult{}, err
 	}
 	vbat, temp := o.fixed()
-	spec := instance.Spec{Schema: 1, Instance: p.Name, Firmware: fw, Target: o.Target, Manual: o.Manual, Speed: o.Speed,
+	spec := instance.Spec{Schema: 1, Instance: p.Name, Firmware: fw, Target: o.Target, Backend: backend, Manual: o.Manual, Speed: o.Speed,
 		VBat: vbat, Temp: temp, WallLimitS: o.WallLimitS, EEPROM: p.EEPROM(), Args: o.Args, Plant: pc}
 	if err := instance.WriteSpec(p, spec); err != nil {
 		return UpResult{}, err
@@ -266,7 +274,7 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 		instance.RemoveRunDir(p)
 		return UpResult{}, err
 	}
-	res := UpResult{Instance: p.Name, PID: srv.cmd.Process.Pid, Target: st.Target, Commit: st.Commit, Mode: st.Mode, Speed: st.Speed}
+	res := UpResult{Instance: p.Name, PID: srv.cmd.Process.Pid, Target: st.Target, Commit: st.Commit, Backend: backend, Mode: st.Mode, Speed: st.Speed}
 	if pc != nil {
 		sum := pc.Summary()
 		res.Plant = &sum
