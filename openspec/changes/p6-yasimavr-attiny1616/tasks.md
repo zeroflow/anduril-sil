@@ -41,11 +41,11 @@ Work on a local branch from `sil-host` in a separate worktree of the fork.
 
 ## 5. X4 suite on the AVR image (golden-traces, bug-replays, sil-suite, D7, D8)
 
-- [ ] 5.1 Run the X4 suite with `--backend avr`. Verify that every default invariant passes and that the aux colour chatter is found as the known issue.
-- [ ] 5.2 Record `golden-avr/`. Verify that a second run is identical, that a build with a few added `nop` instructions still matches, and that a one-value ramp patch fails naming `reg.dac0_data`.
-- [ ] 5.3 Measure the CPU's time awake between two sleep measurements on AVR and write it into the replay's comment next to the 12.1 ms.
-- [ ] 5.4 Replace the sleep voltage patch and replay as in D8. Verify that the replay passes on both backends, and that the patch without the sleep mode change holds the check on both. If the bug does not show on AVR, stop and ask.
-- [ ] 5.5 Add the stepped ramp scenario to the X4 suite with goldens for both backends, and the 16-bit canary as an e2e test. Verify that the host trace is byte-identical with and without the patch and that the AVR image visits other levels. If AVR does not show it, stop and ask.
+- [x] 5.1 Run the X4 suite with `--backend avr`. Verify that every default invariant passes and that the aux colour chatter is found as the known issue.
+- [x] 5.2 Record `golden-avr/`. Verify that a second run is identical, that a build with a few added `nop` instructions still matches, and that a one-value ramp patch fails naming `reg.dac0_data`.
+- [x] 5.3 Measure the CPU's time awake between two sleep measurements on AVR and write it into the replay's comment next to the 12.1 ms.
+- [x] 5.4 Replace the sleep voltage patch and replay as in D8. Verify that the replay passes on both backends, and that the patch without the sleep mode change holds the check on both. If the bug does not show on AVR, stop and ask.
+- [x] 5.5 Add the stepped ramp scenario to the X4 suite with goldens for both backends, and the 16-bit canary as an e2e test. Verify that the host trace is byte-identical with and without the patch and that the AVR image visits other levels. If AVR does not show it, stop and ask.
 
 ## 6. Comparison (backend-comparison, D9)
 

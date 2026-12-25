@@ -15,6 +15,12 @@ golden = true
 name = "ramp-hold"
 golden = true
 
+# 10H leaves the Simple UI. The ramp of the 0461 is stepped by default: 7
+# steps from level 10 to 130. 1C on, 1C off, then hold from off: up and down.
+[[scenario]]
+name = "ramp-stepped"
+golden = true
+
 # 0461 starts in the Simple UI with a ceiling of level 110. 10H leaves it, 2C
 # from off goes to the ramp ceiling (130), 2C while on to full turbo (150).
 # plant-lvp and plant-thermal use the same clicks.

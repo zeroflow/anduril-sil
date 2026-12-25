@@ -1,13 +1,20 @@
-# Upstream 847485c made every MCU measure in "ADC noise reduction" sleep, a
-# mode the attiny1616 does not have: its ADC stood still during sleep, and
-# the voltage colour froze. aa4c627 "made sleep voltage work on attiny1616
-# again" fixed it. The code has moved since and that fix cannot be reverted;
-# the patch re-creates the effect in current sources: the firmware waits for
-# the ADC in power-down.
+# Upstream 847485c describes a voltage measurement that cannot finish while
+# the light sleeps: the CPU sleeps in a mode that stops the ADC and is awake
+# for less time than the measurement takes. The patch makes that condition
+# hold in current sources: it slows the ADC during sleep measurements (1/256
+# clock, longest sample delay and length), restarts it at each measurement,
+# and sleeps in power-down instead of standby.
+#
+# The firmware throws the first result after a start away, so a measurement
+# takes two results of 6.0 ms and the start delay of 0.4 ms: 12.5 ms. It
+# starts one every 16 sleep ticks, and on the AVR image the CPU is awake for
+# 0.40 to 0.44 ms per tick, 6.4 ms between two starts. The same patch without
+# the change of the sleep mode holds the check on both backends (e2e,
+# TestX4SleepModeIsCause).
 target = "fireflies/lume-x1/attiny1616"
 scenario = "sleep-voltage"
 invariant = "sleep_voltage"
-patch = "attiny1616-sleep-adc-mode.patch"
+patch = "attiny1616-sleep-adc-slow.patch"
 direction = "forward"
 bug = "patched"
-reference = "re-creation in current sources of the bug from upstream commit 847485c, fixed by aa4c627"
+reference = "re-creates in current sources the condition that upstream commit 847485c describes; not a revert of a fix"

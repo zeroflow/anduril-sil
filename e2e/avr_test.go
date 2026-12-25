@@ -17,6 +17,7 @@ import (
 
 	"github.com/zeroflow/anduril-sil/internal/fwtest"
 	"github.com/zeroflow/anduril-sil/internal/golden"
+	"github.com/zeroflow/anduril-sil/internal/invariant"
 	"github.com/zeroflow/anduril-sil/internal/plant"
 	"github.com/zeroflow/anduril-sil/internal/scenario"
 	"github.com/zeroflow/anduril-sil/internal/suite"
@@ -446,6 +447,83 @@ func TestInt16Canary(t *testing.T) {
 	}
 }
 
+// The same on both backends of one light: the stepped ramp of the X4 suite.
+func TestX4Int16Canary(t *testing.T) {
+	root := fwtest.RepoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "suite", x4, "scenarios", "ramp-stepped.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err := scenario.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch := filepath.Join(root, "suite", "patches", "int16-canary.patch")
+	for _, be := range []string{"host", "avr"} {
+		plain, _, err := buildFW(t, x4, "--backend", be)
+		if err != nil {
+			t.Fatal(err)
+		}
+		patched, se, err := buildFW(t, x4, "--backend", be, "--patch", patch)
+		if err != nil {
+			t.Fatalf("%v: %s", err, se)
+		}
+		p, c := exe(t, plain, sc, scenario.Options{}), exe(t, patched, sc, scenario.Options{})
+		levels := func(r run) (v []float64) { // that last, not the ones faded through
+			lv := series(r.lines, "dbg.level")
+			for i, l := range lv[:len(lv)-1] {
+				if l.T > 14820*ms && lv[i+1].T-l.T > 100*ms {
+					v = append(v, l.V)
+				}
+			}
+			return v
+		}
+		a, b := levels(p), levels(c)
+		t.Logf("%s: levels %v, with the canary %v", be, a, b)
+		if be == "host" && !bytes.Equal(p.raw, c.raw) {
+			t.Error("the canary changes the host trace")
+		}
+		if be == "avr" && slices.Equal(a, b) {
+			t.Error("the overflow changes no level on the AVR image")
+		}
+	}
+}
+
+// bug-replays "The sleep mode is the cause": the patch of x1-sleep-voltage
+// without its change of the sleep mode.
+func TestX4SleepModeIsCause(t *testing.T) {
+	root := fwtest.RepoRoot(t)
+	b, err := os.ReadFile(filepath.Join(root, "suite", "patches", "attiny1616-sleep-adc-slow.patch"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(b)
+	from := strings.LastIndex(text[:max(0, strings.Index(text, "SLEEP_MODE_PWR_DOWN"))], "@@ -")
+	to := strings.Index(text, "--- a/fsm/")
+	if from < 0 || to < from || strings.Count(text, "SLEEP_MODE") != 2 {
+		t.Fatal("no hunk of its own changes the sleep mode")
+	}
+	fw := bothPatched(t, text[:from]+text[to:])
+	b, err = os.ReadFile(filepath.Join(root, "suite", x4, "scenarios", "sleep-voltage.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sc, err := scenario.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	light, _, err := plant.Library{Root: root}.Light(x4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for be, bin := range fw {
+		r := exe(t, bin, sc, scenario.Options{})
+		if v := invariant.CheckSleepVoltage(r.lines, &light, invariant.Meta{Scenario: "sleep-voltage", EndUs: r.end.T, SettleUs: 200}); v.Status != invariant.Pass {
+			t.Errorf("%s: %+v, want the check to hold", be, v)
+		}
+	}
+}
+
 // The closed loop of the D4K's plant and firmware. plant-model "Low voltage"
 // and "Turbo regulates"; plant-library "Default start".
 func TestD4KPlant(t *testing.T) {
@@ -479,26 +557,26 @@ func TestD4KPlant(t *testing.T) {
 	}
 }
 
-// goldenOf runs one golden scenario of the D4K suite on a patched build.
-func goldenOf(t *testing.T, patch, scen string) *golden.Result {
+// goldenOf runs one golden scenario on a patched AVR image.
+func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *golden.Result {
 	t.Helper()
 	root := fwtest.RepoRoot(t)
 	file := filepath.Join(t.TempDir(), "p.patch")
 	if err := os.WriteFile(file, []byte(patch), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	fw, se, err := buildFW(t, d4k, "--patch", file)
+	fw, se, err := buildFW(t, tgt, "--backend", "avr", "--patch", file)
 	if err != nil {
 		t.Fatalf("%v: %s", err, se)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(fw)) })
-	s, err := suite.Load(root, d4k, "avr", []string{"avr"})
+	s, err := suite.Load(root, tgt, "avr", backends)
 	if err != nil {
 		t.Fatal(err)
 	}
 	s.Replays = nil
 	lib := plant.Library{Root: root}
-	light, _, err := lib.Light(d4k)
+	light, _, err := lib.Light(tgt)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -516,41 +594,50 @@ func goldenOf(t *testing.T, patch, scen string) *golden.Result {
 	return nil
 }
 
-// golden-traces: a changed ramp value is found, a build that only runs
-// 0.3 ms later is not.
+// golden-traces: a changed ramp value is found, a build that only runs a
+// little later is not. The D4K may start 0.3 ms later. On the X4 a button
+// release in lockout-4c and battcheck-3c falls about 0.1 ms before a tick of
+// the firmware, so there it is 50 instructions; a change that delays the
+// start by more moves the next changes by a whole tick (15 ms) and needs new
+// goldens.
 func TestD4KGoldens(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join(filepath.Dir(fwtest.Firmware(t, d4k, false)), "src", "hw", d4k, "anduril.h"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var old string
-	for _, l := range strings.Split(string(src), "\n") {
-		if strings.HasPrefix(l, "#define PWM1_LEVELS ") {
-			old = l
+	avrGoldens(t, d4k, []string{"avr"}, ",505,", ",504,", "pwm.main2", 2400)
+}
+
+func TestX4AVRGoldens(t *testing.T) {
+	avrGoldens(t, x4, []string{"host", "avr"}, " 237, 255, ", " 237, 254, ", "reg.dac0_data", 50)
+}
+
+// old and new are the ramp table's text for level 50.
+func avrGoldens(t *testing.T, tgt string, backends []string, old, new, ch string, cycles int) {
+	src := filepath.Join(filepath.Dir(fwtest.Firmware(t, tgt, false)), "src")
+	change := func(file, line string, with func(l string) string) string {
+		text, err := os.ReadFile(filepath.Join(src, file))
+		if err != nil {
+			t.Fatal(err)
 		}
+		for i, l := range strings.Split(string(text), "\n") {
+			if strings.Contains(l, line) {
+				w := with(l)
+				return fmt.Sprintf("--- a/%s\n+++ b/%s\n@@ -%d,1 +%d,%d @@\n-%s\n+%s\n", file, file, i+1, i+1,
+					1+strings.Count(w, "\n"), l, strings.ReplaceAll(w, "\n", "\n+"))
+			}
+		}
+		t.Fatalf("%s has no line with %q", file, line)
+		return ""
 	}
-	n := strings.Count(string(src)[:strings.Index(string(src), old)], "\n") + 1
-	ramp := fmt.Sprintf("--- a/hw/%s/anduril.h\n+++ b/hw/%s/anduril.h\n@@ -%d,1 +%d,1 @@\n-%s\n+%s\n", d4k, d4k, n, n, old,
-		strings.Replace(old, ",505,", ",504,", 1)) // level 50
-	if g := goldenOf(t, ramp, "ramp-hold"); g.Status != "mismatch" || !slices.Contains(g.Mismatch.Channels, "pwm.main2") {
-		t.Errorf("level 50 changed: %+v %+v, want a mismatch that names pwm.main2", g, g.Mismatch)
+	ramp := change("hw/"+tgt+"/anduril.h", old, func(l string) string { return strings.Replace(l, old, new, 1) })
+	if g := goldenOf(t, tgt, backends, ramp, "ramp-hold"); g.Status != "mismatch" || !slices.Contains(g.Mismatch.Channels, ch) {
+		t.Errorf("level 50 changed: %+v %+v, want a mismatch that names %s", g, g.Mismatch, ch)
 	}
 
-	// 0.3 ms more before the firmware starts: everything comes that much later
-	file := filepath.Join(filepath.Dir(fwtest.Firmware(t, d4k, false)), "src", "fsm", "main.c")
-	text, err := os.ReadFile(file)
-	if err != nil {
-		t.Fatal(err)
-	}
-	const mainLine = "int main() {"
-	if !strings.Contains(string(text), mainLine+"\n") {
-		t.Fatalf("%s has no line %q", file, mainLine)
-	}
-	at := strings.Count(string(text)[:strings.Index(string(text), mainLine)], "\n") + 1
-	slow := fmt.Sprintf("--- a/fsm/main.c\n+++ b/fsm/main.c\n@@ -%d,1 +%d,2 @@\n %s\n+    __builtin_avr_delay_cycles(2400);\n", at, at, mainLine)
+	// more cycles before the firmware starts: everything comes that much later
+	slow := change("fsm/main.c", "int main() {", func(l string) string {
+		return fmt.Sprintf("%s\n    __builtin_avr_delay_cycles(%d);", l, cycles)
+	})
 	for _, scen := range []string{"on-off", "lockout-4c", "ramp-hold", "battcheck-3c"} {
-		if g := goldenOf(t, slow, scen); g.Status != "match" {
-			t.Errorf("%s, 0.3 ms later: %+v %+v, want a match", scen, g, g.Mismatch)
+		if g := goldenOf(t, tgt, backends, slow, scen); g.Status != "match" {
+			t.Errorf("%s, started later: %+v %+v, want a match", scen, g, g.Mismatch)
 		}
 	}
 }
