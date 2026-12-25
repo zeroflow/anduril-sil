@@ -1,7 +1,13 @@
 # Spike: yasimavr as AVR backend for the attiny1616 (X4, 0461)
 
 2026-12-25. yasimavr 0.2.0 (`4b6c7c5`, GPL-3.0), unmodified 0461 image from
-the fork commit in `anduril.lock`. Code: `spike/yasimavr-x4/`.
+fork commit `3627788`.
+
+**Built since** in change `p6-yasimavr-attiny1616`: the backend is in
+`backend/yasimavr/`, its use in the README ("AVR firmware in yasimavr"), the
+drafts for yasimavr in `docs/upstream/`. The spike's code is gone. What the
+change found to be different is in "Corrections" below; the rest of this page is
+as written then.
 
 **Result: it works, with five patches to yasimavr.** All 11 X4 scenarios run
 to the end, including turbo, LVP and thermal with the plant model.
@@ -57,11 +63,20 @@ The whole suite took 29 s.
   PIT_Enabled` (always true), the second `set_prescaler` in the RTC's else branch.
 - ADC results are set to the host model's codes, not derived independently.
 
-## Rebuild
+## Corrections (P6)
 
-Apply `patches/` to yasimavr `4b6c7c5`, install it into a venv (needs g++,
-sip, libelf headers). Compile `bus.cpp` with the fork's
-`arch/host/runtime/{bus,simbus_codec,noise}.c` into `libbus.so`, linked to
-`libyasimavr_core` and `libyasimavr_arch_xt`. Put it next to `launch.py`,
-`avr.elf` and `avr.nm`, and pass a wrapper for `launch.py` to
-`asil run --fw=`. There is no build script yet.
+- **Interrupt load.** The ADC interrupt takes 109 cycles, entry and exit
+  included, not 114. The spike ran with the instruction timing of the classic
+  AVR (patch 0006). A result comes every 832 cycles, not 842 (patch 0007), so
+  the interrupt takes 13.1 % of the CPU, not 13.5 % plus entry and exit.
+- **battcheck-3c.** The missing interrupt time was the cause: with it, the
+  blink period on the host is 413 ms (359 before) and 423 ms on the AVR image.
+- **Conversion time.** The host model's 832 cycles for the X4 are right. For the
+  D3AA it was too short (a conversion takes 13.5 ADC clocks, 2 more for the
+  sample and 2 CPU cycles by the data sheet of the family); corrected in the fork.
+- **Replay x1-sleep-voltage.** The bug does show on this backend when the
+  measurement takes longer than the light is awake (12.5 ms against 6.4 ms
+  in 16 sleep ticks). The replay's patch now makes it so on both backends.
+- **`reg.tcb0_ctrla`** differed because yasimavr dropped the SYNCUPD bit
+  (patch 0008). The remaining differences of aux registers in `aux-chatter`
+  are states of less than 200 us between two register writes.
