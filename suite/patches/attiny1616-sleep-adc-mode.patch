@@ -1,0 +1,11 @@
+--- a/arch/attiny1616.c
++++ b/arch/attiny1616.c
+@@ -63,7 +63,7 @@
+ }
+ 
+ inline void mcu_adc_sleep_mode() {
+-    set_sleep_mode(SLEEP_MODE_STANDBY);
++    set_sleep_mode(SLEEP_MODE_PWR_DOWN);
+ }
+ 
+ inline void mcu_adc_start_measurement() {

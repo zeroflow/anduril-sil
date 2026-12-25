@@ -1,0 +1,80 @@
+# FireflyLite X4 Stellar (Anduril model 0461): one 21700 cell, Lume X1 boost
+# driver by loneoceans, 4 LEDs, DAC current control with three current paths
+# (UDR). Schema: plant/README.md.
+schema = 1
+target = "fireflies/lume-x1/attiny1616"
+driver = "dac-ranges"
+source = "hw/fireflies/lume-x1/attiny1616/anduril.h, hwdef.h, hwdef.c (fork commit in anduril.lock); loneoceans, Lume X1 driver, budgetlightforum.com/t/65319; reviews: zeroair.org 2024-10-18, budgetlightforum.com/t/233192"
+
+# DAC0.DATA is 8 bits. The DAC reference is bits 0..2 of VREF.CTRLA, which
+# the MCU model reports as its own channel (arch/attiny1616.h). The ramp uses
+# 0.55 V (V05) and 2.5 V (V25).
+[dac]
+data_ch = "reg.dac0_data"
+shift = 0
+bits = 8
+vref_ch = "reg.vref_dac0refsel"
+vref_mask = 0x07
+vref_v = { "0" = 0.55, "1" = 1.1, "2" = 2.5, "3" = 4.34, "4" = 1.5 }
+# Sense volts per DAC volt. Only scale / rsense matters; fitted so that level
+# 150 (255 at 2.5 V on path 3) gives 5.5 A, the "conservative output" at 6 V
+# in the driver thread.
+scale = 0.0110431
+
+# Boost and amplifier enable (PB3).
+[enable]
+boost = { ch = "reg.portb_out", bit = 3, level = 1 }
+
+# The sense resistors are not published; these are estimates. The ramp fixes
+# their ratios, because the current must go on smoothly where the path
+# changes: 122.9 between path 1 and 2 (level 9 to 10), 88.9 between path 2
+# and 3 (level 50 to 51). The firmware leaves the lower paths on, so the
+# highest path decides. Path 3 (high, PB4):
+[[ranges]]
+when = { ch = "reg.portb_out", bit = 4, level = 1 }
+rsense_ohm = 0.005
+
+# Path 2 (low, PB5).
+[[ranges]]
+when = { ch = "reg.portb_out", bit = 5, level = 1 }
+rsense_ohm = 0.4445
+
+# Path 1 (firefly, PA7).
+[[ranges]]
+when = { ch = "reg.porta_out", bit = 7, level = 1 }
+rsense_ohm = 54.63
+
+[boost]
+# Estimate: the designer claims close to 95 % at 5 to 20 W; less at 35 W.
+efficiency = 0.92
+# Estimates, no source: the TPS61288's switch current class, its undervoltage
+# lockout, and the average cell voltage while it hiccups there.
+i_in_max_a = 15.0
+vin_min_v = 2.0
+vin_hiccup_v = 1.8
+
+# Four LEDs (reviews). 2S2P is inferred from the driver's 6 V output.
+[led]
+model = "ffl351a"
+series = 2
+parallel = 2
+
+# Estimates. 95 g of aluminium without the cell (reviews), at 0.9 J/(g K)
+# about 85 J/K, split into head and the body around the driver. Coupling as
+# in the D3AA model; the larger body loses a little more to still air.
+[thermal]
+c_head_j_per_k = 65.0
+c_driver_j_per_k = 20.0
+k_head_driver_w_per_k = 2.5
+k_driver_ambient_w_per_k = 0.18
+
+[battery]
+default = "samsung-50s"
+form_factors = ["21700", "18650"]
+
+# Passive aux RGB LEDs (hwdef.h): red PC0, green PB0, blue PB1. Per pin:
+# output low = off, input with pull-up = low, output high = high.
+[aux]
+r = { ch = "reg.portc_dir", out = "reg.portc_out", bit = 0 }
+g = { ch = "reg.portb_dir", out = "reg.portb_out", bit = 0 }
+b = { ch = "reg.portb_dir", out = "reg.portb_out", bit = 1 }

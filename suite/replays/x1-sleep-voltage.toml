@@ -1,0 +1,13 @@
+# Upstream 847485c made every MCU measure in "ADC noise reduction" sleep, a
+# mode the attiny1616 does not have: its ADC stood still during sleep, and
+# the voltage colour froze. aa4c627 "made sleep voltage work on attiny1616
+# again" fixed it. The code has moved since and that fix cannot be reverted;
+# the patch re-creates the effect in current sources: the firmware waits for
+# the ADC in power-down.
+target = "fireflies/lume-x1/attiny1616"
+scenario = "sleep-voltage"
+invariant = "sleep_voltage"
+patch = "attiny1616-sleep-adc-mode.patch"
+direction = "forward"
+bug = "patched"
+reference = "re-creation in current sources of the bug from upstream commit 847485c, fixed by aa4c627"

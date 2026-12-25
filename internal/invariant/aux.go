@@ -142,3 +142,72 @@ func CheckAuxChatter(lines []scenario.Line, light *plant.Light, m Meta) Verdict 
 		Values: map[string]any{"changes_in_window": worst, "changes": len(ch), "colours": names, "window_start_us": ch[at].T},
 		Msg:    fmt.Sprintf("%d aux colour changes within 60 s from %.3f s (%s -> %v)", worst, float64(ch[at].T)/1e6, ch[at].From.Hue(), names)}
 }
+
+// SleepVoltageLimitUs is how long after a battery voltage step the shown
+// colour may keep its old hue (sil-invariants "Sleep voltage is measured").
+const SleepVoltageLimitUs = 10_000_000
+
+// CheckSleepVoltage: in a scenario where the light sleeps with its aux LEDs
+// in voltage colour and every scripted vbat step crosses a colour threshold,
+// the shown hue changes within 10 s of each step. Dark frames are skipped.
+// The first vbat value is the start, not a step. A trace without a step, or
+// a step before any colour was shown, fails: nothing would be checked.
+func CheckSleepVoltage(lines []scenario.Line, light *plant.Light, m Meta) Verdict {
+	if light.Aux == nil {
+		return Verdict{Invariant: SleepVolt, Scenario: m.Scenario, Status: NotApplicable, Msg: "the light model declares no aux pins"}
+	}
+	fail := func(t int64, vals map[string]any, msg string) Verdict {
+		return Verdict{Invariant: SleepVolt, Scenario: m.Scenario, Status: Fail, T: t, Values: vals, Msg: msg}
+	}
+	type step struct {
+		t int64
+		v float64
+	}
+	var steps []step
+	seen, last := false, 0.0
+	for _, l := range lines {
+		if l.K != "in" || l.Ch != "vbat" || l.T > m.EndUs {
+			continue
+		}
+		if seen && l.V != last {
+			steps = append(steps, step{l.T, l.V})
+		}
+		seen, last = true, l.V
+	}
+	if len(steps) == 0 {
+		return fail(0, nil, "the scenario has no battery voltage step")
+	}
+	type shown struct {
+		t   int64
+		hue string
+	}
+	var hues []shown
+	Frames(lines, func(t int64, st *State) bool {
+		if c := AuxColour(light.Aux, st); !c.Dark() {
+			hues = append(hues, shown{t, c.Hue()})
+		}
+		return true
+	})
+	for _, s := range steps {
+		before, changed := "", false
+		for _, h := range hues {
+			switch {
+			case h.t <= s.t:
+				before = h.hue
+			case h.t <= s.t+SleepVoltageLimitUs && before != "" && h.hue != before:
+				changed = true
+			}
+		}
+		if changed {
+			continue
+		}
+		vals := map[string]any{"vbat": s.v, "colour": before}
+		if before == "" {
+			return fail(s.t, vals, fmt.Sprintf("no aux colour was shown before the step to %g V at %.3f s", s.v, float64(s.t)/1e6))
+		}
+		return fail(s.t, vals, fmt.Sprintf("the aux colour stayed %s for 10 s after the battery stepped to %g V at %.3f s", before, s.v, float64(s.t)/1e6))
+	}
+	v := pass(SleepVolt, m)
+	v.Values = map[string]any{"steps": len(steps)}
+	return v
+}

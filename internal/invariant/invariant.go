@@ -26,6 +26,7 @@ const (
 	PowerOff   = "power_off"
 	NeverStuck = "never_stuck"
 	AuxChatter = "aux_chatter"
+	SleepVolt  = "sleep_voltage"
 )
 
 // Verdict statuses.
@@ -52,6 +53,8 @@ type Meta struct {
 	Scenario string
 	EndUs    int64 // end of the scenario proper; the escape sequence follows
 	Chatter  bool  // the scenario is marked for the aux chatter check
+	// SleepVoltage: the scenario is marked for the sleep voltage check
+	SleepVoltage bool
 }
 
 // State is the value of every channel; strings hold string channels.
@@ -93,7 +96,7 @@ func Frames(lines []scenario.Line, fn func(t int64, st *State) bool) {
 
 // Check runs every invariant that applies to the scenario. Verdicts come in
 // a fixed order: level zero, sleep, power-off, never stuck, aux chatter
-// (only for marked scenarios).
+// and sleep voltage (the last two only for marked scenarios).
 func Check(lines []scenario.Line, light *plant.Light, m Meta) []Verdict {
 	out := []Verdict{
 		CheckLevelZero(lines, light, m),
@@ -103,6 +106,9 @@ func Check(lines []scenario.Line, light *plant.Light, m Meta) []Verdict {
 	}
 	if m.Chatter {
 		out = append(out, CheckAuxChatter(lines, light, m))
+	}
+	if m.SleepVoltage {
+		out = append(out, CheckSleepVoltage(lines, light, m))
 	}
 	return out
 }

@@ -1,6 +1,7 @@
 # Plant models
 
-The plant (`internal/plant`, change `p2-plant-d3aa`) reads its models from
+The plant (`internal/plant`, changes `p2-plant-d3aa` and
+`p4-attiny1616-lume-x1`) reads its models from
 TOML files in this directory, at `asil up` and `asil run`, from the repo
 that `asil` finds (`$ASIL_REPO`, the working directory, the executable).
 A model's id is its file name without `.toml`. Every file has
@@ -30,6 +31,7 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | `boost.vin_min_v` | V | UVLO: a load that would pull the cell below it makes the boost hiccup |
 | `boost.vin_hiccup_v` | V | average cell voltage while hiccupping, in [0, `vin_min_v`] |
 | `led.model`, `led.series` | | LED id and the number of LEDs in series |
+| `led.parallel` | | optional: number of equal strings in parallel (default 1); the driver current splits equally |
 | `thermal.c_head_j_per_k`, `thermal.c_driver_j_per_k` | J/K | heat capacity of the head (LEDs) and of the driver board (MCU temperature sensor) |
 | `thermal.k_head_driver_w_per_k`, `thermal.k_driver_ambient_w_per_k` | W/K | conductances head to driver and driver to ambient; the smallest time constant C/k must be at least 0.1 s |
 | `battery.default`, `battery.form_factors` | | default battery id and the form factors the light takes |
@@ -56,5 +58,5 @@ flux into the optical power that does not heat the head.
 | `ri_ohm` or `ri_ohm_soc` | Ω | internal resistance, a scalar or a table over `soc` |
 | `rc_r_ohm`, `rc_tau_s` | Ω, s | one RC pair for the relaxation after a load change |
 
-The shipped `samsung-50s` (21700) and `sony-vtc6` (18650) do not fit the
-D3AA; they show that real cell models are one file each.
+`samsung-50s` (21700) is the default cell of the X4 Stellar, which also
+takes the `sony-vtc6` (18650). Neither fits the D3AA.

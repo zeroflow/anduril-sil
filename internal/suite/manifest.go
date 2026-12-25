@@ -37,6 +37,8 @@ type ScenarioEntry struct {
 	Name    string `toml:"name"`
 	Golden  bool   `toml:"golden"`
 	Chatter bool   `toml:"chatter"`
+	// SleepVoltage: each vbat step crosses an aux colour threshold in sleep
+	SleepVoltage bool `toml:"sleep_voltage"`
 }
 
 // Escape maps a UI state to the click action that leaves it (click
@@ -93,7 +95,7 @@ var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 var clickRE = regexp.MustCompile(`^([1-9]|1[0-9]|20)C$`)
 
 var invariants = map[string]bool{invariant.LevelZero: true, invariant.SleepOff: true, invariant.PowerOff: true,
-	invariant.NeverStuck: true, invariant.AuxChatter: true}
+	invariant.NeverStuck: true, invariant.AuxChatter: true, invariant.SleepVolt: true}
 
 func strict(path string, v any) error {
 	b, err := os.ReadFile(path)

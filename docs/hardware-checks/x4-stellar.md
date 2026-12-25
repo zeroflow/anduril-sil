@@ -1,0 +1,114 @@
+# Hardware check: FireflyLite X4 Stellar (0461)
+
+Bench predictions for `fireflies/lume-x1/attiny1616`, with a column for the
+real light. The predictions come from `asil run` traces on the commit in
+`anduril.lock` (change `p4-attiny1616-lume-x1`).
+
+Before you start:
+
+- Enter the version check first: it says whether the light runs the firmware
+  that the bench models. The release `r2026-12-11` has the same 0461 sources
+  as the lock's upstream base.
+- The predictions assume factory settings. Note any changed setting (ramp,
+  aux, 2C style, thermal limit) instead of resetting the light, or compare
+  only the rows it does not touch.
+- "10H" is 9 clicks and a hold: it leaves the Simple UI, which is active
+  after a factory reset.
+
+## Firmware behaviour
+
+These rows do not depend on estimated values.
+
+| Check | How | Bench | Real light |
+|---|---|---|---|
+| Model number | off, 15 clicks | blinks 0-4-6-1 (0 is a very short blink), then a short buzz | |
+| Build date | same readout, after the buzz | not modelled (the bench build carries a placeholder date); release: 2026-12-11 | |
+| Ramp steps, Simple UI | off, hold until the top | 5 distinct brightnesses, then it stays at the top | |
+| Ramp steps, after 10H | off, hold until the top | 7 distinct brightnesses, then it stays at the top | |
+| Turbo | after 10H: 1C, then 2C while on | visibly brighter than the top step | |
+
+## Voltage measurement
+
+Measure the resting cell with a multimeter, then put it in and wait a few
+seconds. The bench feeds an exact voltage; the real reading also contains the
+part's reference tolerance and any drop between cell and MCU.
+
+| Cell | Battery check (3C) on the bench | Lockout colour (4C) on the bench | Multimeter | Real 3C | Real colour |
+|---|---|---|---|---|---|
+| 3.40 V | 3.40 | yellow (red + green) | | | |
+| 3.60 V | 3.59 | green | | | |
+| 3.80 V | 3.79 | cyan (green + blue) | | | |
+| 4.00 V | 4.00 | blue | | | |
+| 4.15 V | 4.15 | purple (red + blue) | | | |
+
+The bench switches between green and cyan between 3.685 and 3.690 V. Near
+that voltage the colour can flicker (the known issue `aux_chatter`).
+
+## Brightness and turbo in one recording
+
+A phone's light sensor records the ramp steps and the turbo curve;
+`bin/luxlog.py` compares them with the bench. All values are percent of
+the start of turbo, so the lux reading needs no calibration. They rest on
+**estimated** plant data (LED curve, thermal values, sense resistors): a
+difference points at `plant/lights/x4-stellar.toml` and the LED model first,
+not at the firmware.
+
+It needs [phyphox](https://phyphox.org) on Android (iPhones give apps no lux
+values), with the phone reachable from the computer. Open "Light", then allow
+remote access in the menu; phyphox shows the address. Anyone in the network
+can control the experiment until you turn that off.
+
+```sh
+bin/luxlog.py log http://PHONE:8080 out/x4.csv
+build/asil run docs/hardware-checks/x4-check.json --target fireflies/lume-x1/attiny1616 --trace build/x4-check.ndjson
+bin/luxlog.py compare out/x4.csv build/x4-check.ndjson
+```
+
+Before: full `samsung-50s` cell, about 25 C, no airflow, dark room. Fix the
+light and the phone, screen on, the beam not straight at the sensor. If the
+Simple UI is active, 10H once; then the light off.
+
+1. Start `log` with the light off (it clears the open phyphox measurement)
+   and wait 5 s.
+2. Up, one step at a time: hold for about half a second, let go, wait 3 to
+   4 s. Seven steps, the first from off.
+3. Down the same way with click, then hold (2H). Six steps.
+4. Up and down once more.
+5. 2C for turbo, then touch nothing. `log` ends by itself when the brightness
+   has levelled out: on the bench 6 to 7 minutes after 2C. Switch the light
+   off earlier when it gets too hot.
+
+A miscounted step does no harm: the script groups equal brightnesses. The
+darkest one or two steps usually disappear in the sensor's noise. If turbo
+and step 7 read the same, the sensor is saturated: more distance.
+
+| Step, from the top | 7 | 6 | 5 | 4 | 3 | 2 |
+|---|---|---|---|---|---|---|
+| Bench | 56 % | 30 % | 14 % | 5 % | 1.4 % | 0.26 % |
+| Real light | 57-62 % | 32-35 % | 15-17 % | 5-6 % | 1.2-1.3 % | 0.26-0.32 % |
+
+| Turbo after | 30 s | 60 s | 90 s | 2 min | 3 min | 5 min | 6 min |
+|---|---|---|---|---|---|---|---|
+| Bench | 100 % | 91 % | 42 % | 28 % | 22 % | 18 % | 17 % |
+| Real light | 91 % | 77 % | 65 % | 59 % | light off at 174 s (about 45 %) | | |
+
+Real light: one run on 2026-12-24 with a full `samsung-50s`, data in
+[`data/x4-2026-12-24.csv`](data/x4-2026-12-24.csv); about 22 to 23 C,
+thermal limit at its default, light free-standing, switched off by hand. The ranges come from two turbo
+starts (276 and 253 lx); the phone's sensor resolves about 8 %. The ramp
+matches. Turbo does not: the real light fades from about 17 s on and has no
+steep drop. In a trial with 36 variants of the thermal values none reproduced
+this, so the model seems to lack an effect, for example the LEDs giving less
+light when hot. The turbo did not level out in this run.
+
+Optional, with a clamp meter at the tail: battery current 1 s into turbo,
+bench 10.3 A, review 11.8 A.
+
+## Result
+
+- 2026-12-24, `samsung-50s`. Firmware: the newest 0461 build by the
+  maintainer's word, readout not noted.
+- Battery check (3C): 4.08 V, no multimeter at hand. An earlier comparison
+  with a multimeter agreed within 0.05 V.
+- Open: aux colours, a turbo run until the brightness levels out.
+- Differences and what they point at:

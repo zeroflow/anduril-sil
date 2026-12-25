@@ -1,6 +1,5 @@
-# Samsung INR21700-50S, 5 Ah. Not a D3AA cell (21700): it shows that the
-# library takes real cell models; a light model must accept 21700 to use
-# it. Schema: plant/README.md.
+# Samsung INR21700-50S, 5 Ah: the default cell of the X4 Stellar (21700, does
+# not fit the D3AA). Schema: plant/README.md.
 schema = 1
 source = "Samsung SDI, Introduction of INR21700-50S (2021); OCV curve: the Sony VTC6 curve as a stand-in (estimate, both high-nickel cells)"
 form_factor = "21700"

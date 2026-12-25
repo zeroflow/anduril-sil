@@ -63,10 +63,20 @@ type Boost struct {
 	VinHiccupV float64 `toml:"vin_hiccup_v" json:"vin_hiccup_v"`
 }
 
-// LEDRef names the LED model and how many LEDs are in series.
+// LEDRef names the LED model, how many LEDs are in series, and how many
+// equal strings are in parallel (1 when absent).
 type LEDRef struct {
-	Model  string `toml:"model" json:"model"`
-	Series int    `toml:"series" json:"series"`
+	Model    string `toml:"model" json:"model"`
+	Series   int    `toml:"series" json:"series"`
+	Parallel *int   `toml:"parallel" json:"parallel,omitempty"`
+}
+
+// strings is the number of equal LED strings in parallel.
+func (r LEDRef) strings() int {
+	if r.Parallel == nil {
+		return 1
+	}
+	return *r.Parallel
 }
 
 // Thermal holds the two lumped nodes: head (LEDs) and driver board (boost,

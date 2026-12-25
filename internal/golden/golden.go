@@ -20,10 +20,11 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/scenario"
 )
 
-// Denied reports whether the projection drops a channel (avr32dd20 family).
+// Denied reports whether the projection drops a channel. The ADC
+// reference is reg.vref_adc0ref (avr32dd20) or reg.vref_adc0refsel (attiny1616).
 func Denied(ch string) bool {
 	return strings.HasPrefix(ch, "reg.clkctrl_") || ch == "sleep" ||
-		strings.HasPrefix(ch, "reg.adc0_") || ch == "reg.vref_adc0ref"
+		strings.HasPrefix(ch, "reg.adc0_") || strings.HasPrefix(ch, "reg.vref_adc0ref")
 }
 
 // Project returns the golden form of a trace.

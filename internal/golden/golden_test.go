@@ -80,3 +80,13 @@ func TestCheck(t *testing.T) {
 		t.Error("a check without update rewrote the golden")
 	}
 }
+
+// Both families' ADC reference is dropped, the DAC reference stays.
+func TestDeniedReferences(t *testing.T) {
+	for ch, want := range map[string]bool{"reg.vref_adc0ref": true, "reg.vref_adc0refsel": true,
+		"reg.vref_dac0ref": false, "reg.vref_dac0refsel": false, "reg.dac0_data": false} {
+		if Denied(ch) != want {
+			t.Errorf("Denied(%s) = %v", ch, !want)
+		}
+	}
+}

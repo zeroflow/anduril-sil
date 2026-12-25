@@ -45,6 +45,7 @@ golden = true
 [[scenario]]
 name = "b"
 chatter = true
+sleep_voltage = true
 [escape]
 states = { lockout_state = "4C" }
 `,
@@ -99,7 +100,7 @@ reference = "x"
 		t.Fatal(err)
 	}
 	m := s.Manifest
-	if len(m.Scenarios) != 2 || !m.Scenarios[0].Golden || !m.Scenarios[1].Chatter || m.Escape.Default != "1C" || m.Escape.States["lockout_state"] != "4C" {
+	if len(m.Scenarios) != 2 || !m.Scenarios[0].Golden || !m.Scenarios[1].Chatter || !m.Scenarios[1].SleepVoltage || m.Scenarios[0].SleepVoltage || m.Escape.Default != "1C" || m.Escape.States["lockout_state"] != "4C" {
 		t.Errorf("manifest %+v", m)
 	}
 	if len(s.Known) != 1 || s.Known[0].Scenario != "a" {

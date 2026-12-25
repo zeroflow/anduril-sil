@@ -301,6 +301,9 @@ func validateLight(file string, m *Light) error {
 	if m.LED.Series < 1 {
 		c.fail("led.series", "must be at least 1, got %d", m.LED.Series)
 	}
+	if p := m.LED.Parallel; p != nil && *p < 1 {
+		c.fail("led.parallel", "must be at least 1, got %d", *p)
+	}
 	t := m.Thermal
 	c.positive("thermal.c_head_j_per_k", t.CHeadJPerK)
 	c.positive("thermal.c_driver_j_per_k", t.CDriverJPerK)
