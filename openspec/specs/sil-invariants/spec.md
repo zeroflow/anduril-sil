@@ -29,7 +29,9 @@ the channel values that break the rule.
 
 At every frame boundary (the state after the last change at a sim time)
 where `dbg.level` is 0, the commanded LED current that the light model
-computes from the register outputs SHALL be zero.
+computes from the register outputs SHALL be zero. A target's manifest MAY
+give a settle time of at most 1 ms, for firmware whose code takes sim time.
+A disagreement that lasts at most that long SHALL then be no violation.
 
 #### Scenario: Off after a click
 
@@ -41,6 +43,12 @@ computes from the register outputs SHALL be zero.
 - **GIVEN** a trace in which the boost is enabled, the clamp released and the DAC code nonzero at a frame boundary where `dbg.level` is 0
 - **WHEN** the invariant runs
 - **THEN** it reports a violation at that sim time
+
+#### Scenario: Writes a few microseconds apart
+
+- **GIVEN** a target with a settle time of 200 us and a trace in which the LED outputs turn on 80 us before `dbg.level` changes
+- **WHEN** the invariant runs
+- **THEN** it holds, and without the settle time it reports a violation
 
 ### Requirement: Sleep means outputs off
 
@@ -95,7 +103,8 @@ after the scenario's end.
 In a scenario marked for this check, which holds the true battery voltage
 constant under ADC noise, the aux RGB colour that is shown SHALL change
 at most once in any 60 s window. The window starts 60 s after the
-scenario starts. Dark frames of a blink pattern SHALL be skipped.
+scenario starts. Dark frames of a blink pattern SHALL be skipped, and with a settle time in
+the target's manifest also colours that last at most that long.
 
 #### Scenario: Lock commit near the green/cyan threshold
 
@@ -113,7 +122,8 @@ scenario starts. Dark frames of a blink pattern SHALL be skipped.
 In a scenario marked for this check, the light sleeps with its aux LEDs in
 voltage colour, and every scripted battery voltage step crosses a colour
 threshold. After each step, the shown aux colour SHALL change within 10 s.
-Dark frames SHALL be skipped.
+Dark frames SHALL be skipped, and with a settle time in the target's
+manifest also colours that last at most that long.
 
 #### Scenario: Colour follows the voltage
 
@@ -131,3 +141,34 @@ Dark frames SHALL be skipped.
 
 - **WHEN** the target's light model declares no aux RGB pins
 - **THEN** the check reports `not_applicable`
+
+### Requirement: Thermal regulation brings the temperature down
+
+A scenario marked for this check SHALL name a temperature and a time. From
+that time until the scenario's end or the light's turning off, the MCU
+temperature SHALL be at most that temperature. A scenario in which the MCU
+never gets hotter than that temperature SHALL fail the check as
+inconclusive, because it tests nothing.
+
+#### Scenario: Regulated light
+
+- **GIVEN** the D4K on turbo with the plant, marked with a temperature and a time
+- **WHEN** the check runs on the lock commit
+- **THEN** the MCU temperature exceeds the named temperature before the named time, stays at or below it afterwards, and the check holds
+
+#### Scenario: Step-down stops too high
+
+- **GIVEN** a trace in which the MCU is still hotter than the named temperature after the named time
+- **WHEN** the check runs
+- **THEN** it reports a violation with the sim time, the temperature and the level
+
+#### Scenario: Light never got hot
+
+- **GIVEN** a trace in which the MCU temperature never exceeds the named temperature
+- **WHEN** the check runs
+- **THEN** it fails and says that the scenario is inconclusive
+
+#### Scenario: No plant
+
+- **WHEN** a marked scenario has no plant
+- **THEN** the suite manifest is refused, naming the scenario

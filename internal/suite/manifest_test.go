@@ -202,3 +202,37 @@ func TestLoadInvalidReplays(t *testing.T) {
 		})
 	}
 }
+
+// sil-invariants "No plant", golden-traces tolerance field.
+func TestLoadThermalAndTolerance(t *testing.T) {
+	plantScenario := strings.Replace(scenarioJSON, `"end_ms"`, `"plant": {}, "end_ms"`, 1)
+	load := func(scen, thermal, top string) (*Suite, error) {
+		root := t.TempDir()
+		tree := baseTree()
+		tree["suite/fake/scenarios/a.json"] = scen
+		tree["suite/fake/suite.toml"] = top + strings.Replace(tree["suite/fake/suite.toml"], `name = "a"`, "name = \"a\"\n"+thermal, 1)
+		tree["suite/replays/r.toml"] = "target = \"fake\"\nscenario = \"b\"\ninvariant = \"thermal_regulation\"\npatch = \"p.patch\"\ndirection = \"forward\"\nbug = \"patched\"\nreference = \"x\"\n"
+		writeTree(t, root, tree)
+		return Load(root, "fake")
+	}
+	s, err := load(plantScenario, "thermal = { max_c = 50, by_ms = 500 }", "golden_tolerance_ms = 5\n")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := s.Manifest.Scenarios[0]; e.Thermal == nil || e.Thermal.MaxC != 50 || s.Manifest.meta(e, 1).Regulated == nil || s.Manifest.GoldenToleranceMs != 5 {
+		t.Errorf("manifest %+v", s.Manifest)
+	}
+	if len(s.Invalid) != 1 || s.Invalid[0].Field != "scenario" {
+		t.Errorf("replay of an unmarked scenario: %+v", s.Invalid)
+	}
+	for name, c := range map[string]struct{ scen, thermal, top, want string }{
+		"no plant":  {scenarioJSON, "thermal = { max_c = 50, by_ms = 500 }", "", "scenario a has no plant"},
+		"late":      {plantScenario, "thermal = { max_c = 50, by_ms = 1000 }", "", "by_ms"},
+		"no max":    {plantScenario, "thermal = { by_ms = 500 }", "", "max_c"},
+		"tolerance": {scenarioJSON, "", "golden_tolerance_ms = -1\n", "golden_tolerance_ms"},
+	} {
+		if _, err := load(c.scen, c.thermal, c.top); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: %v, want an error with %q", name, err, c.want)
+		}
+	}
+}

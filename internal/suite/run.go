@@ -265,12 +265,12 @@ func (s *Suite) Run(ctx context.Context, out string, opt Options) (*Verdict, err
 		if opt.Only != "" && opt.Only != e.Name {
 			continue // run only for a replay of --only
 		}
-		for _, iv := range invariant.Check(r.lines, opt.Light, invariant.Meta{Scenario: e.Name, EndUs: r.endUs, Chatter: e.Chatter, SleepVoltage: e.SleepVoltage}) {
+		for _, iv := range invariant.Check(r.lines, opt.Light, s.Manifest.meta(e, r.endUs)) {
 			v.Checks = append(v.Checks, s.judge(iv))
 		}
 		if e.Golden && !pcs[i] {
 			rel := filepath.Join("golden", e.Name+".ndjson")
-			g := golden.Check(e.Name, filepath.Join(s.dir(), rel), filepath.Join(Dir, s.Manifest.Target, rel), r.lines, opt.UpdateGolden)
+			g := golden.Check(e.Name, filepath.Join(s.dir(), rel), filepath.Join(Dir, s.Manifest.Target, rel), r.lines, int64(s.Manifest.GoldenToleranceMs*1000), opt.UpdateGolden)
 			res := Result{Kind: KindGolden, Scenario: e.Name, Name: "golden", Golden: &g}
 			switch g.Status {
 			case "match":
@@ -368,8 +368,9 @@ func (s *Suite) replay(ctx context.Context, r Replay, lockLines []scenario.Line,
 		return fail("run_failed", pr.err.Error())
 	}
 	pick := func(lines []scenario.Line) *invariant.Verdict {
-		m := invariant.Meta{Scenario: r.Scenario, EndUs: sc.EndMs * 1000, Chatter: entry.Chatter || r.Invariant == invariant.AuxChatter,
-			SleepVoltage: entry.SleepVoltage || r.Invariant == invariant.SleepVolt}
+		m := s.Manifest.meta(entry, sc.EndMs*1000)
+		m.Chatter = m.Chatter || r.Invariant == invariant.AuxChatter
+		m.SleepVoltage = m.SleepVoltage || r.Invariant == invariant.SleepVolt
 		for _, iv := range invariant.Check(lines, opt.Light, m) {
 			if iv.Invariant == r.Invariant {
 				return &iv

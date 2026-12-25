@@ -27,6 +27,7 @@ const (
 	NeverStuck = "never_stuck"
 	AuxChatter = "aux_chatter"
 	SleepVolt  = "sleep_voltage"
+	Thermal    = "thermal_regulation"
 )
 
 // Verdict statuses.
@@ -55,6 +56,19 @@ type Meta struct {
 	Chatter  bool  // the scenario is marked for the aux chatter check
 	// SleepVoltage: the scenario is marked for the sleep voltage check
 	SleepVoltage bool
+	// SettleUs: states that last at most this long do not count, for level
+	// zero and aux colours, on a target whose code takes sim time between
+	// writes that belong together
+	SettleUs int64
+	// Regulated, when set: the scenario is marked for the thermal check
+	Regulated *Regulated
+}
+
+// Regulated is what a scenario promises about its temperature: hotter than
+// MaxC at some time before ByMs, and at most MaxC from then on.
+type Regulated struct {
+	MaxC float64 `toml:"max_c"`
+	ByMs int64   `toml:"by_ms"`
 }
 
 // State is the value of every channel; strings hold string channels.
@@ -95,8 +109,9 @@ func Frames(lines []scenario.Line, fn func(t int64, st *State) bool) {
 }
 
 // Check runs every invariant that applies to the scenario. Verdicts come in
-// a fixed order: level zero, sleep, power-off, never stuck, aux chatter
-// and sleep voltage (the last two only for marked scenarios).
+// a fixed order: level zero, sleep, power-off, never stuck, aux chatter,
+// sleep voltage and thermal regulation (the last three only for marked
+// scenarios).
 func Check(lines []scenario.Line, light *plant.Light, m Meta) []Verdict {
 	out := []Verdict{
 		CheckLevelZero(lines, light, m),
@@ -110,6 +125,9 @@ func Check(lines []scenario.Line, light *plant.Light, m Meta) []Verdict {
 	if m.SleepVoltage {
 		out = append(out, CheckSleepVoltage(lines, light, m))
 	}
+	if m.Regulated != nil {
+		out = append(out, CheckThermal(lines, m))
+	}
 	return out
 }
 
@@ -119,40 +137,52 @@ func pass(name string, m Meta) Verdict {
 
 // regsOf lists the channels the light model reads, with their values.
 func regsOf(light *plant.Light, st *State) map[string]any {
-	keys := map[string]bool{light.DAC.DataCh: true, light.DAC.VrefCh: true}
-	for _, p := range light.Enable {
-		keys[p.Ch] = true
-	}
-	for _, r := range light.Ranges {
-		if r.When != nil {
-			keys[r.When.Ch] = true
-		}
-	}
 	out := map[string]any{}
-	for k := range keys {
-		out[k] = st.V[k]
+	for _, ch := range light.Outputs() {
+		out[ch] = st.V[ch]
 	}
 	return out
 }
 
 // CheckLevelZero: at every frame where dbg.level is 0 the commanded LED
-// current is 0.
+// current is 0. A disagreement of at most SettleUs is no violation.
 func CheckLevelZero(lines []scenario.Line, light *plant.Light, m Meta) Verdict {
 	v := pass(LevelZero, m)
+	var open *Verdict // a disagreement that has not lasted long enough yet
+	lasted := func(t int64) bool {
+		if open != nil && t-open.T > m.SettleUs {
+			v = *open
+		}
+		return v.Status == Fail
+	}
 	Frames(lines, func(t int64, st *State) bool {
+		if lasted(t) {
+			return false
+		}
 		if st.V["dbg.level"] != 0 {
+			open = nil
 			return true
 		}
 		if i := plant.Commanded(light, st.V); i != 0 {
 			vals := regsOf(light, st)
 			vals["dbg.level"] = 0.0
 			vals["current_a"] = i
-			v = Verdict{Invariant: LevelZero, Scenario: m.Scenario, Status: Fail, T: t, Values: vals,
-				Msg: fmt.Sprintf("dbg.level is 0 but the commanded LED current is %.4g A", i)}
-			return false
+			if open == nil {
+				open = &Verdict{Invariant: LevelZero, Scenario: m.Scenario, Status: Fail, T: t, Values: vals,
+					Msg: fmt.Sprintf("dbg.level is 0 but the commanded LED current is %.4g A", i)}
+			}
+			if m.SettleUs == 0 {
+				v = *open
+				return false
+			}
+			return true
 		}
+		open = nil
 		return true
 	})
+	if len(lines) > 0 {
+		lasted(lines[len(lines)-1].T)
+	}
 	return v
 }
 

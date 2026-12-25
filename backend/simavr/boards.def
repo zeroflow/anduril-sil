@@ -1,0 +1,12 @@
+# How each emulated target is wired. One line per target:
+#   target    as bin/build-fw.sh takes it
+#   clock     CPU clock in Hz at prescaler 1
+#   switch    e-switch pin (port letter and bit), low when pressed
+#   vbat      ADC channel of the battery divider
+#   divider   battery voltage / ADC pin voltage
+#   slope     VOLTAGE_SLOPE of the hwdef. It corrects an error of the real
+#             board (default 1024), so the model applies the inverse.
+#   pwm       outputs whose PWM register an interrupt dithers, as
+#             NAME=SYMBOL: the RAM variable with the level it dithers to
+# target                 clock    switch vbat divider slope pwm
+hank/emisar-d4k-3ch      8000000  A7     6    4.3     1046  main2=main2_dsm_lvl,led3=led3_dsm_lvl,led4=led4_dsm_lvl

@@ -1,0 +1,11 @@
+--- a/ui/anduril/ramp-mode.c
++++ b/ui/anduril/ramp-mode.c
+@@ -686,7 +686,7 @@
+     uint8_t this_level = mode_min;
+ 
+     for(uint8_t i=0; i<num_steps; i++) {
+-        this_level = mode_min + (i * (uint16_t)ramp_range / (num_steps-1));
++        this_level = mode_min + ((i * ramp_range * 100 / (num_steps-1) + 50) / 100);
+         int16_t diff = target - this_level;
+         if (diff < 0) diff = -diff;
+         if (diff <= (ramp_discrete_step_size>>1))

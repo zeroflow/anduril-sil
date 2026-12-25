@@ -20,6 +20,7 @@ import (
 
 	"github.com/zeroflow/anduril-sil/internal/apperr"
 	"github.com/zeroflow/anduril-sil/internal/invariant"
+	"github.com/zeroflow/anduril-sil/internal/scenario"
 )
 
 // Dir is the suite directory, relative to the repo root.
@@ -30,6 +31,12 @@ type Manifest struct {
 	Target    string          `toml:"target"`
 	Scenarios []ScenarioEntry `toml:"scenario"`
 	Escape    Escape          `toml:"escape"`
+	// GoldenToleranceMs: goldens compare per channel with this time
+	// tolerance; 0 compares byte for byte.
+	GoldenToleranceMs float64 `toml:"golden_tolerance_ms"`
+	// SettleUs: level_zero and the aux colour checks ignore states that last
+	// at most this long (code takes time between writes that belong together).
+	SettleUs int64 `toml:"settle_us"`
 }
 
 // ScenarioEntry is one scenario: scenarios/<name>.json.
@@ -39,6 +46,14 @@ type ScenarioEntry struct {
 	Chatter bool   `toml:"chatter"`
 	// SleepVoltage: each vbat step crosses an aux colour threshold in sleep
 	SleepVoltage bool `toml:"sleep_voltage"`
+	// Thermal: the plant gets hotter than max_c, and thermal regulation
+	// brings it back to at most max_c by by_ms
+	Thermal *invariant.Regulated `toml:"thermal"`
+}
+
+// meta is what the invariants need to know about a run of the scenario.
+func (m *Manifest) meta(e ScenarioEntry, endUs int64) invariant.Meta {
+	return invariant.Meta{SettleUs: m.SettleUs, Scenario: e.Name, EndUs: endUs, Chatter: e.Chatter, SleepVoltage: e.SleepVoltage, Regulated: e.Thermal}
 }
 
 // Escape maps a UI state to the click action that leaves it (click
@@ -95,7 +110,7 @@ var nameRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 var clickRE = regexp.MustCompile(`^([1-9]|1[0-9]|20)C$`)
 
 var invariants = map[string]bool{invariant.LevelZero: true, invariant.SleepOff: true, invariant.PowerOff: true,
-	invariant.NeverStuck: true, invariant.AuxChatter: true, invariant.SleepVolt: true}
+	invariant.NeverStuck: true, invariant.AuxChatter: true, invariant.SleepVolt: true, invariant.Thermal: true}
 
 func strict(path string, v any) error {
 	b, err := os.ReadFile(path)
@@ -127,7 +142,14 @@ func Load(root, target string) (*Suite, error) {
 	if m.Target != target {
 		return nil, bad("target", fmt.Sprintf("names %q, not %q", m.Target, target))
 	}
+	if !(m.GoldenToleranceMs >= 0 && m.GoldenToleranceMs <= 1000) {
+		return nil, bad("golden_tolerance_ms", fmt.Sprintf("must be 0 to 1000, got %g", m.GoldenToleranceMs))
+	}
+	if m.SettleUs < 0 || m.SettleUs > 1000 {
+		return nil, bad("settle_us", fmt.Sprintf("must be 0 to 1000, got %d", m.SettleUs))
+	}
 	seen := map[string]bool{}
+	thermal := map[string]bool{}
 	for i, sc := range m.Scenarios {
 		f := fmt.Sprintf("scenario[%d].name", i)
 		if !nameRE.MatchString(sc.Name) || seen[sc.Name] {
@@ -136,6 +158,21 @@ func Load(root, target string) (*Suite, error) {
 		seen[sc.Name] = true
 		if _, err := os.Stat(filepath.Join(dir, "scenarios", sc.Name+".json")); err != nil {
 			return nil, bad(f, "no file scenarios/"+sc.Name+".json")
+		}
+		if sc.Thermal != nil {
+			f := fmt.Sprintf("scenario[%d].thermal", i)
+			thermal[sc.Name] = true
+			file, err := scenario.Load(filepath.Join(dir, "scenarios", sc.Name+".json"))
+			switch {
+			case err != nil:
+				return nil, bad(f, fmt.Sprintf("%s: %v", sc.Name, err))
+			case file.Plant == nil:
+				return nil, bad(f, fmt.Sprintf("scenario %s has no plant, so nothing heats up", sc.Name))
+			case sc.Thermal.ByMs <= 0 || sc.Thermal.ByMs >= file.EndMs:
+				return nil, bad(f, fmt.Sprintf("by_ms must lie inside scenario %s (0 to %d), got %d", sc.Name, file.EndMs, sc.Thermal.ByMs))
+			case !(sc.Thermal.MaxC > 0):
+				return nil, bad(f, fmt.Sprintf("max_c must be greater than 0, got %g", sc.Thermal.MaxC))
+			}
 		}
 	}
 	if m.Escape.Default == "" {
@@ -172,6 +209,10 @@ func Load(root, target string) (*Suite, error) {
 	sort.Strings(files)
 	for _, f := range files {
 		r, inv := loadReplay(root, f, target, seen)
+		if inv == nil && r.Target == target && r.Invariant == invariant.Thermal && !thermal[r.Scenario] {
+			rel, _ := filepath.Rel(root, f)
+			inv = &InvalidReplay{Name: r.Name, File: rel, Field: "scenario", Msg: fmt.Sprintf("%q has no thermal entry in the manifest", r.Scenario)}
+		}
 		if inv != nil {
 			if r.Target == "" || r.Target == target {
 				s.Invalid = append(s.Invalid, *inv)

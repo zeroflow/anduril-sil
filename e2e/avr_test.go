@@ -1,0 +1,543 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package e2e
+
+import (
+	"bytes"
+	"context"
+	"encoding/hex"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/zeroflow/anduril-sil/internal/fwtest"
+	"github.com/zeroflow/anduril-sil/internal/golden"
+	"github.com/zeroflow/anduril-sil/internal/plant"
+	"github.com/zeroflow/anduril-sil/internal/scenario"
+	"github.com/zeroflow/anduril-sil/internal/suite"
+)
+
+// The simavr backend (change p5-simavr-attiny1634): AVR test programs from
+// backend/simavr/test, and the D4K's unmodified AVR image.
+
+const d4k = "hank/emisar-d4k-3ch"
+
+// exe runs a scenario against a firmware executable.
+func exe(t *testing.T, fw string, sc *scenario.Scenario, opt scenario.Options) run {
+	t.Helper()
+	if err := sc.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	var buf bytes.Buffer
+	end, err := scenario.Run(ctx, fw, sc, &buf, opt)
+	if err != nil {
+		t.Fatalf("%s: %v (stderr %q)", fw, err, end.Stderr)
+	}
+	lines, err := scenario.ReadTrace(buf.Bytes())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return run{buf.Bytes(), lines, end}
+}
+
+// presses builds a scenario from a start time and alternating hold and pause
+// times in ms, at 3.7 V and 25 C.
+func presses(endMs, start int64, holdPause ...int64) *scenario.Scenario {
+	sc := &scenario.Scenario{
+		Initial: []scenario.Input{{Ch: "vbat", V: 3.7}, {Ch: "temp", V: 25}, {Ch: "button", V: 0}},
+		EndMs:   endMs,
+	}
+	for i, d := range holdPause {
+		sc.Events = append(sc.Events, scenario.Event{TMs: start, Ch: "button", V: float64(1 - i%2)})
+		start += d
+	}
+	if len(holdPause)%2 == 1 {
+		sc.Events = append(sc.Events, scenario.Event{TMs: start, Ch: "button", V: 0})
+	}
+	return sc
+}
+
+// clicks is n clicks of 60 ms with 120 ms between them.
+func clicks(n int) []int64 {
+	return slices.Repeat([]int64{60, 120}, n)
+}
+
+// advanced leaves the Simple UI: 10H, then a second of pause.
+func advanced(then ...int64) []int64 {
+	return append(append(clicks(9), 1200, 1000), then...)
+}
+
+func avrProgram(t *testing.T, name string, endMs int64) run {
+	t.Helper()
+	sc := &scenario.Scenario{Initial: []scenario.Input{{Ch: "button", V: 0}}, EndMs: endMs}
+	return exe(t, fwtest.Firmware(t, "test/"+name, false), sc, scenario.Options{})
+}
+
+// changes of one bit or value
+func times(r run, ch string) (ts []int64, vs []float64) {
+	for _, l := range series(r.lines, ch) {
+		ts, vs = append(ts, l.T), append(vs, l.V)
+	}
+	return ts, vs
+}
+
+// "Quarter speed", "Watchdog independent of the prescaler".
+func TestAVRClock(t *testing.T) {
+	r := avrProgram(t, "clock", 300)
+	ts, _ := times(r, "reg.portb")
+	if len(ts) != 4 {
+		t.Fatalf("PORTB changes at %v us, want 4", ts)
+	}
+	near(t, "8000 cycles at 8 MHz", ts[1]-ts[0], 1000, 2)
+	near(t, "8000 cycles at 2 MHz", ts[3]-ts[2], 4000, 4)
+	ticks, _ := times(r, "reg.porta")
+	if len(ticks) < 12 {
+		t.Fatalf("%d watchdog ticks in 300 ms", len(ticks))
+	}
+	for i := 1; i < len(ticks); i++ {
+		// the handler starts up to 10 us later at quarter speed
+		if d := ticks[i] - ticks[i-1]; d < 15980 || d > 16020 {
+			t.Errorf("tick %d after %d us, want 16 ms", i, d)
+		}
+	}
+}
+
+// "Phase-correct PWM interrupt": 510 clocks at 8 MHz are 63.75 us.
+func TestAVRPhaseCorrectPWM(t *testing.T) {
+	ts, _ := times(avrProgram(t, "pwm", 100), "reg.porta")
+	n := len(ts) - 1
+	if n < 1000 {
+		t.Fatalf("%d overflows in 100 ms", n)
+	}
+	if clk := float64(ts[n]-ts[0]) / float64(n) * 8; math.Abs(clk-510) > 0.1 {
+		t.Errorf("one overflow every %.2f timer clocks, want 510", clk)
+	}
+}
+
+// A free-running conversion takes 13 ADC clocks: 1664 CPU clocks at 1/128.
+func TestAVRADCRate(t *testing.T) {
+	ts, _ := times(avrProgram(t, "adc", 100), "reg.porta")
+	n := len(ts) - 1
+	if n < 400 {
+		t.Fatalf("%d conversions in 100 ms", n)
+	}
+	if clk := float64(ts[n]-ts[1]) / float64(n-1) * 8; math.Abs(clk-1664) > 2 {
+		t.Errorf("one conversion every %.1f CPU clocks, want 1664", clk)
+	}
+}
+
+// "Short strobe", "Two-byte value".
+func TestAVRWrites(t *testing.T) {
+	r := avrProgram(t, "writes", 10)
+	ts, vs := times(r, "reg.porta")
+	if len(vs) != 20 {
+		t.Fatalf("%d changes of PORTA, want 10 strobes", len(vs))
+	}
+	for i := range vs {
+		if vs[i] != float64(1-i%2) || (i%2 == 1 && ts[i]-ts[i-1] > 1) {
+			t.Errorf("PORTA %v at %v us, want 1 then 0 within 1 us", vs, ts)
+			break
+		}
+	}
+	_, vs = times(r, "pwm.main2")
+	for i, v := range vs {
+		if want := float64(255 + i%2); v != want {
+			t.Errorf("16-bit value %d is %v, want %v (all: %v)", i, v, want, vs)
+			break
+		}
+	}
+	if len(vs) != 20 {
+		t.Errorf("%d changes of the 16-bit value, want 20", len(vs))
+	}
+}
+
+// "Firmware reboots", and the ends of crashed and stuck code.
+func TestAVRRunEnds(t *testing.T) {
+	for _, c := range []struct {
+		prog, reason string
+		status       int
+		t            int64
+		msg          string
+	}{
+		{"reset", "reset", 5, 16000, "watchdog reset"},
+		{"crash", "crash", 6, 1000, "pc 0x3000"},
+		{"deadsleep", "dead_sleep", 7, 1000, "at pc 0x"},
+	} {
+		r := avrProgram(t, c.prog, 100)
+		if r.end.Reason != c.reason || r.end.Status != c.status {
+			t.Errorf("%s: end %s, status %d; want %s, %d", c.prog, r.end.Reason, r.end.Status, c.reason, c.status)
+		}
+		near(t, c.prog+" end", r.end.T, c.t, 10)
+		if !strings.Contains(r.end.Stderr, c.msg) {
+			t.Errorf("%s: stderr %q does not contain %q", c.prog, r.end.Stderr, c.msg)
+		}
+	}
+}
+
+// "Same image as Anduril's build": the .hex that ./make wrote is in the
+// executable, byte for byte. "Build record".
+func TestD4KImage(t *testing.T) {
+	fw := fwtest.Firmware(t, d4k, false)
+	dir := filepath.Dir(fw)
+	hexes, _ := filepath.Glob(filepath.Join(dir, "src", "hex", "*.hex"))
+	if len(hexes) != 1 {
+		t.Fatalf("hex files from ./make: %v", hexes)
+	}
+	text, err := os.ReadFile(hexes[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	var img []byte
+	for _, l := range strings.Fields(string(text)) {
+		b, err := hex.DecodeString(l[1:])
+		if err != nil {
+			t.Fatal(err)
+		}
+		if b[3] == 0 { // data record; the image has no gaps
+			if at := int(b[1])<<8 | int(b[2]); at != len(img) {
+				t.Fatalf("hex record at %#x after %#x bytes", at, len(img))
+			}
+			img = append(img, b[4:4+int(b[0])]...)
+		}
+	}
+	bin, err := os.ReadFile(fw)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(img) < 8000 || !bytes.Contains(bin, img) {
+		t.Errorf("the %d bytes of %s are not in the executable", len(img), hexes[0])
+	}
+	rec, _ := os.ReadFile(filepath.Join(dir, "build-record.txt"))
+	for _, want := range []string{"target " + d4k, "commit " + lockCommit(t), "backend simavr", "simavr 56ceb63",
+		"simavr-patch adc-conversion-time.patch sha256:", "simavr-patch phase-correct-pwm.patch sha256:", "avr-gcc "} {
+		if !strings.Contains("\n"+string(rec), "\n"+want) {
+			t.Errorf("build record lacks %q:\n%s", want, rec)
+		}
+	}
+}
+
+// What the backend does not have is refused, not ignored.
+func TestD4KRefused(t *testing.T) {
+	if _, se, err := buildFW(t, d4k, "--ubsan"); err == nil || !strings.Contains(se, "exists for host builds only") {
+		t.Errorf("--ubsan: %v, %q", err, se)
+	}
+	if _, se, err := buildFW(t, "sofirn/blf-lt1"); err == nil || !strings.Contains(se, "attiny85") {
+		t.Errorf("attiny85 target: %v, %q", err, se)
+	}
+	for _, a := range []string{"--test-no-adc", "--nonsense"} {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		var buf bytes.Buffer
+		end, err := scenario.Run(ctx, fwtest.Firmware(t, d4k, false), presses(100, 0), &buf, scenario.Options{Args: []string{a}})
+		cancel()
+		if err == nil || !strings.Contains(end.Stderr+err.Error(), a) {
+			t.Errorf("%s: end %+v, %v; want a refusal that names it", a, end, err)
+		}
+	}
+}
+
+// "Run a scenario", "State names", "Grant size", and two equal runs.
+func TestD4KClick(t *testing.T) {
+	fw := fwtest.Firmware(t, d4k, false)
+	sc := presses(12000, 6000, 100, 1900, 100)
+	r := exe(t, fw, sc, scenario.Options{})
+	if r.end.Reason != "bye" || r.end.Status != 0 {
+		t.Fatalf("end %+v", r.end)
+	}
+	var states []string
+	for _, l := range r.lines {
+		if l.Ch == "dbg.state" && l.T > 5000*ms {
+			states = append(states, l.S)
+		}
+	}
+	if !slices.Contains(states, "steady_state") || states[len(states)-1] != "off_state" {
+		t.Errorf("states after the clicks: %v", states)
+	}
+	lit, off := r.state(7900*ms), r.state(12000*ms)
+	if lit["dbg.level"] == 0 || lit["pwm.main2"] == 0 || !bit(lit["reg.portb"], 0) {
+		t.Errorf("lit: level %v, pwm.main2 %v, PORTB %v", lit["dbg.level"], lit["pwm.main2"], lit["reg.portb"])
+	}
+	if off["dbg.level"] != 0 || off["pwm.main2"] != 0 || bit(off["reg.portb"], 0) {
+		t.Errorf("off: level %v, pwm.main2 %v, PORTB %v", off["dbg.level"], off["pwm.main2"], off["reg.portb"])
+	}
+	if b := exe(t, fw, sc, scenario.Options{GrantUs: 1 * ms}); !bytes.Equal(r.raw, b.raw) {
+		t.Error("1 ms grants give another trace")
+	}
+	if b := exe(t, fw, sc, scenario.Options{}); !bytes.Equal(r.raw, b.raw) {
+		t.Error("a second run gives another trace")
+	}
+}
+
+// "Instance".
+func TestD4KInstance(t *testing.T) {
+	isolateAsil(t)
+	Up(t, "a", "--manual", "--target", d4k, "--plant", "none")
+	Asil(t, 0, "step", "6s", "-i", "a")
+	Asil(t, 0, "press", "1C", "-i", "a")
+	Asil(t, 0, "step", "1s", "-i", "a")
+	st := Asil(t, 0, "status", "-i", "a")
+	out, _ := st["outputs"].(obj)
+	if out["dbg.level"] == 0.0 || out["pwm.main2"] == 0.0 {
+		t.Errorf("after 1C: outputs %v", out)
+	}
+	w := StartWatch(t, "a")
+	Down(t, "a")
+	if lines, code := w.Rest(t); code != 0 || !strings.Contains(fmt.Sprint(lines), "reason:bye") {
+		t.Errorf("watch until down: exit %d, %v, want an end with reason bye", code, lines)
+	}
+}
+
+// "Configuration survives": 10H leaves the Simple UI. 5C from off starts
+// momentary mode in the Advanced UI only, here after a restart.
+func TestD4KEEPROM(t *testing.T) {
+	fw := fwtest.Firmware(t, d4k, false)
+	ee := filepath.Join(t.TempDir(), "ee")
+	momentary := func(r run) bool {
+		return slices.ContainsFunc(r.lines, func(l scenario.Line) bool { return l.S == "momentary_state" })
+	}
+	click5 := presses(5000, 1500, clicks(5)...)
+	if momentary(exe(t, fw, click5, scenario.Options{})) {
+		t.Fatal("5C starts momentary mode with a fresh EEPROM: the test tells nothing")
+	}
+	exe(t, fw, presses(8000, 1500, advanced()...), scenario.Options{EEPROM: ee})
+	if b, _ := os.ReadFile(ee); len(b) != 256 || bytes.Count(b, []byte{0xff}) == 256 {
+		t.Fatalf("EEPROM file: %d bytes, or erased", len(b))
+	}
+	if !momentary(exe(t, fw, click5, scenario.Options{EEPROM: ee})) {
+		t.Error("5C does not start momentary mode: the Advanced UI did not survive the restart")
+	}
+}
+
+// "Battery readings", "Temperature readings", also with the firmware asleep
+// between its measurements.
+func TestD4KReadings(t *testing.T) {
+	fw := fwtest.Firmware(t, d4k, false)
+	for _, v := range []float64{2.8, 2.9, 3.3, 3.7, 4.2} {
+		sc := presses(4000, 0)
+		sc.Initial[0].V = v
+		if got := exe(t, fw, sc, scenario.Options{}).state(4000 * ms)["dbg.voltage"] / 50; math.Abs(got-v) > 0.05 {
+			t.Errorf("%.2f V reads %.2f V", v, got)
+		}
+	}
+	// lit at a low level, 25 C and then 60 C
+	sc := presses(40000, 1500, 60)
+	sc.Events = append(sc.Events, scenario.Event{TMs: 20000, Ch: "temp", V: 60})
+	r := exe(t, fw, sc, scenario.Options{})
+	a, b := r.state(20000 * ms)["dbg.temperature"], r.state(40000 * ms)["dbg.temperature"]
+	if math.Abs(b-a-35) > 2 {
+		t.Errorf("25 C reads %v, 60 C reads %v; want 35 more", a, b)
+	}
+}
+
+// Seeded noise, as in the host runtime.
+func TestD4KNoise(t *testing.T) {
+	fw := fwtest.Firmware(t, d4k, false)
+	with := func(sigma, seed float64) []byte {
+		sc := presses(10000, 3000, clicks(4)...)
+		sc.Env = &scenario.EnvBlock{ADCNoiseLSB: sigma, Seed: seed}
+		return exe(t, fw, sc, scenario.Options{Args: sc.Env.Args()}).raw
+	}
+	a := with(4, 1)
+	if !bytes.Equal(a, with(4, 1)) {
+		t.Error("the same seed gives different traces")
+	}
+	if bytes.Equal(a, with(4, 2)) || bytes.Equal(a, with(0, 1)) {
+		t.Error("another seed, or no noise, gives the same trace")
+	}
+}
+
+// pwm.* is the level the interrupt dithers to; the PWM register averages it.
+func TestD4KDither(t *testing.T) {
+	fw := fwtest.Firmware(t, d4k, false)
+	// Advanced UI, then hold from off and let go at a level; 2C 2C is turbo
+	seen := map[int]bool{}
+	for _, holdMs := range []int64{420, 1250, 1900} {
+		sc := presses(11000, 1500, advanced(holdMs)...)
+		seen[checkDither(t, exe(t, fw, sc, scenario.Options{Args: []string{"--raw-pwm"}}))] = true
+	}
+	sc := presses(11000, 1500, advanced(60, 120, 60, 1000, 60, 120, 60)...)
+	seen[checkDither(t, exe(t, fw, sc, scenario.Options{Args: []string{"--raw-pwm"}}))] = true
+	t.Logf("levels: %v", seen)
+	if !seen[150] || len(seen) != 4 {
+		t.Errorf("levels %v, want 4 with 150", seen)
+	}
+}
+
+// checkDither compares the averages over the last 2 s and returns the level.
+func checkDither(t *testing.T, r run) int {
+	t.Helper()
+	const from, to = 9000 * ms, 11000 * ms
+	s := r.state(from)
+	level := int(s["dbg.level"])
+	for ch, reg := range map[string]string{"pwm.main2": "reg.ocr0a", "pwm.led3": "reg.ocr1a", "pwm.led4": "reg.ocr1b"} {
+		want := mean(r, ch, from, to) / 128
+		got := mean(r, reg, from, to)
+		if math.Abs(got-want) > 0.01*want { // level 1 is 0 in the table: exactly 0
+			t.Errorf("level %d: %s averages %.3f, %s says %.3f", level, reg, got, ch, want)
+		}
+	}
+	return level
+}
+
+// mean is the time average of a channel over [from, to].
+func mean(r run, ch string, from, to int64) float64 {
+	v, last, sum := r.state(from)[ch], from, 0.0
+	for _, l := range series(r.lines, ch) {
+		if l.T > from && l.T <= to {
+			sum += v * float64(l.T-last)
+			v, last = l.V, l.T
+		}
+	}
+	return (sum + v*float64(to-last)) / float64(to-from)
+}
+
+// "Overflow in the stepped ramp": 16-bit int on the AVR, 32-bit on the host.
+func TestInt16Canary(t *testing.T) {
+	patch := filepath.Join(fwtest.RepoRoot(t), "suite", "patches", "int16-canary.patch")
+	// Advanced UI, 1C on, 6C while on makes the ramp stepped, 1C off, hold
+	sc := presses(19000, 1500, slices.Concat(advanced(60, 1000), clicks(5), []int64{60, 1000, 60, 1000, 8000})...)
+	levels := func(tgt string, r run) []float64 {
+		// the steps: levels that last, not the ones faded through
+		var v []float64
+		lv := series(r.lines, "dbg.level")
+		for i, l := range lv[:len(lv)-1] {
+			if l.T > 9500*ms && lv[i+1].T-l.T > 100*ms && !slices.Contains(v, l.V) {
+				v = append(v, l.V)
+			}
+		}
+		slices.Sort(v)
+		t.Logf("%s: levels %v", tgt, v)
+		return v
+	}
+	for _, tgt := range []string{target, d4k} {
+		patched, se, err := buildFW(t, tgt, "--patch", patch)
+		if err != nil {
+			t.Fatalf("%v: %s", err, se)
+		}
+		plain := exe(t, fwtest.Firmware(t, tgt, false), sc, scenario.Options{})
+		canary := exe(t, patched, sc, scenario.Options{})
+		a, b := levels(tgt, plain), levels(tgt+" canary", canary)
+		if tgt == d4k {
+			if slices.Equal(a, b) {
+				t.Errorf("%s: the overflow changes no level", tgt)
+			}
+		} else if !bytes.Equal(plain.raw, canary.raw) {
+			t.Errorf("%s: the canary changes the host trace", tgt)
+		}
+	}
+}
+
+// The closed loop of the D4K's plant and firmware. plant-model "Low voltage"
+// and "Turbo regulates"; plant-library "Default start".
+func TestD4KPlant(t *testing.T) {
+	isolateAsil(t)
+	p := plantOf(Up(t, "a", "--manual", "--target", d4k))
+	if p["light"] != "emisar-d4k-3ch" || p["battery"] != "samsung-50s" {
+		t.Errorf("up plant: %v", p)
+	}
+	Down(t, "a")
+
+	advancedUI := [][]string{{"step", "8s"}, {"press", "10H"}, {"step", "3s"}, {"press", "2C"}, {"step", "2s"}}
+	ev := plantRun(t, "b", []string{"--target", d4k}, cmds(advancedUI, [][]string{{"press", "2C"}, {"step", "2m"}}))
+	level := series(ev, "dbg.level")
+	if top, last := maxOf(level), level[len(level)-1]; top.V != 150 || last.V >= 150 || last.V == 0 {
+		t.Errorf("turbo: level peaks at %v and is %v after 2 min, want 150 and lower but on", top.V, last.V)
+	}
+	if i := maxOf(series(ev, plant.ChIBat)).V; math.Abs(i-8000) > 80 {
+		t.Errorf("turbo draws %v mA, want 8 A", i)
+	}
+
+	ev = plantRun(t, "c", []string{"--target", d4k, "--soc", "0.03"}, cmds(advancedUI, [][]string{{"step", "3m"}}))
+	level = series(ev, "dbg.level")
+	seen := map[float64]bool{}
+	for _, l := range level {
+		if l.T > 14*1000*ms {
+			seen[l.V] = true
+		}
+	}
+	if last := level[len(level)-1].V; maxOf(level).V != 130 || last != 0 || len(seen) < 5 {
+		t.Errorf("empty cell: peak level %v, %d levels on the way down, ends at %v; want 130, several, 0", maxOf(level).V, len(seen), last)
+	}
+}
+
+// goldenOf runs one golden scenario of the D4K suite on a patched build.
+func goldenOf(t *testing.T, patch, scen string) *golden.Result {
+	t.Helper()
+	root := fwtest.RepoRoot(t)
+	file := filepath.Join(t.TempDir(), "p.patch")
+	if err := os.WriteFile(file, []byte(patch), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fw, se, err := buildFW(t, d4k, "--patch", file)
+	if err != nil {
+		t.Fatalf("%v: %s", err, se)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(fw)) })
+	s, err := suite.Load(root, d4k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Replays = nil
+	lib := plant.Library{Root: root}
+	light, _, err := lib.Light(d4k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, err := s.Run(context.Background(), t.TempDir(), suite.Options{Light: &light, Library: lib, Only: scen,
+		Firmware: func(context.Context, *suite.PatchRef) (string, error) { return fw, nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range v.Checks {
+		if c.Golden != nil {
+			return c.Golden
+		}
+	}
+	t.Fatalf("no golden check for %s", scen)
+	return nil
+}
+
+// golden-traces: a changed ramp value is found, a build that only runs
+// 0.3 ms later is not.
+func TestD4KGoldens(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join(filepath.Dir(fwtest.Firmware(t, d4k, false)), "src", "hw", d4k, "anduril.h"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var old string
+	for _, l := range strings.Split(string(src), "\n") {
+		if strings.HasPrefix(l, "#define PWM1_LEVELS ") {
+			old = l
+		}
+	}
+	n := strings.Count(string(src)[:strings.Index(string(src), old)], "\n") + 1
+	ramp := fmt.Sprintf("--- a/hw/%s/anduril.h\n+++ b/hw/%s/anduril.h\n@@ -%d,1 +%d,1 @@\n-%s\n+%s\n", d4k, d4k, n, n, old,
+		strings.Replace(old, ",505,", ",504,", 1)) // level 50
+	if g := goldenOf(t, ramp, "ramp-hold"); g.Status != "mismatch" || !slices.Contains(g.Mismatch.Channels, "pwm.main2") {
+		t.Errorf("level 50 changed: %+v %+v, want a mismatch that names pwm.main2", g, g.Mismatch)
+	}
+
+	// 0.3 ms more before the firmware starts: everything comes that much later
+	file := filepath.Join(filepath.Dir(fwtest.Firmware(t, d4k, false)), "src", "fsm", "main.c")
+	text, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const mainLine = "int main() {"
+	if !strings.Contains(string(text), mainLine+"\n") {
+		t.Fatalf("%s has no line %q", file, mainLine)
+	}
+	at := strings.Count(string(text)[:strings.Index(string(text), mainLine)], "\n") + 1
+	slow := fmt.Sprintf("--- a/fsm/main.c\n+++ b/fsm/main.c\n@@ -%d,1 +%d,2 @@\n %s\n+    __builtin_avr_delay_cycles(2400);\n", at, at, mainLine)
+	for _, scen := range []string{"on-off", "lockout-4c", "ramp-hold", "battcheck-3c"} {
+		if g := goldenOf(t, slow, scen); g.Status != "match" {
+			t.Errorf("%s, 0.3 ms later: %+v %+v, want a match", scen, g, g.Mismatch)
+		}
+	}
+}

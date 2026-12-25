@@ -12,7 +12,16 @@ import (
 // reference, times the model's scale, over the sense resistor of the first
 // range whose pin condition holds; 0 unless every enable pin holds. It is a
 // pure function of the snapshot, so the invariants use it without a plant.
+//
+// With a linear-pwm driver it is the sum over the channels.
 func Commanded(l *Light, regs map[string]float64) float64 {
+	if l.Driver == DriverLinearPWM {
+		sum := 0.0
+		for i := range l.Channels {
+			sum += l.Channels[i].commanded(regs)
+		}
+		return sum
+	}
 	for _, p := range l.Enable {
 		if !p.holds(regs[p.Ch]) {
 			return 0
@@ -31,6 +40,14 @@ func Commanded(l *Light, regs map[string]float64) float64 {
 		}
 	}
 	return 0
+}
+
+// commanded is the current in A that one linear channel regulates to.
+func (c *PWMChannel) commanded(regs map[string]float64) float64 {
+	if !c.Enable.holds(regs[c.Enable.Ch]) {
+		return 0
+	}
+	return c.MaxA * math.Min(1, math.Max(0, regs[c.DutyCh]/c.FullScale))
 }
 
 // vf is the forward voltage of one LED at current i (A).
@@ -121,6 +138,90 @@ func solve(c *Config, soc, vrc, iCmd float64) operating {
 	n := l.LED.strings()
 	op.lumens = c.LED.flux(op.iLed/float64(n)) * float64(l.LED.Series*n)
 	return op
+}
+
+// operate finds the operating point for the register values regs.
+func operate(c *Config, soc, vrc float64, regs map[string]float64) operating {
+	if c.Light.Driver == DriverLinearPWM {
+		cmd := make([]float64, len(c.Light.Channels))
+		for i := range cmd {
+			cmd[i] = c.Light.Channels[i].commanded(regs)
+		}
+		return solveLinear(c, soc, vrc, cmd)
+	}
+	return solve(c, soc, vrc, Commanded(&c.Light, regs))
+}
+
+// solveLinear finds the operating point of a linear driver for the commanded
+// current of each channel (design D7 of p5-simavr-attiny1634). The battery
+// gives the same current as the LEDs carry, and what is left of its voltage
+// becomes heat in the driver. A channel whose LEDs need more voltage than
+// the cell has under load carries the current at which their forward voltage
+// equals the cell's.
+func solveLinear(c *Config, soc, vrc float64, cmd []float64) operating {
+	b, l := &c.Battery, &c.Light
+	e, ri := b.OCV(soc)-vrc, b.Ri(soc)
+	op := operating{vbat: e}
+	for _, i := range cmd {
+		op.iCmd += i
+	}
+	if op.iCmd <= 0 || e <= 0 {
+		return op
+	}
+	// at a cell voltage v
+	currents := func(v float64) (is []float64, sum float64) {
+		is = make([]float64, len(cmd))
+		for k, i := range cmd {
+			is[k] = c.LED.currentAt(v, i, l.Channels[k].LEDs)
+			sum += is[k]
+		}
+		return is, sum
+	}
+	v := e - ri*op.iCmd
+	is, sum := currents(v)
+	if sum < op.iCmd {
+		// more voltage, more current, less voltage: one crossing in [v, e]
+		op.limited = true
+		lo, hi := v, e
+		for range 50 {
+			v = (lo + hi) / 2
+			if _, s := currents(v); e-ri*s > v {
+				lo = v
+			} else {
+				hi = v
+			}
+		}
+		is, sum = currents(v)
+		v = e - ri*sum
+	}
+	op.iLed, op.iBat, op.vbat = sum, sum, v
+	op.pIn = v * sum
+	for k, i := range is {
+		n := float64(l.Channels[k].LEDs)
+		op.pLed += c.LED.vf(i/n) * i
+		op.lumens += c.LED.flux(i/n) * n
+	}
+	return op
+}
+
+// currentAt is the current of n LEDs in parallel at voltage v, at most i.
+func (m *LED) currentAt(v, i float64, n int) float64 {
+	switch {
+	case i <= 0 || v <= m.vf(0):
+		return 0
+	case m.vf(i/float64(n)) <= v:
+		return i
+	}
+	lo, hi := 0.0, i
+	for range 50 {
+		mid := (lo + hi) / 2
+		if m.vf(mid/float64(n)) <= v {
+			lo = mid
+		} else {
+			hi = mid
+		}
+	}
+	return lo
 }
 
 // state is what carries over between segments: charge, the RC pair and the

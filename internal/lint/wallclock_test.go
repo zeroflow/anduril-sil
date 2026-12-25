@@ -221,6 +221,7 @@ var allowed = map[string]string{
 	"internal/scenario/scenario_test.go": "test timeouts",
 	"e2e/d3aa_test.go":                   "test timeouts",
 	"e2e/helpers_test.go":                "test timeouts",
+	"e2e/avr_test.go":                    "test timeouts",
 }
 
 // TestNoWallClock scans every .go file in the repository, whatever its build

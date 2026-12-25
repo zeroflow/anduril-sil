@@ -5,9 +5,11 @@ firmware. It runs the real, unmodified Anduril UI and FSM sources for a
 target as an x86-64 Linux program against a simulated MCU, and drives it
 from Go in deterministic virtual time. A scenario of button presses,
 battery voltage and temperature runs in milliseconds and gives the same
-trace every time. Two targets have a suite and a plant model: the Emisar
-D3AA (`hank/emisar-d3aa`, avr32dd20) and the FireflyLite X4 Stellar
-(`fireflies/lume-x1/attiny1616`, model 0461). The plant closes the loop: the
+trace every time. Three targets have a suite and a plant model: the Emisar
+D3AA (`hank/emisar-d3aa`, avr32dd20), the FireflyLite X4 Stellar
+(`fireflies/lume-x1/attiny1616`, model 0461) and the Emisar D4K with the
+3-channel driver (`hank/emisar-d4k-3ch`, attiny1634, model 0151). The D4K
+runs differently: its real AVR image runs in the emulator simavr. The plant closes the loop: the
 LED current the firmware commands drains a simulated cell and heats the
 light, and the firmware reads back the sagging voltage and the rising
 temperature.
@@ -19,6 +21,9 @@ Three parts:
   avr32dd20 or attiny1616 (time, clocks, PIT, ADC, pin interrupts, sleep, per-write
   register side effects). `bin/build-fw.sh` builds a target from the fork
   commit pinned in `anduril.lock`. The AVR build stays byte-identical.
+- **AVR backend.** For attiny1634 targets, `backend/simavr/` puts the
+  unmodified AVR image and simavr into one executable with the same command
+  line and bus as a host build ("AVR firmware in simavr" below).
 - **Sim-bus.** One NDJSON frame per line over a Unix socket, in lockstep:
   the simulator grants sim time with `run`, the firmware runs exactly that
   far, reports its output changes with their sim times, and answers `done`.
@@ -29,7 +34,8 @@ Three parts:
 
 Background: [`docs/initial-idea.md`](docs/initial-idea.md). The changes that
 built this are under `openspec/changes/` (P1 host firmware and `asil`, P2
-plant, P3 suite and CI, P4 attiny1616 and the X4 Stellar).
+plant, P3 suite and CI, P4 attiny1616 and the X4 Stellar, P5 simavr and
+the D4K).
 
 ## Prerequisites
 
@@ -39,7 +45,12 @@ plant, P3 suite and CI, P4 attiny1616 and the X4 Stellar).
   the commit from `anduril.lock`, and the gitignored DFPs in
   `arch/dfp/avrdd/` (D3AA) and `arch/dfp/attiny1616/` (X4 Stellar); copy
   them from a checkout that ran `./make dfp`.
-- For `make check-avr` only: Docker and the image `anduril-build:latest`
+- For the D4K (and `make e2e`, which runs it): avr-gcc and avr-libc in
+  `PATH` (Debian/Ubuntu: `gcc-avr avr-libc`), or Docker and an image that has
+  them, named by `AVR_IMAGE` (default `anduril-build:latest`). The first
+  build fetches simavr, unless `SIMAVR_DIR` names a checkout with the commit
+  from `simavr.lock`.
+- For `make check-avr`: Docker and the image `anduril-build:latest`
   (avr-gcc 14).
 
 ## Commands
@@ -51,7 +62,7 @@ plant, P3 suite and CI, P4 attiny1616 and the X4 Stellar).
 | `make fw-ubsan` | The same with UBSan (abort on the first report), into `build/<sha>/<target>-ubsan/`. |
 | `make test-c` | The fork's C unit tests (runtime under ASan+UBSan) and the C codec test against `protocol/vectors/frames.tsv`, on the pinned commit. |
 | `make test` | `go vet` and the Go unit tests: codec vectors, the lockstep session and the scenario driver against the fork's fake test firmware. |
-| `make e2e` | End-to-end scenarios against the real D3AA and 0461 firmware. |
+| `make e2e` | End-to-end scenarios against the real D3AA, 0461 and D4K firmware. |
 | `make check-avr` | Build `TARGET` with avr-gcc from the fork's `trunk` branch (upstream) and from the lock commit, and compare the hex files byte for byte. |
 
 The build reads the fork only through `git archive` of the pinned commit:
@@ -65,6 +76,36 @@ the suite's bug replays use it.
 
 The firmware's own command line (`--bus`, `--eeprom`, `--wall-limit`,
 `--test-no-adc`) is documented in the fork's `arch/host/README.md`.
+
+## AVR firmware in simavr
+
+A host build compiles Anduril for x86-64, where `int` has 32 bits; on AVR it
+has 16. An overflow in ramp, voltage or temperature code can therefore stay
+invisible. For an attiny1634 target, `bin/build-fw.sh` runs Anduril's own
+`./make` with avr-gcc and embeds the image, unchanged, with simavr:
+
+```sh
+bin/build-fw.sh hank/emisar-d4k-3ch
+cat build/*/hank/emisar-d4k-3ch/build-record.txt    # simavr commit, patches, avr-gcc version
+build/asil up d4k --target hank/emisar-d4k-3ch --manual
+build/asil step 8s -i d4k
+build/asil press 1C -i d4k
+build/asil down d4k
+```
+
+- `simavr.lock` pins the simavr commit. `backend/simavr/patches/` holds our
+  fixes; a patch that no longer applies fails the build with its name.
+- `backend/simavr/boards.def` has one line per target. A new attiny1634 light
+  needs a line there and, for the plant, a light model.
+- Code takes sim time here, so every firmware change moves all later times by
+  microseconds. Two settings in the suite manifest deal with that:
+  `golden_tolerance_ms` and `settle_us` (see "Suite").
+- **What to trust:** arithmetic, UI logic and register values. Timing below
+  about 20 ms is not validated against a real chip.
+
+The spike that led here: [`docs/spikes/avr-emulator.md`](docs/spikes/avr-emulator.md).
+Fixes prepared for simavr and Anduril PR #148:
+[`docs/upstream/`](docs/upstream/README.md).
 
 ## asil
 
@@ -171,6 +212,7 @@ results to `--out`:
 make asil
 build/asil check --out build/sil-out                    # the D3AA suite
 build/asil check --target fireflies/lume-x1/attiny1616 --out build/sil-x4   # the X4 Stellar suite
+build/asil check --target hank/emisar-d4k-3ch --out build/sil-d4k           # the D4K suite, on AVR code
 build/asil check --out build/sil-out --only on-off      # one scenario and its replays
 build/asil check --out build/sil-out --update-golden    # rewrite differing goldens
 ```
@@ -186,10 +228,17 @@ build/asil check --out build/sil-out --update-golden    # rewrite differing gold
    standby and power-down), `power_off` (the enable pins drop only while
    the output clamp holds), `never_stuck` (back in `off_state` within 30 s
    after the scenario), `aux_chatter` on scenarios marked `chatter`
-   (at most one aux colour change per 60 s window from 60 s on), and
+   (at most one aux colour change per 60 s window from 60 s on),
    `sleep_voltage` on scenarios marked `sleep_voltage` (the aux colour
-   changes within 10 s of every scripted `vbat` step).
-4. Compare the goldens of the scenarios marked `golden`.
+   changes within 10 s of every scripted `vbat` step), and
+   `thermal_regulation` on plant scenarios with
+   `thermal = { max_c = C, by_ms = MS }` (hotter than `max_c` before `by_ms`,
+   never after it). With `settle_us` in the manifest, `level_zero` and the
+   aux colour checks ignore states that last at most that long.
+4. Compare the goldens of the scenarios marked `golden`: byte for byte, or,
+   with `golden_tolerance_ms` in the manifest, per channel the same values in
+   the same order, each within that time. Values held for less than 100 us
+   are then left out.
 5. Apply the known issues and run the bug replays.
 
 The output directory holds `verdict.json` (every check), `junit.xml` (one
@@ -207,6 +256,7 @@ suite/
     scenarios/*.json    # scenario files (format above)
     golden/*.ndjson     # projected traces of the golden scenarios
   fireflies/lume-x1/attiny1616/   # the same for the X4 Stellar
+  hank/emisar-d4k-3ch/            # the same for the D4K
   known-issues.toml     # expected violations on the lock commit
   replays/*.toml        # bug replays
   patches/*.patch       # the patches the replays apply
@@ -244,7 +294,10 @@ chatter, with the hysteresis fix from fork branch
 Stellar suite has `x1-aux-chatter-canary` (the same bug and known issue on
 0461) and `x1-sleep-voltage` (battery voltage no longer measured during
 sleep; a re-creation in current sources of the bug that upstream fixed in
-`aa4c627`).
+`aa4c627`). The D4K suite has `d4k-aux-chatter-canary` (the same bug and
+known issue on AVR code) and `d4k-therm-stepdown-floor` (thermal regulation
+stops at level 130; the KR4 bug that upstream fixed in `43c020c`, re-created
+on the D4K).
 
 [`docs/hardware-checks/x4-stellar.md`](docs/hardware-checks/x4-stellar.md)
 lists bench predictions to compare with a real X4 Stellar.
@@ -253,12 +306,14 @@ lists bench predictions to compare with a real X4 Stellar.
 
 `.github/workflows/sil.yml` runs on every push and pull request. Both jobs
 check out the fork commit from the lock's `url` into `anduril/`, restore or
-install the Atmel DFP, and set `ANDURIL_DIR`
+install the Atmel DFP, check out the simavr commit from `simavr.lock`,
+install avr-gcc, and set `ANDURIL_DIR` and `SIMAVR_DIR`
 (`.github/actions/setup`).
 
 - `test`: `make test`, `make test-c`, `make e2e`.
 - `sil`: `asil check` for every target of the matrix
-  (`hank/emisar-d3aa` and `fireflies/lume-x1/attiny1616`). The reports are uploaded as the artifact
+  (`hank/emisar-d3aa`, `fireflies/lume-x1/attiny1616` and
+  `hank/emisar-d4k-3ch`). The reports are uploaded as the artifact
   `sil-<target with / as ->` and `summary.md` becomes the job summary, also
   when checks fail.
 
