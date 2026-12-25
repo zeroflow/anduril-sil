@@ -40,6 +40,24 @@ type Manifest struct {
 	// AVR replaces the two for runs on the AVR image, on a target that has a
 	// host build as well.
 	AVR *BackendSettings `toml:"avr"`
+	// Compare holds the limits of `asil compare`, on a target with two
+	// backends.
+	Compare *CompareSettings `toml:"compare"`
+}
+
+// CompareSettings is the manifest's [compare] table: how far the two
+// backends may be apart. The numbers hold for every scenario.
+type CompareSettings struct {
+	ToleranceMs  float64            `toml:"tolerance_ms"`
+	AwakePercent float64            `toml:"awake_percent"` // of the time awake since the last button change
+	Differences  []ListedDifference `toml:"difference"`
+}
+
+// ListedDifference is a difference that does not fail the comparison.
+type ListedDifference struct {
+	Scenario string `toml:"scenario" json:"scenario"`
+	Channel  string `toml:"channel" json:"channel"`
+	Reason   string `toml:"reason" json:"reason"`
 }
 
 // BackendSettings is the manifest's [avr] table.
@@ -211,6 +229,28 @@ func Load(root, target, backend string, backends []string) (*Suite, error) {
 				return nil, bad(f, fmt.Sprintf("by_ms must lie inside scenario %s (0 to %d), got %d", sc.Name, file.EndMs, sc.Thermal.ByMs))
 			case !(sc.Thermal.MaxC > 0):
 				return nil, bad(f, fmt.Sprintf("max_c must be greater than 0, got %g", sc.Thermal.MaxC))
+			}
+		}
+	}
+	if c := m.Compare; c != nil {
+		if len(backends) < 2 {
+			return nil, bad("compare", "the target has one backend ("+strings.Join(backends, "")+"), so there is nothing to compare")
+		}
+		if !(c.ToleranceMs > 0 && c.ToleranceMs <= 1000) {
+			return nil, bad("compare.tolerance_ms", fmt.Sprintf("must be more than 0 and at most 1000, got %g", c.ToleranceMs))
+		}
+		if !(c.AwakePercent >= 0 && c.AwakePercent <= 100) {
+			return nil, bad("compare.awake_percent", fmt.Sprintf("must be 0 to 100, got %g", c.AwakePercent))
+		}
+		for i, d := range c.Differences {
+			f := fmt.Sprintf("compare.difference[%d]", i)
+			switch {
+			case !seen[d.Scenario]:
+				return nil, bad(f+".scenario", fmt.Sprintf("%q is not a scenario of the manifest", d.Scenario))
+			case d.Channel == "":
+				return nil, bad(f+".channel", "missing")
+			case d.Reason == "":
+				return nil, bad(f+".reason", "missing")
 			}
 		}
 	}

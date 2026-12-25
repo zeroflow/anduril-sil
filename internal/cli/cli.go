@@ -40,17 +40,18 @@ const envInstance = "ASIL_INSTANCE"
 type CLI struct {
 	Quiet bool `help:"Write nothing to stderr on success." short:"q"`
 
-	Up     UpCmd     `cmd:"" help:"Build the firmware and start an instance; returns after the firmware's handshake."`
-	Down   DownCmd   `cmd:"" help:"Stop an instance (stopped:false when it was not running)."`
-	Status StatusCmd `cmd:"" help:"Print an instance's status."`
-	List   ListCmd   `cmd:"" help:"List the live instances."`
-	Set    SetCmd    `cmd:"" help:"Set inputs (button, vbat, temp; ambient with a plant) at one sim time: asil set vbat=3.2 temp=45."`
-	Press  PressCmd  `cmd:"" help:"Press the button in click notation: NC (N clicks) or NH (N-1 clicks and a hold), N 1..20."`
-	Step   StepCmd   `cmd:"" help:"Advance sim time of a manual instance (Go duration: 8s, 100ms)."`
-	Watch  WatchCmd  `cmd:"" help:"Follow an instance as NDJSON: a snapshot line, one line per event, a stopped line."`
-	Run    RunCmd    `cmd:"" help:"Run a scenario file against a firmware without an instance; the trace goes to --trace."`
-	Check  CheckCmd  `cmd:"" help:"Run a target's suite: scenarios, invariants, goldens, known issues and bug replays; reports go to --out."`
-	Serve  ServeCmd  `cmd:"" hidden:"" help:"Run the supervisor of an instance (started by up)."`
+	Up      UpCmd      `cmd:"" help:"Build the firmware and start an instance; returns after the firmware's handshake."`
+	Down    DownCmd    `cmd:"" help:"Stop an instance (stopped:false when it was not running)."`
+	Status  StatusCmd  `cmd:"" help:"Print an instance's status."`
+	List    ListCmd    `cmd:"" help:"List the live instances."`
+	Set     SetCmd     `cmd:"" help:"Set inputs (button, vbat, temp; ambient with a plant) at one sim time: asil set vbat=3.2 temp=45."`
+	Press   PressCmd   `cmd:"" help:"Press the button in click notation: NC (N clicks) or NH (N-1 clicks and a hold), N 1..20."`
+	Step    StepCmd    `cmd:"" help:"Advance sim time of a manual instance (Go duration: 8s, 100ms)."`
+	Watch   WatchCmd   `cmd:"" help:"Follow an instance as NDJSON: a snapshot line, one line per event, a stopped line."`
+	Run     RunCmd     `cmd:"" help:"Run a scenario file against a firmware without an instance; the trace goes to --trace."`
+	Check   CheckCmd   `cmd:"" help:"Run a target's suite: scenarios, invariants, goldens, known issues and bug replays; reports go to --out."`
+	Compare CompareCmd `cmd:"" help:"Run a target's scenarios on the host build and on the AVR image and compare the traces; report and traces go to --out."`
+	Serve   ServeCmd   `cmd:"" hidden:"" help:"Run the supervisor of an instance (started by up)."`
 }
 
 // runEnv is what every command's Run gets.

@@ -130,6 +130,11 @@ func TestContract(t *testing.T) {
 		{"backend_unavailable", []string{"up", "a", "--backend", "avr"}},
 		{"backend_unavailable", []string{"up", "a", "--target", "hank/emisar-d4k-3ch", "--backend", "host"}},
 		{"backend_unavailable", []string{"check", "--backend", "avr", "--out", t.TempDir()}},
+		{"backend_unavailable", []string{"compare", "--target", "hank/emisar-d3aa", "--out", t.TempDir()}},
+		{"backend_unavailable", []string{"compare", "--target", "hank/emisar-d4k-3ch", "--out", t.TempDir()}},
+		{"invalid_argument", []string{"compare", "--target", "fireflies/lume-x1/attiny1616"}},
+		{"invalid_argument", []string{"compare", "--out", t.TempDir()}},
+		{"invalid_argument", []string{"compare", "--target", "fireflies/lume-x1/attiny1616", "--out", t.TempDir(), "--only", "no-such-scenario"}},
 		{"invalid_argument", []string{"up", "a", "--plant", "maybe"}},
 		{"invalid_argument", []string{"up", "a", "--vbat", "3.0"}},
 		{"invalid_argument", []string{"up", "a", "--plant", "none", "--battery", "nimh-aa"}},
@@ -313,7 +318,7 @@ func ndjson(t *testing.T, s string) []map[string]any {
 
 // asil check: --out is required (nothing is built), a target without a
 // manifest is no_suite, --only must name a scenario or replay, and help
-// lists the ten commands.
+// lists the eleven commands.
 func TestCheckFlags(t *testing.T) {
 	isolate(t)
 	if v := one(t, 1, "check"); errCode(v) != "invalid_argument" {
@@ -328,7 +333,7 @@ func TestCheckFlags(t *testing.T) {
 		}
 	}
 	_, errs, code := run(t, "--help")
-	for _, c := range []string{"up", "down", "status", "list", "set", "press", "step", "watch", "run", "check"} {
+	for _, c := range []string{"up", "down", "status", "list", "set", "press", "step", "watch", "run", "check", "compare"} {
 		if code != 0 || !strings.Contains(errs, "\n  "+c) {
 			t.Errorf("help does not list %s:\n%s", c, errs)
 		}

@@ -14,6 +14,7 @@ var Registry = map[string]int{
 	"already_running":      ExitFailed,
 	"checks_failed":        ExitFailed, // asil check: an invariant, golden or replay failed, or a known issue is stale
 	"backend_unavailable":  ExitFailed, // --backend names one the target does not have
+	"backends_differ":      ExitFailed, // asil compare found a difference beyond its tolerance
 	"button_busy":          ExitFailed,
 	"firmware_ended":       ExitFailed, // asil run: the firmware ended with a reason other than bye
 	"halted":               ExitFailed,

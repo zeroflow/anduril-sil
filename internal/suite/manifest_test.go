@@ -261,3 +261,34 @@ func TestLoadBackendSettings(t *testing.T) {
 		}
 	}
 }
+
+// backend-comparison: the [compare] table and its listed differences.
+func TestLoadCompareSettings(t *testing.T) {
+	load := func(table string, backends ...string) (*Suite, error) {
+		root := t.TempDir()
+		tree := baseTree()
+		tree["suite/fake/suite.toml"] += "\n[compare]\n" + table
+		writeTree(t, root, tree)
+		return Load(root, "fake", "host", backends)
+	}
+	const ok = "tolerance_ms = 20\nawake_percent = 5\n"
+	const entry = ok + "[[compare.difference]]\nscenario = \"a\"\nchannel = \"dbg.level\"\nreason = \"because\"\n"
+	s, err := load(entry, "host", "avr")
+	if err != nil || s.Manifest.Compare.ToleranceMs != 20 || s.Manifest.Compare.AwakePercent != 5 || len(s.Manifest.Compare.Differences) != 1 {
+		t.Fatalf("%+v, %v", s, err)
+	}
+	if _, err := load(ok, "host"); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), "compare:") {
+		t.Errorf("[compare] for a target with one backend: %v", err)
+	}
+	for want, table := range map[string]string{
+		"compare.tolerance_ms":           "awake_percent = 5\n",
+		"compare.awake_percent":          "tolerance_ms = 20\nawake_percent = -1\n",
+		"compare.difference[0].scenario": strings.Replace(entry, `"a"`, `"nope"`, 1),
+		"compare.difference[0].channel":  strings.Replace(entry, "dbg.level", "", 1),
+		"compare.difference[0].reason":   strings.Replace(entry, "because", "", 1),
+	} {
+		if _, err := load(table, "host", "avr"); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), want+":") {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+}

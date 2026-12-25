@@ -186,7 +186,8 @@ func (s *Suite) playEscaped(ctx context.Context, fw string, sc *scenario.Scenari
 
 func (s *Suite) dir() string { return filepath.Join(s.Root, Dir, s.Manifest.Target) }
 
-func (s *Suite) loadScenario(name string, lib plant.Library) (*scenario.Scenario, *plant.Config, error) {
+// LoadScenario reads a scenario of the manifest and resolves its plant.
+func (s *Suite) LoadScenario(name string, lib plant.Library) (*scenario.Scenario, *plant.Config, error) {
 	sc, err := scenario.Load(filepath.Join(s.dir(), "scenarios", name+".json"))
 	if err != nil {
 		return nil, nil, err
@@ -239,7 +240,7 @@ func (s *Suite) Run(ctx context.Context, out string, opt Options) (*Verdict, err
 			defer wg.Done()
 			sem <- struct{}{}
 			defer func() { <-sem }()
-			sc, pc, err := s.loadScenario(e.Name, opt.Library)
+			sc, pc, err := s.LoadScenario(e.Name, opt.Library)
 			if err != nil {
 				runs[i] = run{err: err}
 				return
@@ -315,7 +316,7 @@ func (s *Suite) Run(ctx context.Context, out string, opt Options) (*Verdict, err
 		v.Checks = append(v.Checks, s.replay(ctx, r, base[r.Scenario], opt))
 	}
 	finish(v)
-	if commit := commitOf(fw); commit != "" {
+	if commit := CommitOf(fw); commit != "" {
 		v.Commit = commit
 	}
 	return v, write(out, v)
@@ -360,7 +361,7 @@ func (s *Suite) replay(ctx context.Context, r Replay, lockLines []scenario.Line,
 	if err != nil {
 		return fail("patch_failed", err.Error())
 	}
-	sc, pc, err := s.loadScenario(r.Scenario, opt.Library)
+	sc, pc, err := s.LoadScenario(r.Scenario, opt.Library)
 	if err != nil {
 		return fail("run_failed", err.Error())
 	}
@@ -433,8 +434,8 @@ func finish(v *Verdict) {
 	}
 }
 
-// commitOf reads the commit from the firmware's build record.
-func commitOf(fw string) string {
+// CommitOf reads the commit from the firmware's build record.
+func CommitOf(fw string) string {
 	b, err := os.ReadFile(filepath.Join(filepath.Dir(fw), "build-record.txt"))
 	if err != nil {
 		return ""

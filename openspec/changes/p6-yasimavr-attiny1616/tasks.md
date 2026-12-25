@@ -49,9 +49,9 @@ Work on a local branch from `sil-host` in a separate worktree of the fork.
 
 ## 6. Comparison (backend-comparison, D9)
 
-- [ ] 6.1 Implement `internal/compare` and `asil compare` with report and listed differences. Verify with unit tests on synthetic traces for every scenario of the spec, including tolerance in sleep and awake, short states, a change cut off at the end, and a stale entry.
+- [x] 6.1 Implement `internal/compare` and `asil compare` with report and listed differences. Verify with unit tests on synthetic traces for every scenario of the spec, including tolerance in sleep and awake, short states, a change cut off at the end, and a stale entry.
 - [ ] 6.2 Run it for the X4. Verify exit status 0 and note the used share of the tolerance per scenario in the README. If a scenario exceeds it, find the cause, then stop and ask; do not raise a number.
-- [ ] 6.3 Prove that it finds errors. Verify that it fails with the canary patch, and with the fork commit before group 4 in `battcheck-3c`.
+- [x] 6.3 Prove that it finds errors. Verify that it fails with the canary patch, and with the fork commit before group 4 in `battcheck-3c`.
 
 ## 7. CI, documents, drafts (sil-ci, D10 to D12)
 

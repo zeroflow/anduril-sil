@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zeroflow/anduril-sil/internal/compare"
 	"github.com/zeroflow/anduril-sil/internal/fwtest"
 	"github.com/zeroflow/anduril-sil/internal/golden"
 	"github.com/zeroflow/anduril-sil/internal/invariant"
@@ -487,6 +488,76 @@ func TestX4Int16Canary(t *testing.T) {
 			t.Error("the overflow changes no level on the AVR image")
 		}
 	}
+}
+
+// backend-comparison "Behaviour differs" and "Interrupt time missing on the
+// host": the comparison finds both.
+func TestX4Compare(t *testing.T) {
+	root := fwtest.RepoRoot(t)
+	s, err := suite.Load(root, x4, "host", []string{"host", "avr"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fw := map[string]string{}
+	for _, be := range []string{"host", "avr"} {
+		if fw[be], _, err = buildFW(t, x4, "--backend", be); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// the first difference of a channel, nil without one
+	diff := func(fw map[string]string, scen, ch string) *compare.Difference {
+		r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Firmware: fw, Library: plant.Library{Root: root}, Only: scen})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range r.Scenarios[0].Differences {
+			if d.Channel == ch {
+				return &d
+			}
+		}
+		return nil
+	}
+	patch := func(file string) map[string]string {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return bothPatched(t, string(b))
+	}
+
+	if d := diff(fw, "ramp-stepped", "dbg.level"); d != nil {
+		t.Errorf("ramp-stepped on the lock commit: %+v", d)
+	}
+	canary := patch(filepath.Join(root, "suite", "patches", "int16-canary.patch"))
+	if d := diff(canary, "ramp-stepped", "dbg.level"); d == nil || d.Kind != "value" {
+		t.Errorf("ramp-stepped with the canary: %+v, want another level", d)
+	} else {
+		t.Log(d.Msg)
+	}
+
+	// the readout runs until the press at 16 s
+	const press = 16000 * ms
+	if d := diff(fw, "battcheck-3c", "dbg.level"); d != nil && d.Host != nil && d.Host.T < press {
+		t.Errorf("battcheck-3c on the lock commit: %+v", d)
+	}
+	src := filepath.Join(filepath.Dir(fw["host"]), "src", "arch", "host", "mcu", "attiny1616.c")
+	text, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const cycles = "unsigned xt_adc_isr_cycles = 109;"
+	for i, l := range strings.Split(string(text), "\n") {
+		if l == cycles {
+			free := bothPatched(t, fmt.Sprintf("--- a/arch/host/mcu/attiny1616.c\n+++ b/arch/host/mcu/attiny1616.c\n@@ -%d,1 +%d,1 @@\n-%s\n+unsigned xt_adc_isr_cycles = 0;\n", i+1, i+1, l))
+			if d := diff(free, "battcheck-3c", "dbg.level"); d == nil || d.Host == nil || d.Host.T >= press {
+				t.Errorf("battcheck-3c without the interrupt time: %+v, want a difference in the readout", d)
+			} else {
+				t.Log(d.Msg)
+			}
+			return
+		}
+	}
+	t.Errorf("%s has no line %q", src, cycles)
 }
 
 // bug-replays "The sleep mode is the cause": the patch of x1-sleep-voltage

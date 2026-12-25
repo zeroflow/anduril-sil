@@ -74,3 +74,14 @@ states = { lockout_state = "4C" }
 [avr]
 golden_tolerance_ms = 5
 settle_us = 200
+
+# asil compare: how far the host build may be from the AVR image. A change
+# may come 20 ms earlier or later (the phase of the 16 ms tick at the start)
+# plus 5 % of the time the CPU was awake since the last button change (code
+# that the host build does not charge). The numbers were fixed before the
+# first comparison; raising one, or listing a difference
+# ([[compare.difference]] with scenario, channel, reason), is a decision of
+# the maintainer.
+[compare]
+tolerance_ms = 20
+awake_percent = 5
