@@ -181,11 +181,9 @@ func TestAVRRunEnds(t *testing.T) {
 	}
 }
 
-// "Same image as Anduril's build": the .hex that ./make wrote is in the
-// executable, byte for byte. "Build record".
-func TestD4KImage(t *testing.T) {
-	fw := fwtest.Firmware(t, d4k, false)
-	dir := filepath.Dir(fw)
+// hexImage reads the .hex file that Anduril's ./make wrote in a build directory.
+func hexImage(t *testing.T, dir string) []byte {
+	t.Helper()
 	hexes, _ := filepath.Glob(filepath.Join(dir, "src", "hex", "*.hex"))
 	if len(hexes) != 1 {
 		t.Fatalf("hex files from ./make: %v", hexes)
@@ -207,12 +205,21 @@ func TestD4KImage(t *testing.T) {
 			img = append(img, b[4:4+int(b[0])]...)
 		}
 	}
+	return img
+}
+
+// "Same image as Anduril's build": the .hex that ./make wrote is in the
+// executable, byte for byte. "Build record".
+func TestD4KImage(t *testing.T) {
+	fw := fwtest.Firmware(t, d4k, false)
+	dir := filepath.Dir(fw)
+	img := hexImage(t, dir)
 	bin, err := os.ReadFile(fw)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(img) < 8000 || !bytes.Contains(bin, img) {
-		t.Errorf("the %d bytes of %s are not in the executable", len(img), hexes[0])
+		t.Errorf("the %d bytes from ./make are not in the executable", len(img))
 	}
 	rec, _ := os.ReadFile(filepath.Join(dir, "build-record.txt"))
 	for _, want := range []string{"target " + d4k, "commit " + lockCommit(t), "backend simavr", "simavr 56ceb63",
@@ -231,10 +238,16 @@ func TestD4KRefused(t *testing.T) {
 	if _, se, err := buildFW(t, "sofirn/blf-lt1"); err == nil || !strings.Contains(se, "attiny85") {
 		t.Errorf("attiny85 target: %v, %q", err, se)
 	}
+	refusesOptions(t, fwtest.Firmware(t, d4k, false))
+}
+
+// refusesOptions: an emulated firmware names the option it cannot honour.
+func refusesOptions(t *testing.T, fw string) {
+	t.Helper()
 	for _, a := range []string{"--test-no-adc", "--nonsense"} {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		var buf bytes.Buffer
-		end, err := scenario.Run(ctx, fwtest.Firmware(t, d4k, false), presses(100, 0), &buf, scenario.Options{Args: []string{a}})
+		end, err := scenario.Run(ctx, fw, presses(100, 0), &buf, scenario.Options{Args: []string{a}})
 		cancel()
 		if err == nil || !strings.Contains(end.Stderr+err.Error(), a) {
 			t.Errorf("%s: end %+v, %v; want a refusal that names it", a, end, err)
@@ -479,7 +492,7 @@ func goldenOf(t *testing.T, patch, scen string) *golden.Result {
 		t.Fatalf("%v: %s", err, se)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(fw)) })
-	s, err := suite.Load(root, d4k)
+	s, err := suite.Load(root, d4k, "avr", []string{"avr"})
 	if err != nil {
 		t.Fatal(err)
 	}

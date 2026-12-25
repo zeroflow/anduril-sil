@@ -138,7 +138,7 @@ func TestRoundTrip(t *testing.T) {
 		t.Errorf("watch request arrived as %+v", f.watch)
 	}
 	want := []string{
-		`{"t":5,"k":"snapshot","seq":9,"schema":0,"instance":"a","pid":0,"phase":"","target":"","commit":"","mode":"","speed":0,"inputs":null,"outputs":null,"boots":0,"fw_pid":0,"last_end":null,"lag_us":0,"skipped_us":0,"plant":null}`,
+		`{"t":5,"k":"snapshot","seq":9,"schema":0,"instance":"a","pid":0,"phase":"","target":"","commit":"","backend":"","mode":"","speed":0,"inputs":null,"outputs":null,"boots":0,"fw_pid":0,"last_end":null,"lag_us":0,"skipped_us":0,"plant":null}`,
 		`{"t":6,"k":"out","seq":10,"ch":"sleep","v":0}`,
 		`{"t":6,"k":"stopped"}`,
 	}

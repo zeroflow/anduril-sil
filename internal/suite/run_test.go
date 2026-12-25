@@ -61,7 +61,7 @@ bug = "patched"
 reference = "test"
 `
 	writeTree(t, root, files)
-	s, err := Load(root, "fake")
+	s, err := Load(root, "fake", "host", []string{"host"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -150,6 +150,36 @@ func TestRunFake(t *testing.T) {
 	}
 	if c := find(v2, KindGolden, "a", "golden"); c == nil || c.Status != StatusPass || c.Code != "" {
 		t.Errorf("golden a second run: %+v", c)
+	}
+}
+
+// golden-traces "Update one backend"; every report names the backend.
+func TestRunGoldensPerBackend(t *testing.T) {
+	s, opt := fakeSuite(t)
+	opt.UpdateGolden = true
+	if _, err := s.Run(context.Background(), t.TempDir(), opt); err != nil {
+		t.Fatal(err)
+	}
+	host := filepath.Join(s.Root, "suite", "fake", "golden", "a.ndjson")
+	if err := os.WriteFile(host, []byte("other\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.Backend, s.Goldens = "avr", goldenDirAVR
+	out := t.TempDir()
+	v, err := s.Run(context.Background(), out, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Updated) != 1 || v.Updated[0] != "suite/fake/golden-avr/a.ndjson" {
+		t.Errorf("updated %v, want the golden of the AVR backend", v.Updated)
+	}
+	if b, _ := os.ReadFile(host); string(b) != "other\n" {
+		t.Error("the update for avr rewrote the golden of the host build")
+	}
+	for f, want := range map[string]string{"verdict.json": `"backend": "avr"`, "junit.xml": `name="sil fake avr"`, "summary.md": "## SIL fake (avr) @"} {
+		if b, _ := os.ReadFile(filepath.Join(out, f)); !strings.Contains(string(b), want) {
+			t.Errorf("%s does not name the backend (%s)", f, want)
+		}
 	}
 }
 

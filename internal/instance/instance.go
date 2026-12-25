@@ -334,6 +334,8 @@ type Spec struct {
 	Firmware string `json:"firmware"`
 	// Target is the target up was asked for; the reported one comes from hello.
 	Target string `json:"target"`
+	// Backend is host or avr, or empty when up does not know it (--fw).
+	Backend string `json:"backend,omitempty"`
 	// Manual selects manual time; otherwise real time at Speed.
 	Manual bool    `json:"manual"`
 	Speed  float64 `json:"speed"`

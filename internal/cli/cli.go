@@ -263,6 +263,7 @@ type UpCmd struct {
 	Name string `arg:"" optional:"" help:"Instance name."`
 	InstanceFlag
 	Target      string   `default:"hank/emisar-d3aa" help:"Firmware target (fake: the fork's test firmware)."`
+	Backend     string   `help:"Backend: host or avr (default: host where the target has it)."`
 	FW          string   `name:"fw" help:"Use this firmware binary instead of building --target."`
 	Manual      bool     `help:"Manual time: sim time moves only on step and press."`
 	Speed       float64  `default:"1" help:"Real-time speed factor (0.01 to 1000)."`
@@ -293,7 +294,7 @@ func (c *UpCmd) Run(env *runEnv) error {
 		return err
 	}
 	res, err := lifecycle.Up(env.context, lifecycle.UpOptions{
-		Name: name, Target: c.Target, FW: c.FW, Manual: c.Manual, Speed: c.Speed,
+		Name: name, Target: c.Target, Backend: c.Backend, FW: c.FW, Manual: c.Manual, Speed: c.Speed,
 		Plant: c.Plant, Battery: c.Battery, SOC: c.SOC, Ambient: c.Ambient,
 		VBat: c.VBat, Temp: c.Temp, FreshEEPROM: c.FreshEEPROM, WallLimitS: int((ms + 999) / 1000),
 	})

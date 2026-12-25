@@ -108,7 +108,7 @@ func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) erro
 	s := &supervisor{paths: p, spec: spec, log: log, broker: events.NewBroker(),
 		downReq: make(chan struct{}), stopped: make(chan struct{}), clock: opt.Clock}
 	s.d = NewDriver(DriverConfig{
-		Instance: name, PID: os.Getpid(), Manual: spec.Manual, Speed: spec.Speed,
+		Instance: name, Backend: spec.Backend, PID: os.Getpid(), Manual: spec.Manual, Speed: spec.Speed,
 		VBat: spec.VBat, Temp: spec.Temp, Plant: spec.Plant, Clock: opt.Clock, Broker: s.broker, Log: log,
 		Command:    func() *exec.Cmd { return exec.Command(spec.Firmware, args...) },
 		NewSession: newSession,

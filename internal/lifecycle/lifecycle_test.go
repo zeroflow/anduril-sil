@@ -216,7 +216,7 @@ func TestResolveFirmware(t *testing.T) {
 	repo := stubRepo(t, `echo "building $1" >&2; echo /bin/true`)
 	t.Setenv("ASIL_REPO", repo)
 	log := filepath.Join(t.TempDir(), "build.log")
-	fw, err := ResolveFirmware(ctx, "", "fake", log)
+	fw, err := ResolveFirmware(ctx, "", "fake", "", log)
 	if err != nil || fw != "/bin/true" {
 		t.Fatalf("ResolveFirmware = %q, %v", fw, err)
 	}
@@ -226,7 +226,7 @@ func TestResolveFirmware(t *testing.T) {
 
 	failing := stubRepo(t, `for i in $(seq 1 50); do echo "line $i" >&2; done; exit 1`)
 	t.Setenv("ASIL_REPO", failing)
-	_, err = ResolveFirmware(ctx, "", "no/such-target", log)
+	_, err = ResolveFirmware(ctx, "", "no/such-target", "", log)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code != "build_failed" || ae.Exit != 2 {
 		t.Fatalf("failing build = %v", err)
@@ -237,7 +237,7 @@ func TestResolveFirmware(t *testing.T) {
 	}
 
 	t.Setenv("ASIL_REPO", t.TempDir())
-	if _, err := ResolveFirmware(ctx, "", "fake", log); code(err) != "repo_not_found" || apperr.ExitCode(err) != 1 {
+	if _, err := ResolveFirmware(ctx, "", "fake", "", log); code(err) != "repo_not_found" || apperr.ExitCode(err) != 1 {
 		t.Errorf("ASIL_REPO without a repo = %v", err)
 	}
 	t.Setenv("ASIL_REPO", "")
@@ -256,29 +256,69 @@ func TestResolveFirmware(t *testing.T) {
 // task 3.2: patch options map to build-fw.sh arguments and reach the script.
 func TestBuildArgsPatch(t *testing.T) {
 	cases := []struct {
-		target string
-		p      *Patch
-		want   string
+		target, backend string
+		p               *Patch
+		want            string
 	}{
-		{"hank/emisar-d3aa", nil, "hank/emisar-d3aa"},
-		{"hank/emisar-d3aa", &Patch{File: "/p/a.patch"}, "hank/emisar-d3aa --patch /p/a.patch"},
-		{"hank/emisar-d3aa", &Patch{File: "/p/a.patch", Reverse: true}, "hank/emisar-d3aa --patch /p/a.patch --reverse"},
-		{"fake", &Patch{File: "/p/a.patch"}, "--fake"},
+		{"hank/emisar-d3aa", "", nil, "hank/emisar-d3aa"},
+		{"hank/emisar-d3aa", "host", nil, "hank/emisar-d3aa --backend host"},
+		{"a/b", "avr", &Patch{File: "/p/a.patch"}, "a/b --backend avr --patch /p/a.patch"},
+		{"hank/emisar-d3aa", "", &Patch{File: "/p/a.patch"}, "hank/emisar-d3aa --patch /p/a.patch"},
+		{"hank/emisar-d3aa", "", &Patch{File: "/p/a.patch", Reverse: true}, "hank/emisar-d3aa --patch /p/a.patch --reverse"},
+		{"fake", "", &Patch{File: "/p/a.patch"}, "--fake"},
 	}
 	for _, c := range cases {
-		if got := strings.Join(BuildArgs(c.target, c.p), " "); got != c.want {
+		if got := strings.Join(BuildArgs(c.target, c.backend, c.p), " "); got != c.want {
 			t.Errorf("BuildArgs(%s, %+v) = %q, want %q", c.target, c.p, got, c.want)
 		}
 	}
 	repo := stubRepo(t, `echo "args $*" >&2; [ "$2" = --patch ] && exit 1; echo /bin/true`)
 	t.Setenv("ASIL_REPO", repo)
 	log := filepath.Join(t.TempDir(), "build.log")
-	_, err := ResolvePatchedFirmware(context.Background(), "", "hank/emisar-d3aa", &Patch{File: "/p/a.patch", Reverse: true}, log)
+	_, err := ResolvePatchedFirmware(context.Background(), "", "hank/emisar-d3aa", "", &Patch{File: "/p/a.patch", Reverse: true}, log)
 	var ae *apperr.Error
 	if !errors.As(err, &ae) || ae.Code != "build_failed" || ae.Detail["patch"] != "/p/a.patch" || ae.Detail["reverse"] != true {
 		t.Fatalf("failed patched build = %v", err)
 	}
 	if b, _ := os.ReadFile(log); !strings.Contains(string(b), "args hank/emisar-d3aa --patch /p/a.patch --reverse") {
 		t.Errorf("build log %q", b)
+	}
+}
+
+// asil-cli "Backend selection": the defaults, a missing backend, --fw.
+func TestResolveBackend(t *testing.T) {
+	ctx := context.Background()
+	t.Setenv("ASIL_REPO", stubRepo(t, `[ "$2" = --backends ] || exit 1
+case "$1" in both) echo host avr ;; emulated) echo avr ;; compiled) echo host ;; esac`))
+	bin := filepath.Join(t.TempDir(), "fw")
+	record := func(l string) {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(bin), "build-record.txt"), []byte("target x\n"+l), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct{ target, want, backend, code string }{
+		{"both", "", "host", ""}, {"both", "avr", "avr", ""}, {"both", "host", "host", ""},
+		{"emulated", "", "avr", ""}, {"emulated", "avr", "avr", ""}, {"emulated", "host", "", "backend_unavailable"},
+		{"compiled", "", "host", ""}, {"compiled", "avr", "", "backend_unavailable"},
+		{"fake", "", "host", ""}, {"fake", "avr", "", "backend_unavailable"},
+		{"unknown", "", "", ""}, // the build says why
+		{"both", "qemu", "", "invalid_argument"},
+	} {
+		got, err := ResolveBackend(ctx, "", c.target, c.want)
+		if got != c.backend || (err != nil || c.code != "") && code(err) != c.code {
+			t.Errorf("%s --backend %q = %q, %v; want %q, %s", c.target, c.want, got, err, c.backend, c.code)
+		}
+	}
+	if _, err := ResolveBackend(ctx, bin, "both", "avr"); code(err) != "invalid_argument" {
+		t.Errorf("--backend with --fw = %v", err)
+	}
+	if got, err := ResolveBackend(ctx, bin, "both", ""); got != "" || err != nil {
+		t.Errorf("--fw without a record = %q, %v", got, err)
+	}
+	for l, want := range map[string]string{"backend host\n": "host", "backend yasimavr\nyasimavr 1\n": "avr"} {
+		record(l)
+		if got, err := ResolveBackend(ctx, bin, "both", ""); got != want || err != nil {
+			t.Errorf("--fw, record %q = %q, %v", l, got, err)
+		}
 	}
 }

@@ -60,3 +60,11 @@ name = "plant-thermal"
 [escape]
 default = "1C"
 states = { lockout_state = "4C" }
+
+# For runs on the AVR image (--backend avr) instead of the host build: code
+# takes time there, so goldens (golden-avr/) compare per channel with this
+# time tolerance, and checks ignore states that last at most settle_us. The
+# reasons are those of the D4K's manifest.
+[avr]
+golden_tolerance_ms = 5
+settle_us = 200

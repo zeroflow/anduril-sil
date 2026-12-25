@@ -19,6 +19,7 @@ import (
 // CheckCmd is `asil check` (design D10): the target's whole suite.
 type CheckCmd struct {
 	Target       string `default:"hank/emisar-d3aa" help:"Target whose suite (suite/<target>/suite.toml) runs."`
+	Backend      string `help:"Backend: host or avr (default: host where the target has it)."`
 	Out          string `required:"" help:"Directory for verdict.json, junit.xml, summary.md and traces/."`
 	UpdateGolden bool   `name:"update-golden" help:"Rewrite goldens that differ or are missing (reported as updated)."`
 	Only         string `help:"Run only this scenario (with its replays) or this replay."`
@@ -28,6 +29,7 @@ type CheckCmd struct {
 type CheckResult struct {
 	Target  string       `json:"target"`
 	Commit  string       `json:"commit"`
+	Backend string       `json:"backend"`
 	Counts  suite.Counts `json:"counts"`
 	Verdict string       `json:"verdict"`
 	Updated []string     `json:"updated_goldens"`
@@ -39,7 +41,15 @@ func (c *CheckCmd) Run(env *runEnv) error {
 	if err != nil {
 		return err
 	}
-	s, err := suite.Load(repo, c.Target)
+	backends, err := lifecycle.Backends(env.context, c.Target)
+	if err != nil {
+		return err
+	}
+	backend, err := lifecycle.ResolveBackend(env.context, "", c.Target, c.Backend)
+	if err != nil {
+		return err
+	}
+	s, err := suite.Load(repo, c.Target, backend, backends)
 	if err != nil {
 		return err
 	}
@@ -72,7 +82,7 @@ func (c *CheckCmd) Run(env *runEnv) error {
 		if p != nil {
 			lp = &lifecycle.Patch{File: p.File, Reverse: p.Reverse}
 		}
-		bin, err := lifecycle.ResolvePatchedFirmware(ctx, "", c.Target, lp, filepath.Join(tmp, "build-"+strconv.Itoa(builds)+".log"))
+		bin, err := lifecycle.ResolvePatchedFirmware(ctx, "", c.Target, backend, lp, filepath.Join(tmp, "build-"+strconv.Itoa(builds)+".log"))
 		if err != nil && p != nil {
 			return "", patchError(err)
 		}
@@ -85,9 +95,9 @@ func (c *CheckCmd) Run(env *runEnv) error {
 	verdict := filepath.Join(out, "verdict.json")
 	if v.Counts.Failed > 0 {
 		return apperr.Failed("checks_failed", strconv.Itoa(v.Counts.Failed)+" check(s) failed; see "+filepath.Join(out, "summary.md"),
-			map[string]any{"counts": v.Counts, "verdict": verdict, "target": v.Target, "commit": v.Commit})
+			map[string]any{"counts": v.Counts, "verdict": verdict, "target": v.Target, "commit": v.Commit, "backend": v.Backend})
 	}
-	env.result = CheckResult{Target: v.Target, Commit: v.Commit, Counts: v.Counts, Verdict: verdict, Updated: v.Updated}
+	env.result = CheckResult{Target: v.Target, Commit: v.Commit, Backend: v.Backend, Counts: v.Counts, Verdict: verdict, Updated: v.Updated}
 	return nil
 }
 

@@ -57,10 +57,12 @@ type Status struct {
 	PID      int    `json:"pid"`
 	Phase    string `json:"phase"`
 	// Target and Commit come from the firmware's hello ("" before the first).
-	Target string  `json:"target"`
-	Commit string  `json:"commit"`
-	Mode   string  `json:"mode"`
-	Speed  float64 `json:"speed"`
+	Target string `json:"target"`
+	Commit string `json:"commit"`
+	// Backend is host or avr, or empty when up did not know it (--fw).
+	Backend string  `json:"backend"`
+	Mode    string  `json:"mode"`
+	Speed   float64 `json:"speed"`
 	// T is the instance's sim time in µs.
 	T int64 `json:"t"`
 	// Inputs are the current input values; Outputs the latest value of
