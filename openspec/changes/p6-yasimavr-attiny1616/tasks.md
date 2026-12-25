@@ -30,14 +30,14 @@ explicit approval.
 
 Work on a local branch from `sil-host` in a separate worktree of the fork.
 
-- [ ] 4.1 Add the interrupt time mechanism with both numbers 0, with C unit tests (delay with and without interrupts, sleep, grant size). Verify that all X4 and D3AA traces equal 1.1 and that `check-avr` reports identical images.
-- [ ] 4.2 Correct the attiny1616 conversion time to 13 clocks, with a unit test for 12019 results per second. Verify that D3AA traces equal 1.1.
-- [ ] 4.3 Set the attiny1616 to 109 cycles. Verify the delay scenarios of the spec, that D3AA traces equal 1.1, and that X4 invariants, replays and known issue keep their verdicts.
-- [ ] 4.4 Check the avr32dd20's conversion time against its datasheet, correct it in its own commit if it is wrong, count the interrupt again and set the number. Verify that the X4 traces equal those of 4.3.
-- [ ] 4.5 Check the D3AA against the four rules of D6 with a small script that lists the largest shift per scenario and channel. If a rule fails, stop and ask; do not update goldens.
-- [ ] 4.6 Update `arch/host/README.md` (time model, the two numbers and how to count them) and the comments in the model. Verify that `make test-c` passes.
-- [ ] 4.7 Move `anduril.lock` to the new local fork commit; record the host goldens again, one commit for the X4 and one for the D3AA, each with a table of the largest shift per scenario. Verify that a second `asil check` passes without an update and that the D4K's traces equal 1.1.
-- [ ] 4.8 Run the e2e tests, correct expectations that name times, and update the predictions in `docs/hardware-checks/x4-stellar.md`. Verify that each changed number is explained in the commit message.
+- [x] 4.1 Add the interrupt time mechanism with both numbers 0, with C unit tests (delay with and without interrupts, sleep, grant size). Verify that all X4 and D3AA traces equal 1.1 and that `check-avr` reports identical images.
+- [x] 4.2 Correct the attiny1616 conversion time to 13 clocks, with a unit test for 12019 results per second. Verify that D3AA traces equal 1.1.
+- [x] 4.3 Set the attiny1616 to 109 cycles. Verify the delay scenarios of the spec, that D3AA traces equal 1.1, and that X4 invariants, replays and known issue keep their verdicts.
+- [x] 4.4 Check the avr32dd20's conversion time against its datasheet, correct it in its own commit if it is wrong, count the interrupt again and set the number. Verify that the X4 traces equal those of 4.3.
+- [x] 4.5 Check the D3AA against the four rules of D6 with a small script that lists the largest shift per scenario and channel. If a rule fails, stop and ask; do not update goldens.
+- [x] 4.6 Update `arch/host/README.md` (time model, the two numbers and how to count them) and the comments in the model. Verify that `make test-c` passes.
+- [x] 4.7 Move `anduril.lock` to the new local fork commit; record the host goldens again, one commit for the X4 and one for the D3AA, each with a table of the largest shift per scenario. Verify that a second `asil check` passes without an update and that the D4K's traces equal 1.1.
+- [x] 4.8 Run the e2e tests, correct expectations that name times, and update the predictions in `docs/hardware-checks/x4-stellar.md`. Verify that each changed number is explained in the commit message.
 
 ## 5. X4 suite on the AVR image (golden-traces, bug-replays, sil-suite, D7, D8)
 

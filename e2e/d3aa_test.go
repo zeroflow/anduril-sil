@@ -67,7 +67,10 @@ const (
 // The spike's D7 scenario (spike/host-build, removed after ef6a91a): boot blink
 // about 50 ms, standby about 4625 ms, level 50 about 8358 ms, standby again
 // about 15219 ms. Since upstream 4154e46 (IN_NFET_DELAY_TIME 4 ms after the
-// level goes to zero) both standby entries come one 16 ms tick later.
+// level goes to zero) both standby entries come one 16 ms tick later. Since
+// the host build charges the ADC interrupt (fork 12e2d00, 9 % of the delays
+// before the first temperature measurement), the blink comes 6.8 ms later,
+// after 72 ms of delays; the ticks after boot start that much later too.
 func TestD3AAClick(t *testing.T) {
 	r := play(t, "d3aa-click.json", "d3aa-click", false, scenario.Options{})
 	if r.end.Reason != "bye" || r.end.Status != 0 || r.end.T != 20000*ms {
@@ -76,16 +79,16 @@ func TestD3AAClick(t *testing.T) {
 
 	// boot blink: boost on with the DAC nonzero
 	blink := r.first("reg.porta_out", 0, 1000*ms, func(v float64) bool { return bit(v, pa6Boost) })
-	near(t, "boot blink (PA6 high)", blink, 50*ms, 5*ms)
+	near(t, "boot blink (PA6 high)", blink, 57*ms, 5*ms)
 	if s := r.state(blink); s["reg.dac0_data"] == 0 {
 		t.Errorf("DAC is 0 during the boot blink")
 	}
 	// power-down standby after boot
-	near(t, "standby after boot", r.first("sleep", 0, 8000*ms, func(v float64) bool { return v == 3 }), 4641*ms, 5*ms)
+	near(t, "standby after boot", r.first("sleep", 0, 8000*ms, func(v float64) bool { return v == 3 }), 4657*ms, 5*ms)
 
 	// click 1 -> level 50, HDR and boost on
 	near(t, "level 50", r.first("reg.dac0_data", 8000*ms, 10000*ms, func(v float64) bool { return v == level50 }),
-		8358*ms, 5*ms)
+		8365*ms, 5*ms)
 	s := r.state(10000*ms - 1)
 	if s["reg.dac0_data"] != level50 || !bit(s["reg.portd_out"], pd5HDR) || !bit(s["reg.porta_out"], pa6Boost) {
 		t.Errorf("before click 2: dac %#x, portd_out %#x, porta_out %#x; want level 50, PD5 and PA6 high",

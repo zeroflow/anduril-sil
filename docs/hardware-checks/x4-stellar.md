@@ -2,7 +2,8 @@
 
 Bench predictions for `fireflies/lume-x1/attiny1616`, with a column for the
 real light. The predictions come from `asil run` traces on the commit in
-`anduril.lock` (change `p4-attiny1616-lume-x1`).
+`anduril.lock` (turbo curve and blink times: change `p6-yasimavr-attiny1616`,
+the rest `p4-attiny1616-lume-x1`).
 
 Before you start:
 
@@ -25,6 +26,7 @@ These rows do not depend on estimated values.
 | Build date | same readout, after the buzz | not modelled (the bench build carries a placeholder date); release: 2026-12-11 | |
 | Ramp steps, Simple UI | off, hold until the top | 5 distinct brightnesses, then it stays at the top | |
 | Ramp steps, after 10H | off, hold until the top | 7 distinct brightnesses, then it stays at the top | |
+| Battery check speed | 3C, one digit of several blinks | blinks 413 ms apart, 423 ms on the AVR image (`--backend avr`) | |
 | Turbo | after 10H: 1C, then 2C while on | visibly brighter than the top step | |
 
 ## Voltage measurement
@@ -89,7 +91,7 @@ and step 7 read the same, the sensor is saturated: more distance.
 
 | Turbo after | 30 s | 60 s | 90 s | 2 min | 3 min | 5 min | 6 min |
 |---|---|---|---|---|---|---|---|
-| Bench | 100 % | 91 % | 42 % | 28 % | 22 % | 18 % | 17 % |
+| Bench | 100 % | 87 % | 46 % | 30 % | 23 % | 18 % | 17 % |
 | Real light | 91 % | 77 % | 65 % | 59 % | light off at 174 s (about 45 %) | | |
 
 Real light: one run on 2026-12-24 with a full `samsung-50s`, data in
