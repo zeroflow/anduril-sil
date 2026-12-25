@@ -157,9 +157,11 @@ backend/yasimavr/build.sh --test        # yasimavr's own tests, with our patches
 
 The two backends differ on purpose in what they can show. The host build is
 fast and exact in its registers, but charges code no time, except the ADC
-interrupt in delays (fork `arch/host/README.md`, "ADC interrupt time"). It
-takes 13 % of the CPU while the light is awake: without it the host build
-blinked a battery readout 15 % too fast. The AVR image has 16-bit integers
+interrupt in delays and EEPROM writes (fork `arch/host/README.md`, "ADC
+interrupt time" and "EEPROM write time"). The interrupt takes 13 % of the CPU
+while the light is awake: without it the host build blinked a battery readout
+15 % too fast. The first save of the whole configuration holds the light for
+0.26 s (D3AA: 0.66 s). The AVR image has 16-bit integers
 and real code time.
 
 ## asil
@@ -317,10 +319,13 @@ the backend it runs on. `verdict.json`, `junit.xml` and `summary.md` name the
 backend.
 
 **Goldens of the AVR image** match when a build runs a little later
-(5 ms tolerance). A button release close to a tick of the firmware is the
-exception: on the X4 the scenarios `lockout-4c` and `battcheck-3c` have one
-about 0.1 ms before a tick. A change that delays the start by more moves what
-follows by a whole tick (15 ms) and needs new goldens.
+(5 ms tolerance). A button change close to a tick of the firmware (every
+15.625 ms) is the exception: on the X4 the scenarios `battcheck-3c`,
+`aux-config-7c` and `turbo-2c` have a press about 0.1 ms after a tick. A
+change that delays the start by more than that moves what follows by a whole
+tick (15 ms) and needs new goldens. In `lockout-4c` and `ramp-stepped` every
+button change lies about 8 ms from a tick, so a start 0.3 ms later still
+matches. Place the clicks of new scenarios like that.
 
 Layout:
 
@@ -388,30 +393,42 @@ build/asil compare --target fireflies/lume-x1/attiny1616 --out build/cmp
 It runs every scenario of the target's suite on both, without the escape
 sequence. Every channel of the golden projection must have the same values in
 the same order, with a plant only `dbg.state` and `dbg.level`. States shorter
-than 200 us are left out. The times may differ by `tolerance_ms` plus
-`awake_percent` of the time the CPU was awake since the last button change;
-the manifest's `[compare]` table holds the two numbers (20 ms and 5 %). A
-change that lies within its tolerance of the scenario's end may be missing on
-one side.
+than `short_us` (X4: 250 us, default 200) are left out. The times may differ
+by `tolerance_ms` plus `awake_percent` of the time the CPU was awake since the
+last button change (20 ms and 5 %). For `carry_ms` (1000 ms) after a button
+change, the tolerance from right before it still holds if it is larger: what
+runs on over a press keeps the drift it had. The numbers are in the manifest's
+`[compare]` table. A change that lies within its tolerance of the scenario's
+end may be missing on one side.
 
 `--out` gets `compare.json`, `summary.md` (per scenario the largest time
 difference and the largest share of the tolerance used) and the traces of
 both sides. A difference beyond the limits fails with `backends_differ`. A
-`[[compare.difference]]` with `scenario`, `channel` and `reason` lists one as
-known; if it stops to occur, the entry is stale and fails the comparison.
+`[[compare.difference]]` with `scenario`, `channel`, `from_ms` and `reason`
+lists one as known; it covers nothing before `from_ms`. If it stops to occur,
+the entry is stale and fails the comparison.
 
-**Open:** on the current lock commit the X4 Stellar fails this comparison, in
-6 of 12 scenarios. Nothing is listed as known until the maintainer decides:
+Result for the X4 Stellar on the lock commit:
 
-| Scenarios | Cause |
-|---|---|
-| `aux-config-7c` | Saving the config writes the EEPROM: 261 ms on the AVR image, no time on the host build. |
-| `battcheck-3c`, `plant-thermal` | A drift that is allowed before a button press is still there after it, where the tolerance starts again at 20 ms. |
-| `ramp-stepped`, `lockout-4c` | A button press ends a fade of the button LED; on the host build one more step fits in. |
-| `lockout-4c`, `sleep-voltage` | An aux LED state between two register writes lasts 201 to 215 us on the AVR image, just over the limit for short states. |
+| Scenario | Largest difference | Most of the tolerance used |
+|---|---:|---:|
+| `boot` | +1.8 ms | 8 % |
+| `on-off` | +32.8 ms | 49 % |
+| `ramp-hold` | +16.9 ms | 25 % |
+| `ramp-stepped` | +40.1 ms | 60 % |
+| `turbo-2c` | +32.9 ms | 49 % |
+| `battcheck-3c` (known difference) | +176.5 ms | 44 % |
+| `lockout-4c` | +24.8 ms | 38 % |
+| `aux-config-7c` | +32.1 ms | 48 % |
+| `sleep-voltage` | +17.1 ms | 26 % |
+| `aux-chatter` | -14.7 ms | 9 % |
+| `plant-lvp` | -14.9 ms | 22 % |
+| `plant-thermal` | -1952.5 ms | 55 % |
 
-The other six use 8 to 73 % of their tolerance: `boot` 8, `ramp-hold` 38,
-`plant-lvp` 48, `turbo-2c` 49, `on-off` 50, `aux-chatter` 73.
+`battcheck-3c` is the one known difference, on four channels from 16.3 s on.
+The press at 16 s ends the battery readout, which the host build is 176.5 ms
+ahead with. The mode ends only when the click has timed out, and by then the
+host build has begun one more blink.
 
 [`docs/hardware-checks/x4-stellar.md`](docs/hardware-checks/x4-stellar.md)
 lists bench predictions to compare with a real X4 Stellar.

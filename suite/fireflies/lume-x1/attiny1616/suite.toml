@@ -17,6 +17,12 @@ golden = true
 
 # 10H leaves the Simple UI. The ramp of the 0461 is stepped by default: 7
 # steps from level 10 to 130. 1C on, 1C off, then hold from off: up and down.
+# The times are chosen on two grids. The firmware handles the button on its
+# 15.625 ms tick (0.3 to 0.5 ms after a multiple of it on both backends): every
+# press and release lies 7 to 8.5 ms from a tick, so a start some 0.1 ms later
+# moves nothing by a tick. After 1C off the button LED fades up in steps of
+# about 15.6 ms, on the AVR image up to 1.6 steps later than on the host build:
+# the hold starts at 15.321 s, 0.19 s after the fade ended on both.
 [[scenario]]
 name = "ramp-stepped"
 golden = true
@@ -32,6 +38,9 @@ golden = true
 name = "battcheck-3c"
 golden = true
 
+# 4C into lockout, a hold (momentary light), 4C out. Times as in ramp-stepped:
+# mid-tick, and the hold starts at 10.305 s, 0.18 s after the fade of the
+# button LED that follows 4C has ended on both backends.
 [[scenario]]
 name = "lockout-4c"
 golden = true
@@ -78,10 +87,47 @@ settle_us = 200
 # asil compare: how far the host build may be from the AVR image. A change
 # may come 20 ms earlier or later (the phase of the 16 ms tick at the start)
 # plus 5 % of the time the CPU was awake since the last button change (code
-# that the host build does not charge). The numbers were fixed before the
-# first comparison; raising one, or listing a difference
-# ([[compare.difference]] with scenario, channel, reason), is a decision of
-# the maintainer.
+# that the host build does not charge). These two numbers were fixed before the
+# first comparison. The maintainer decided the other two after it:
+# - carry_ms: what runs on over a button press keeps the drift it had, so the
+#   tolerance from before a button change holds this long after it.
+# - short_us: the AVR image writes the aux LEDs' direction and level up to 215
+#   us apart, the host build at one sim time.
+# Changing a number, or listing a difference ([[compare.difference]] with
+# scenario, channel, from_ms, reason), is a decision of the maintainer.
 [compare]
 tolerance_ms = 20
 awake_percent = 5
+carry_ms = 1000
+short_us = 250
+
+# battcheck-3c: the readout is code that runs on for 7.6 s, and the host build
+# is 176.5 ms ahead of the AVR image (44 % of the tolerance) at the press at
+# 16 s that ends it. The mode ends only when the click has timed out, and by
+# then the host build has begun one more blink of the readout, at 16.346 s,
+# which the AVR image never gets to. Decided by the maintainer after the first
+# comparison. Everything up to 16.3 s, that is the whole readout, still counts.
+
+[[compare.difference]]
+scenario = "battcheck-3c"
+channel = "dbg.level"
+from_ms = 16300
+reason = "the host build begins one more blink at 16.346 s, before the click that ends the readout has timed out; it is 176.5 ms ahead by then"
+
+[[compare.difference]]
+scenario = "battcheck-3c"
+channel = "reg.dac0_data"
+from_ms = 16300
+reason = "the host build begins one more blink at 16.346 s, before the click that ends the readout has timed out; it is 176.5 ms ahead by then"
+
+[[compare.difference]]
+scenario = "battcheck-3c"
+channel = "reg.porta_out"
+from_ms = 16300
+reason = "the host build begins one more blink at 16.346 s, before the click that ends the readout has timed out; it is 176.5 ms ahead by then"
+
+[[compare.difference]]
+scenario = "battcheck-3c"
+channel = "reg.portb_out"
+from_ms = 16300
+reason = "the host build begins one more blink at 16.346 s, before the click that ends the readout has timed out; it is 176.5 ms ahead by then"

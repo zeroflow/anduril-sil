@@ -20,7 +20,7 @@ const (
 	sec1 = 1000 * ms
 )
 
-var tol = Tolerance{Us: 20 * ms, AwakePercent: 5}
+var tol = Tolerance{Us: 20 * ms, AwakePercent: 5, ShortUs: 250}
 
 func out(t int64, ch string, v float64) scenario.Line {
 	return scenario.Line{T: t, K: "out", Ch: ch, V: v}
@@ -69,9 +69,9 @@ func TestTraces(t *testing.T) {
 		// the smaller time awake of the two sides counts
 		{name: "one side asleep", host: with(level(from+6*sec1, 30)), avr: with(out(from, "sleep", 3), out(from+6*sec1, "sleep", 0), level(from+6*sec1+30*ms, 30)),
 			want: &diff{"dbg.level", "time", "20.0 ms are allowed"}, largest: 30 * ms, allowed: 20 * ms},
-		// short states: 199 us count for nothing, 200 us count
-		{name: "short state", host: with(level(2*sec1, 5)), avr: with(level(2*sec1, 5), level(3*sec1, 9), level(3*sec1+199, 5)), allowed: 20*ms + (2*sec1-from)/20},
-		{name: "not short", host: with(level(2*sec1, 5)), avr: with(level(2*sec1, 5), level(3*sec1, 9), level(3*sec1+200, 5)),
+		// short states: 249 us count for nothing, 250 us count
+		{name: "short state", host: with(level(2*sec1, 5)), avr: with(level(2*sec1, 5), level(3*sec1, 9), level(3*sec1+249, 5)), allowed: 20*ms + (2*sec1-from)/20},
+		{name: "not short", host: with(level(2*sec1, 5)), avr: with(level(2*sec1, 5), level(3*sec1, 9), level(3*sec1+250, 5)),
 			want: &diff{"dbg.level", "missing", "only the AVR image has the change to 9"}, allowed: 20*ms + (2*sec1-from)/20},
 		// a change cut off at the end: 20 ms + 5 % of 8.94 s
 		{name: "cut off", host: with(level(2*sec1, 5), level(9600*ms, 0)), avr: with(level(2*sec1, 5)), end: 10 * sec1, allowed: 20*ms + (2*sec1-from)/20},
@@ -104,6 +104,52 @@ func TestTraces(t *testing.T) {
 				t.Errorf("share %v, want %v", tightest.Share, want)
 			}
 		})
+	}
+}
+
+// "Press during a readout": for 1 s after a button change, the tolerance
+// from right before it holds, and not longer, whatever else is pressed.
+func TestCarry(t *testing.T) {
+	carry := tol
+	carry.CarryUs = 1000 * ms
+	btn := []scenario.Line{in(0, "button", 0), in(1*sec1, "button", 1), in(1*sec1+100*ms, "button", 0), in(9*sec1+100*ms, "button", 1), in(9*sec1+160*ms, "button", 0)}
+	const press = 9*sec1 + 100*ms // after 8 s awake: 420 ms are allowed there
+	for _, c := range []struct {
+		at, us int64
+		tol    Tolerance
+		ok     bool
+	}{
+		{press + 90*ms, 400 * ms, carry, true},
+		{press + 90*ms, 421 * ms, carry, false},
+		{press + 1000*ms, 400 * ms, carry, true}, // the release at 60 ms does not end it
+		{press + 1001*ms, 400 * ms, carry, false},
+		{press + 90*ms, 400 * ms, tol, false},
+	} {
+		h := append(append([]scenario.Line{}, btn...), out(c.at, "dbg.level", 30))
+		a := append(append([]scenario.Line{}, btn...), out(c.at+c.us, "dbg.level", 30))
+		if d, l, _ := Traces(h, a, false, 100*sec1, c.tol); (len(d) == 0) != c.ok {
+			t.Errorf("%d us after the press, %d us apart: %+v, allowed %d", c.at-press, c.us, d, l.AllowedUs)
+		}
+	}
+}
+
+// A listed difference is narrow: its scenario, its channel, from its time on.
+func TestCovers(t *testing.T) {
+	l := suite.ListedDifference{Scenario: "one", Channel: "dbg.level", FromMs: 16300}
+	at := func(t int64) *Change { return &Change{T: t} }
+	for _, c := range []struct {
+		name string
+		d    Difference
+		want bool
+	}{
+		{"one", Difference{Channel: "dbg.level", Host: at(16300 * ms)}, true},
+		{"one", Difference{Channel: "dbg.level", Host: at(16400 * ms), AVR: at(16299 * ms)}, false},
+		{"one", Difference{Channel: "reg.a", Host: at(16400 * ms)}, false},
+		{"two", Difference{Channel: "dbg.level", Host: at(16400 * ms)}, false},
+	} {
+		if covers(l, c.name, c.d) != c.want {
+			t.Errorf("%s %+v: want %v", c.name, c.d, c.want)
+		}
 	}
 }
 
@@ -144,7 +190,7 @@ func TestRun(t *testing.T) {
 	if f := r.Failures(); len(f) != 2 || r.Scenarios[0].Status != Failed || !strings.Contains(r.Scenarios[0].Msg, "host:") {
 		t.Errorf("%+v", r.Scenarios)
 	}
-	if len(r.Stale) != 1 || !strings.Contains(Summary(r), "`dbg.level` in `one` did not differ") {
+	if len(r.Stale) != 1 || !strings.Contains(Summary(r), "`dbg.level` in `one` did not differ from 0 s on") {
 		t.Errorf("stale %+v\n%s", r.Stale, Summary(r))
 	}
 	var back Report

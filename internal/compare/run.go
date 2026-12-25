@@ -43,6 +43,8 @@ type Report struct {
 	Commit       string                   `json:"commit"`
 	ToleranceMs  float64                  `json:"tolerance_ms"`
 	AwakePercent float64                  `json:"awake_percent"`
+	CarryMs      float64                  `json:"carry_ms"`
+	ShortUs      int64                    `json:"short_us"`
 	Scenarios    []Scenario               `json:"scenarios"`
 	Stale        []suite.ListedDifference `json:"stale"` // listed differences that did not occur
 }
@@ -81,7 +83,7 @@ type Options struct {
 // The manifest must have its [compare] table.
 func Run(ctx context.Context, s *suite.Suite, out string, opt Options) (*Report, error) {
 	set := s.Manifest.Compare
-	r := &Report{Target: s.Manifest.Target, Commit: suite.CommitOf(opt.Firmware["host"]), ToleranceMs: set.ToleranceMs, AwakePercent: set.AwakePercent,
+	r := &Report{Target: s.Manifest.Target, Commit: suite.CommitOf(opt.Firmware["host"]), ToleranceMs: set.ToleranceMs, AwakePercent: set.AwakePercent, CarryMs: set.CarryMs, ShortUs: set.ShortUs,
 		Scenarios: []Scenario{}, Stale: []suite.ListedDifference{}}
 	if c := suite.CommitOf(opt.Firmware["avr"]); c != r.Commit {
 		return nil, fmt.Errorf("the host build is of commit %q, the AVR image of %q", r.Commit, c)
@@ -149,14 +151,14 @@ func Run(ctx context.Context, s *suite.Suite, out string, opt Options) (*Report,
 			continue
 		}
 		sc.Differences, sc.Largest, sc.Tightest = Traces(results[i][0].lines, results[i][1].lines, sc.Plant, files[i].EndMs*1000,
-			Tolerance{Us: int64(set.ToleranceMs * 1000), AwakePercent: set.AwakePercent})
+			Tolerance{Us: int64(set.ToleranceMs * 1000), AwakePercent: set.AwakePercent, CarryUs: int64(set.CarryMs * 1000), ShortUs: set.ShortUs})
 		if sc.Differences == nil {
 			sc.Differences = []Difference{}
 		}
 		for k := range sc.Differences {
 			d := &sc.Differences[k]
 			for n, l := range set.Differences {
-				if l.Scenario == sc.Name && l.Channel == d.Channel {
+				if covers(l, sc.Name, *d) {
 					used[n], d.Known = true, l.Reason
 				}
 			}
@@ -182,11 +184,19 @@ func Run(ctx context.Context, s *suite.Suite, out string, opt Options) (*Report,
 	return r, os.WriteFile(filepath.Join(out, "summary.md"), []byte(Summary(r)), 0o644)
 }
 
+// covers tells whether l lists d. The first difference of a channel counts,
+// so one before FromMs makes the scenario fail.
+func covers(l suite.ListedDifference, name string, d Difference) bool {
+	return l.Scenario == name && l.Channel == d.Channel && d.at() >= l.FromMs*1000
+}
+
 // Summary is summary.md.
 func Summary(r *Report) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "## Host build against AVR image: %s @ %.12s\n\n", r.Target, r.Commit)
-	fmt.Fprintf(&b, "Tolerance: %g ms plus %g %% of the time awake since the last button change.\n\n", r.ToleranceMs, r.AwakePercent)
+	fmt.Fprintf(&b, "Tolerance: %g ms plus %g %% of the time awake since the last button change. "+
+		"For %g ms after a button change, the tolerance from before it holds if it is larger. States shorter than %d us are left out.\n\n",
+		r.ToleranceMs, r.AwakePercent, r.CarryMs, r.ShortUs)
 	b.WriteString("| scenario | result | largest difference | at | channel | most of the tolerance used |\n|---|---|---:|---:|---|---:|\n")
 	for _, s := range r.Scenarios {
 		res := s.Status
@@ -232,7 +242,7 @@ func Summary(r *Report) string {
 	if len(r.Stale) > 0 {
 		b.WriteString("\n### Stale entries\n\n")
 		for _, l := range r.Stale {
-			fmt.Fprintf(&b, "- `%s` in `%s` did not differ; remove it from the manifest's `compare.difference`\n", l.Channel, l.Scenario)
+			fmt.Fprintf(&b, "- `%s` in `%s` did not differ from %g s on; remove it from the manifest's `compare.difference`\n", l.Channel, l.Scenario, float64(l.FromMs)/1000)
 		}
 	}
 	return b.String()

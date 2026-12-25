@@ -35,7 +35,14 @@ not a listed difference.
 The comparison SHALL cover every channel of the golden projection for
 scenarios without a plant, and `dbg.state` and `dbg.level` for scenarios with
 one. Each channel SHALL have the same values in the same order on both
-sides. States shorter than 200 us SHALL be left out on both sides.
+sides. States shorter than a limit SHALL be left out on both sides: 200 us,
+unless the target's manifest sets another. The X4's manifest SHALL set 250 us.
+
+#### Scenario: Two register writes
+
+- **GIVEN** an aux state between two register writes that lasts 215 us on the X4's AVR image and no time on the host
+- **WHEN** the traces are compared
+- **THEN** this is no difference
 
 #### Scenario: Channel order
 
@@ -72,12 +79,37 @@ lies within its tolerance of the scenario's end MAY be missing on one side.
 - **WHEN** the fork commit before the ADC interrupt correction is compared
 - **THEN** the battery check scenario fails
 
+### Requirement: Tolerance after a button change
+
+For a time that the manifest gives (X4: 1000 ms) after a button change, the
+tolerance that applied right before that change SHALL still hold where it is
+larger. Further button changes SHALL NOT pass it on.
+
+#### Scenario: Press during a readout
+
+- **GIVEN** a readout that has run for 7.6 s, so 400 ms are allowed, and one side is 180 ms ahead
+- **WHEN** a click ends it, and the last blink ends 90 ms after the press on one side and 270 ms after it on the other
+- **THEN** the comparison passes; 1.1 s after the press the same distance would fail
+
 ### Requirement: Listed differences
 
-The manifest MAY list a difference with scenario, channel and reason. A
-listed difference SHALL be reported as known and SHALL NOT fail the
-comparison. A listed difference that does not occur SHALL be reported as
+The manifest MAY list a difference with scenario, channel, start time and
+reason. A listed difference SHALL be reported as known and SHALL NOT fail the
+comparison. An entry SHALL NOT cover a difference of the channel that comes
+before its start time. A listed difference that does not occur SHALL be reported as
 stale and SHALL fail it.
+
+#### Scenario: End of the battery readout
+
+- **GIVEN** the X4's entries for `battcheck-3c` from 16.3 s on
+- **WHEN** the host build begins one more blink at 16.35 s
+- **THEN** the scenario is reported as known, and the comparison passes
+
+#### Scenario: Difference before the entry's start
+
+- **GIVEN** the same entries
+- **WHEN** the readout before the press at 16 s is too fast on the host build
+- **THEN** the comparison fails and names `battcheck-3c`
 
 #### Scenario: Stale entry
 

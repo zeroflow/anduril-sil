@@ -504,18 +504,26 @@ func TestX4Compare(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// the first difference of a channel, nil without one
+	// the first difference of a channel that is not listed, nil without one
 	diff := func(fw map[string]string, scen, ch string) *compare.Difference {
 		r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Firmware: fw, Library: plant.Library{Root: root}, Only: scen})
 		if err != nil {
 			t.Fatal(err)
 		}
 		for _, d := range r.Scenarios[0].Differences {
-			if d.Channel == ch {
+			if d.Channel == ch && d.Known == "" {
 				return &d
 			}
 		}
 		return nil
+	}
+	// the lock commit passes, and every listed difference still occurs
+	r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Firmware: fw, Library: plant.Library{Root: root}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(r.Failures()) > 0 || len(r.Stale) > 0 || len(r.Scenarios) != len(s.Manifest.Scenarios) {
+		t.Errorf("the lock commit fails the comparison:\n%s", compare.Summary(r))
 	}
 	patch := func(file string) map[string]string {
 		b, err := os.ReadFile(file)
@@ -525,9 +533,6 @@ func TestX4Compare(t *testing.T) {
 		return bothPatched(t, string(b))
 	}
 
-	if d := diff(fw, "ramp-stepped", "dbg.level"); d != nil {
-		t.Errorf("ramp-stepped on the lock commit: %+v", d)
-	}
 	canary := patch(filepath.Join(root, "suite", "patches", "int16-canary.patch"))
 	if d := diff(canary, "ramp-stepped", "dbg.level"); d == nil || d.Kind != "value" {
 		t.Errorf("ramp-stepped with the canary: %+v, want another level", d)
@@ -535,11 +540,8 @@ func TestX4Compare(t *testing.T) {
 		t.Log(d.Msg)
 	}
 
-	// the readout runs until the press at 16 s
+	// the readout runs until the press at 16 s, before the listed difference
 	const press = 16000 * ms
-	if d := diff(fw, "battcheck-3c", "dbg.level"); d != nil && d.Host != nil && d.Host.T < press {
-		t.Errorf("battcheck-3c on the lock commit: %+v", d)
-	}
 	src := filepath.Join(filepath.Dir(fw["host"]), "src", "arch", "host", "mcu", "attiny1616.c")
 	text, err := os.ReadFile(src)
 	if err != nil {
@@ -666,21 +668,24 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 }
 
 // golden-traces: a changed ramp value is found, a build that only runs a
-// little later is not. The D4K may start 0.3 ms later. On the X4 a button
-// release in lockout-4c and battcheck-3c falls about 0.1 ms before a tick of
-// the firmware, so there it is 50 instructions; a change that delays the
-// start by more moves the next changes by a whole tick (15 ms) and needs new
-// goldens.
+// little later is not. The D4K may start 0.3 ms later. So may the X4 in the
+// scenarios whose clicks lie between the firmware's ticks (lockout-4c and
+// ramp-stepped were moved there). In battcheck-3c, aux-config-7c and turbo-2c
+// the press at 8.36 s comes about 0.1 ms after a tick, so there it is 50
+// cycles; a change that delays the start by more moves the next changes by a
+// whole tick (15 ms) and needs new goldens.
 func TestD4KGoldens(t *testing.T) {
-	avrGoldens(t, d4k, []string{"avr"}, ",505,", ",504,", "pwm.main2", 2400)
+	avrGoldens(t, d4k, []string{"avr"}, ",505,", ",504,", "pwm.main2",
+		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "battcheck-3c"}})
 }
 
 func TestX4AVRGoldens(t *testing.T) {
-	avrGoldens(t, x4, []string{"host", "avr"}, " 237, 255, ", " 237, 254, ", "reg.dac0_data", 50)
+	avrGoldens(t, x4, []string{"host", "avr"}, " 237, 255, ", " 237, 254, ", "reg.dac0_data",
+		map[int][]string{3000: {"on-off", "ramp-hold", "lockout-4c", "ramp-stepped"}, 50: {"battcheck-3c", "aux-config-7c", "turbo-2c"}})
 }
 
 // old and new are the ramp table's text for level 50.
-func avrGoldens(t *testing.T, tgt string, backends []string, old, new, ch string, cycles int) {
+func avrGoldens(t *testing.T, tgt string, backends []string, old, new, ch string, later map[int][]string) {
 	src := filepath.Join(filepath.Dir(fwtest.Firmware(t, tgt, false)), "src")
 	change := func(file, line string, with func(l string) string) string {
 		text, err := os.ReadFile(filepath.Join(src, file))
@@ -703,12 +708,14 @@ func avrGoldens(t *testing.T, tgt string, backends []string, old, new, ch string
 	}
 
 	// more cycles before the firmware starts: everything comes that much later
-	slow := change("fsm/main.c", "int main() {", func(l string) string {
-		return fmt.Sprintf("%s\n    __builtin_avr_delay_cycles(%d);", l, cycles)
-	})
-	for _, scen := range []string{"on-off", "lockout-4c", "ramp-hold", "battcheck-3c"} {
-		if g := goldenOf(t, tgt, backends, slow, scen); g.Status != "match" {
-			t.Errorf("%s, started later: %+v %+v, want a match", scen, g, g.Mismatch)
+	for cycles, scenarios := range later {
+		slow := change("fsm/main.c", "int main() {", func(l string) string {
+			return fmt.Sprintf("%s\n    __builtin_avr_delay_cycles(%d);", l, cycles)
+		})
+		for _, scen := range scenarios {
+			if g := goldenOf(t, tgt, backends, slow, scen); g.Status != "match" {
+				t.Errorf("%s, started %d cycles later: %+v %+v, want a match", scen, cycles, g, g.Mismatch)
+			}
 		}
 	}
 }

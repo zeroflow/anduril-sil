@@ -50,8 +50,16 @@ Work on a local branch from `sil-host` in a separate worktree of the fork.
 ## 6. Comparison (backend-comparison, D9)
 
 - [x] 6.1 Implement `internal/compare` and `asil compare` with report and listed differences. Verify with unit tests on synthetic traces for every scenario of the spec, including tolerance in sleep and awake, short states, a change cut off at the end, and a stale entry.
-- [ ] 6.2 Run it for the X4. Verify exit status 0 and note the used share of the tolerance per scenario in the README. If a scenario exceeds it, find the cause, then stop and ask; do not raise a number.
+- [x] 6.2 Run it for the X4. Verify exit status 0 and note the used share of the tolerance per scenario in the README. If a scenario exceeds it, find the cause, then stop and ask; do not raise a number. (The first run failed in 6 of 12 scenarios; the user then decided 6.4 to 6.8.)
 - [x] 6.3 Prove that it finds errors. Verify that it fails with the canary patch, and with the fork commit before group 4 in `battcheck-3c`.
+
+Decided by the user on 2026-12-25 after the first comparison run (D9):
+
+- [x] 6.4 Charge EEPROM writes in the host build, from datasheet and write path: fork commits for the mechanism with 0 ms, the attiny1616 and the avr32dd20, each with its gate, with C unit tests. Move `anduril.lock`. Verify that only goldens with a save move, and the D3AA's by the rules of D6.
+- [x] 6.5 Make the limit for short states a number of the `[compare]` table and set 250 us for the X4. Verify that the suites and the other targets are unchanged.
+- [x] 6.6 Carry the tolerance from before a button change over for 1 s after it. Verify with a unit test that further button changes do not extend it.
+- [x] 6.7 Move the button changes of `ramp-stepped` and `lockout-4c` between the ticks and behind the fade of the button LED, and say why in the manifest. Verify that states and levels keep their order, and that a start 0.15 ms and 0.3 ms later leaves the sequence as it is.
+- [x] 6.8 List `battcheck-3c` as known, from 16.3 s on. Verify that a stale entry fails the comparison, and that the canary and a removed interrupt time are still found.
 
 ## 7. CI, documents, drafts (sil-ci, D10 to D12)
 

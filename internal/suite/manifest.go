@@ -50,13 +50,17 @@ type Manifest struct {
 type CompareSettings struct {
 	ToleranceMs  float64            `toml:"tolerance_ms"`
 	AwakePercent float64            `toml:"awake_percent"` // of the time awake since the last button change
+	CarryMs      float64            `toml:"carry_ms"`      // so long after a button change, the tolerance from before it holds too
+	ShortUs      int64              `toml:"short_us"`      // states shorter than this are left out; default 200
 	Differences  []ListedDifference `toml:"difference"`
 }
 
-// ListedDifference is a difference that does not fail the comparison.
+// ListedDifference is a difference that does not fail the comparison, if
+// the channel is within the tolerance up to FromMs.
 type ListedDifference struct {
 	Scenario string `toml:"scenario" json:"scenario"`
 	Channel  string `toml:"channel" json:"channel"`
+	FromMs   int64  `toml:"from_ms" json:"from_ms"` // sim time
 	Reason   string `toml:"reason" json:"reason"`
 }
 
@@ -242,6 +246,15 @@ func Load(root, target, backend string, backends []string) (*Suite, error) {
 		if !(c.AwakePercent >= 0 && c.AwakePercent <= 100) {
 			return nil, bad("compare.awake_percent", fmt.Sprintf("must be 0 to 100, got %g", c.AwakePercent))
 		}
+		if !(c.CarryMs >= 0 && c.CarryMs <= 10000) {
+			return nil, bad("compare.carry_ms", fmt.Sprintf("must be 0 to 10000, got %g", c.CarryMs))
+		}
+		if c.ShortUs == 0 {
+			c.ShortUs = 200
+		}
+		if c.ShortUs < 0 || c.ShortUs > 1000 {
+			return nil, bad("compare.short_us", fmt.Sprintf("must be 1 to 1000, got %d", c.ShortUs))
+		}
 		for i, d := range c.Differences {
 			f := fmt.Sprintf("compare.difference[%d]", i)
 			switch {
@@ -251,6 +264,8 @@ func Load(root, target, backend string, backends []string) (*Suite, error) {
 				return nil, bad(f+".channel", "missing")
 			case d.Reason == "":
 				return nil, bad(f+".reason", "missing")
+			case d.FromMs < 0:
+				return nil, bad(f+".from_ms", "must not be negative")
 			}
 		}
 	}

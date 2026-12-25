@@ -20,14 +20,17 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/scenario"
 )
 
-// ShortUs: states that last less are left out on both sides. Code takes
-// time on the AVR image between writes that share one sim time on the host.
-const ShortUs = 200
-
 // Tolerance is what a change may differ in time.
 type Tolerance struct {
 	Us           int64   // fixed part
 	AwakePercent float64 // of the time awake since the last button change
+	// CarryUs: for this long after a button change, the tolerance that
+	// applied right before it still holds if it is larger. Something that
+	// runs on over a press keeps the drift it had.
+	CarryUs int64
+	// ShortUs: states that last less are left out on both sides. Code takes
+	// time on the AVR image between writes that share one sim time on the host.
+	ShortUs int64
 }
 
 // Change is a value that a channel takes at a time.
@@ -68,16 +71,24 @@ type Difference struct {
 // returns the first difference of each channel, the largest shift and the
 // shift that used most of its tolerance (nil without any change).
 func Traces(host, avr []scenario.Line, withPlant bool, endUs int64, tol Tolerance) (diffs []Difference, largest, tightest *Shift) {
-	h, a := changes(host, withPlant), changes(avr, withPlant)
+	h, a := changes(host, withPlant, tol.ShortUs), changes(avr, withPlant, tol.ShortUs)
 	ha, aa := newAwake(host), newAwake(avr)
 	buttons := buttonTimes(host)
-	allowed := func(t int64) int64 {
-		// the last button change before t; both sides get the same inputs
+	// from the last button change before t; both sides get the same inputs
+	own := func(t int64) int64 {
 		since := int64(0)
 		if i, _ := slices.BinarySearch(buttons, t); i > 0 {
 			since = buttons[i-1]
 		}
 		return tol.Us + int64(tol.AwakePercent/100*float64(min(ha.between(since, t), aa.between(since, t))))
+	}
+	allowed := func(t int64) int64 {
+		most := own(t)
+		i, _ := slices.BinarySearch(buttons, t)
+		for i--; i >= 0 && t-buttons[i] <= tol.CarryUs; i-- {
+			most = max(most, own(buttons[i])) // no chain: what a change carries ends CarryUs after it
+		}
+		return most
 	}
 	names := map[string]bool{}
 	for ch := range h {
@@ -159,8 +170,8 @@ func sec(us int64) string { return fmt.Sprintf("%.6f s", float64(us)/1e6) }
 func abs(v int64) int64 { return max(v, -v) }
 
 // changes returns what each compared channel changes to, without the states
-// shorter than ShortUs and without changes to the value it already has.
-func changes(lines []scenario.Line, withPlant bool) map[string][]Change {
+// shorter than shortUs and without changes to the value it already has.
+func changes(lines []scenario.Line, withPlant bool, shortUs int64) map[string][]Change {
 	all := map[string][]Change{}
 	for _, l := range lines {
 		if l.K != "out" || golden.Denied(l.Ch) || (withPlant && l.Ch != "dbg.state" && l.Ch != "dbg.level") {
@@ -171,7 +182,7 @@ func changes(lines []scenario.Line, withPlant bool) map[string][]Change {
 	for ch, c := range all {
 		var kept []Change
 		for i, x := range c {
-			if i+1 < len(c) && c[i+1].T-x.T < ShortUs {
+			if i+1 < len(c) && c[i+1].T-x.T < shortUs {
 				continue
 			}
 			if n := len(kept); n > 0 && kept[n-1].V == x.V && kept[n-1].S == x.S {

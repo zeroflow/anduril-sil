@@ -54,7 +54,8 @@ ATtiny1614/16/17 datasheet DS40002204A, instruction set manual DS40002198):
 
 **Non-Goals:**
 
-- Charging the host build for other code. PIT and pin interrupts are below
+- Charging the host build for other code (EEPROM writes were added by the
+  user's decision in D9). PIT and pin interrupts are below
   0.1 % load; the code around delays has no single honest number.
 - Making the host build match the emulator by tuning.
 - Checking timing against the real light. That needs the light meter.
@@ -241,6 +242,32 @@ The numbers are fixed here, before the corrected backends have been
 compared. If a scenario needs more, the cause is looked for first. Raising a
 number or listing a difference is the user's decision.
 
+**After the first comparison** (6 of 12 X4 scenarios failed) the user decided
+on 2026-12-25:
+
+1. **The host build charges EEPROM writes.** Found with `aux-config-7c`: the
+   save takes 261 ms on the AVR image and took none on the host. The time comes
+   from the datasheets (attiny1616: page erase-write 4 ms; avr32dd20: byte erase
+   and write 10.07 ms, by the AVR64DD32/28 sheet) and from avr-libc's write
+   path, which issues one command per byte and waits for the previous one. The
+   mechanism is in both families; the D3AA's one moved golden follows D6, with
+   the EEPROM time added to the charged time of rule 2.
+2. **`short_us` = 250 for the X4,** instead of 200 for all: the AVR image writes
+   direction and level of the aux LEDs up to 215 us apart. It is a number of
+   the target's `[compare]` table; suites and other targets keep theirs.
+3. **`carry_ms` = 1000.** What runs on over a press keeps its drift, but the
+   tolerance started again at 20 ms there. Each button change passes on only
+   the tolerance that its own segment had, for 1 s, so a series of clicks does
+   not extend it.
+4. **Moved clicks in `ramp-stepped` and `lockout-4c`.** Every button change now
+   lies mid-tick, and the hold starts after the fade of the button LED has
+   ended, because the AVR image is up to 1.6 fade steps behind the host and no
+   moment within the fade has the same number of steps on both with a clear
+   margin.
+5. **`battcheck-3c` is listed as known,** per channel and from 16.3 s on. The
+   start time is there so that the readout before the press still counts:
+   without it the entry would hide a missing interrupt time.
+
 `asil compare` is a command of its own because `asil check` answers "is the
 firmware right" and this one "is the bench right".
 
@@ -270,7 +297,7 @@ The plan follows the defaults. A different answer changes the tasks named.
 |---|---|---|
 | Backend of the X4 without `--backend` | `host` | 3.1 |
 | Charge the D3AA now or with P7 | now, under the rules of D6 | 4.4, 4.5 |
-| Tolerances of the comparison | 20 ms + 5 % of awake time | 6.1 |
+| Tolerances of the comparison | 20 ms + 5 % of awake time; extended after the first run, see D9 | 6.1, 6.4 to 6.8 |
 | Does a failed comparison fail CI | yes | 7.1 |
 | Breadth and fuzzer become P9 and P10 | yes | 7.3 |
 
