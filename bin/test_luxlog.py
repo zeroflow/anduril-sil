@@ -3,6 +3,7 @@
 """Tests for luxlog.py: python3 bin/test_luxlog.py -v"""
 import argparse
 import contextlib
+import http.client
 import io
 import itertools
 import json
@@ -148,6 +149,16 @@ class Log(TempDir):
         _, _, ts = self.record(lambda t: 5.0 if t < 10 else None, seconds=60)
         self.assertLess(ts[-1], 11)
 
+    def test_goes_on_after_a_broken_chunk(self):
+        def light(t):
+            if t == 10:
+                raise http.client.IncompleteRead(b"")
+            return 5.0
+
+        out, _, ts = self.record(light, seconds=30)
+        self.assertIn("retry 1", out)
+        self.assertGreaterEqual(ts[-1], 29)
+
     def test_default_duration(self):
         for extra, seconds in ([], 1200), (["--keep-going"], 21600), (["--keep-going", "--seconds", "5"], 5):
             with mock.patch.object(luxlog, "is_esphome", return_value=True):
@@ -196,6 +207,26 @@ class Levels(TempDir):
         a, b = self.ramp("a.csv", [10, 50, 100]), self.ramp("b.csv", [20, 40, 100, 200])
         with self.assertRaisesRegex(SystemExit, "3.*4"):
             self.main("levels", a, b)
+
+    def test_missing_top_step_is_an_error(self):
+        steps = [0.54, 2.9, 10.4, 31, 62, 116]
+        for factor in 2, 4.5, 6, 7:
+            for floor in "2.9", "20":
+                with self.subTest(factor=factor, floor=floor):
+                    a, b = self.ramp("a.csv", steps[:-1]), self.ramp("b.csv", [factor * x for x in steps])
+                    for pair in (a, b), (b, a):
+                        with self.assertRaisesRegex(SystemExit, "same steps"):
+                            self.main("levels", *pair, "--floor", floor)
+
+    def test_nonlinear_top_is_not_a_missing_step(self):
+        steps = [0.54, 3, 10.4, 31, 62, 116]
+        b = [6 * x for x in steps[:-1]] + [6 * 116 * 0.88]
+        out = self.main("levels", self.ramp("a.csv", steps), self.ramp("b.csv", b))
+        self.assertIn("largest deviation 12.0 %", out)
+
+    def test_each_shows_the_span(self):
+        out = self.main("levels", self.ramp("a.csv", [5, 5, 4.65], gap=True), "--each")
+        self.assertRegex(out, r"highest to lowest 7\.5 %")
 
     def test_each(self):
         out = self.main("levels", self.ramp("a.csv", [10, 10.4, 9.6], gap=True), "--each")

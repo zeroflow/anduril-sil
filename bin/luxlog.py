@@ -15,6 +15,7 @@ Two sources, told apart by their answer:
 import argparse
 import bisect
 import csv
+import http.client
 import json
 import math
 import os
@@ -26,6 +27,7 @@ import urllib.request
 
 POINTS = (30, 60, 90, 120, 180, 240, 300, 360)  # s into turbo
 LIMITS = {"V": 1.95, "lx": 1000.0}  # where each sensor stops being linear
+NO_DATA = (urllib.error.URLError, OSError, http.client.HTTPException)
 FLOORS = {"lux": 2.9, "volt": 0.006}  # 50 steps of the sensor
 
 
@@ -118,7 +120,7 @@ def log_esphome(a, base):
                         break
                 else:
                     raise OSError("stream ended")
-            except (urllib.error.URLError, OSError) as e:
+            except NO_DATA as e:
                 bad += 1
                 print(f"\nno data ({e}), retry {bad}")
                 time.sleep(2)
@@ -164,7 +166,7 @@ def log(a):
             time.sleep(min(2, max(0, end - time.monotonic())))
             try:
                 rows, bad = fetch(base) or rows, 0
-            except (urllib.error.URLError, OSError, ValueError) as e:
+            except (*NO_DATA, ValueError) as e:
                 bad += 1
                 print(f"\nno data ({e}), retry {bad}")
                 if bad == 15:
@@ -299,6 +301,19 @@ def compare_levels(a, b, floor):
     return [(x, y, 100 * (y / x / mid - 1)) for x, y in pairs]
 
 
+def shifted(a, b):
+    """Whether the levels fit clearly better when one list skips its brightest.
+
+    That happens when one recording lacks the top step: the counts can still
+    agree, because the darker recording also loses steps at the dark end.
+    """
+    def misfit(x, y):
+        q = [w / v for v, w in zip(x, y)]
+        return max(abs(100 * (k / statistics.median(q) - 1)) for k in q) if len(q) > 1 else math.inf
+
+    return min(misfit(a[1:], b), misfit(a, b[1:])) + 2 < misfit(a, b)
+
+
 def read(path):
     """Column names and rows of a recording."""
     with open(path, newline="") as f:
@@ -330,6 +345,8 @@ def levels(a):
             print(f"{t:7.1f} {v:9.{digits}f} {100 * (v / mean - 1):+9.1f} %")
         worst = max(abs(v / mean - 1) for _, v in found)
         print(f"{len(found)} levels, mean {mean:.{digits}f}, largest deviation {100 * worst:.1f} %")
+        values = [v for _, v in found]
+        print(f"highest to lowest {100 * (max(values) / min(values) - 1):.1f} %")
         return
     if not a.csv2:
         found = steps(g, floor)
@@ -350,6 +367,8 @@ def levels(a):
         found = compare_levels(x, y, floor)
     except ValueError as e:
         sys.exit(f"{e}: record the same steps twice, or set --floor between two steps")
+    if shifted(*([v for v, _ in steps(g, FLOORS.get(unit, FLOORS["lux"]) / 2)] for _, g in files)):
+        sys.exit("one recording lacks the brightest step: record the same steps twice")
     if not found:
         sys.exit(f"no level above {floor:g} in both recordings")
     print(f"{unit + ' 1':>9} {unit + ' 2':>9}  ratio  from median")
