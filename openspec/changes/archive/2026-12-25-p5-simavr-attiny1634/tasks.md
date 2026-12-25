@@ -43,7 +43,7 @@
 ## 7. Integration
 
 - [x] 7.1 Run the full local gate: `make test`, `make test-c`, `make e2e`, `asil check` for all three targets, `openspec validate p5-simavr-attiny1634 --strict`. Verify that all pass and that the D3AA and X4 traces are byte-identical to 1.1.
-- [ ] 7.2 **Checkpoint:** ask before pushing `claude/main`. Verify that all three matrix entries are green and that the D4K suite step takes less than 5 minutes.
+- [x] 7.2 **Checkpoint:** ask before pushing `claude/main`. Verify that all three matrix entries are green and that the D4K suite step takes less than 5 minutes.
 
 ## Workflow follow-up
 

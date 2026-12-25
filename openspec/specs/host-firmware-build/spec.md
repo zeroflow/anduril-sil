@@ -128,9 +128,12 @@ build of the same target.
 
 ### Requirement: MCU family chosen per target
 
-The build SHALL take the MCU from the target's own configuration and use
-that MCU's device header, register model and defines. A target whose MCU
-has no model SHALL fail before compiling, naming the MCU.
+The build SHALL take the MCU from the target's own configuration. The MCU
+SHALL select the backend: the host build with that MCU's device header,
+register model and defines for the avr32dd20 and the attiny1616, the AVR
+emulator for the attiny1634. The build record SHALL name the backend. A
+target whose MCU has no backend SHALL fail before compiling, naming the
+MCU.
 
 #### Scenario: Build the 0461 target
 
@@ -139,8 +142,18 @@ has no model SHALL fail before compiling, naming the MCU.
 
 #### Scenario: Unsupported MCU
 
-- **WHEN** the build runs for a target with an attiny1634
-- **THEN** it fails with a message naming `attiny1634`, and produces no executable
+- **WHEN** the build runs for a target with an attiny85
+- **THEN** it fails with a message naming `attiny85`, and produces no executable
+
+#### Scenario: Emulated MCU
+
+- **WHEN** the build runs for target `hank/emisar-d4k-3ch`
+- **THEN** it produces an executable that reports that target, and the build record names the emulator backend
+
+#### Scenario: UBSan on an emulated target
+
+- **WHEN** the UBSan variant is requested for `hank/emisar-d4k-3ch`
+- **THEN** the build fails with a message that the variant exists for host builds only
 
 #### Scenario: Device header missing
 
