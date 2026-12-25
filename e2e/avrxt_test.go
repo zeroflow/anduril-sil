@@ -331,19 +331,7 @@ func TestX4Readings(t *testing.T) {
 	if n := strings.Count(patch, cp); n != 2 {
 		t.Fatalf("%d places that store a reading in %s, want 2", n, src)
 	}
-	file := filepath.Join(t.TempDir(), "readings.patch")
-	if err := os.WriteFile(file, []byte(patch), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	fw := map[string]string{}
-	for _, b := range []string{"host", "avr"} {
-		bin, se, err := buildFW(t, x4, "--backend", b, "--patch", file)
-		if err != nil {
-			t.Fatalf("%v: %s", err, se)
-		}
-		t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(bin)) })
-		fw[b] = bin
-	}
+	fw := bothPatched(t, patch)
 	read := func(b string, vbat, temp float64) (v, c float64) {
 		sc := presses(20000, 1500, 60) // lit at a low level
 		sc.Initial[0].V, sc.Initial[1].V = vbat, temp
@@ -375,6 +363,58 @@ func TestX4Readings(t *testing.T) {
 			t.Errorf("%.0f C reads %v on the AVR image and %v on the host build (offset %v)", c, a, h, offset)
 		}
 	}
+}
+
+// Both backends must see the same ADC code, not only the same rounded
+// voltage: one step moves the last digit of a battery readout. The patch
+// copies the smoothed code to a register that both report.
+func TestX4ADCCodes(t *testing.T) {
+	src := filepath.Join(filepath.Dir(fwtest.Firmware(t, x4, false)), "src", "fsm", "adc.c")
+	text, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	patch := ""
+	for i, l := range lines(string(text)) {
+		if l == "        *v = s;" {
+			patch += fmt.Sprintf("--- a/fsm/adc.c\n+++ b/fsm/adc.c\n@@ -%d,1 +%d,2 @@\n %s\n+        if (! channel) TCA0.SINGLE.CMP2BUF = s;\n", i+1, i+1, l)
+		}
+	}
+	if strings.Count(patch, "@@ -") != 1 {
+		t.Fatalf("not one place that smooths the reading in %s", src)
+	}
+	fw := bothPatched(t, patch)
+	for _, v := range []float64{2.9, 3.61, 3.65, 3.69, 3.7, 3.71, 4.15} {
+		code := map[string]float64{}
+		for b, bin := range fw {
+			sc := presses(3000, 1500, 60)
+			sc.Initial[0].V = v
+			code[b] = exe(t, bin, sc, scenario.Options{}).state(3000 * ms)["reg.tca0_single_cmp2buf"]
+		}
+		t.Logf("%.2f V: host %v, avr %v", v, code["host"], code["avr"])
+		if code["host"] != code["avr"] || code["host"] == 0 {
+			t.Errorf("%.2f V: ADC code %v on the host build and %v on the AVR image", v, code["host"], code["avr"])
+		}
+	}
+}
+
+// the X4 with a patch, on both backends
+func bothPatched(t *testing.T, patch string) map[string]string {
+	t.Helper()
+	file := filepath.Join(t.TempDir(), "x4.patch")
+	if err := os.WriteFile(file, []byte(patch), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fw := map[string]string{}
+	for _, b := range []string{"host", "avr"} {
+		bin, se, err := buildFW(t, x4, "--backend", b, "--patch", file)
+		if err != nil {
+			t.Fatalf("%v: %s", err, se)
+		}
+		t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(bin)) })
+		fw[b] = bin
+	}
+	return fw
 }
 
 // asil-cli "Backend selection"; asil-instance "Change the backend"; the

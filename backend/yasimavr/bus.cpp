@@ -235,19 +235,20 @@ const char *const mcu_inputs[] = {"button", "vbat", "temp"};
 const unsigned mcu_n_inputs = 3;
 }
 /* The codes of the host build's model (attiny1616.c, boards.def: VDD is the
- * battery less the inverse of the calibration in the hwdef). yasimavr
- * scales with 1023 and truncates: aim at the middle of the wanted code. */
+ * battery less the inverse of the calibration in the hwdef; rounded to whole
+ * steps). yasimavr scales with 1023 and truncates: aim at the middle of the
+ * wanted code. */
 static void adc_inputs(void)
 {
     double n = host_opt.adc_noise > 0 ? host_opt.adc_noise * host_noise_gauss24() / 16777216.0 : 0;
     double vdd = (in_vbat - host_board->offset_cv / 100.0) * 1024.0 / host_board->slope;
-    double code = std::floor(1024.0 * 1.5 / (vdd > 0.1 ? vdd : 0.1) + n);
+    double code = std::floor(1024.0 * 1.5 / (vdd > 0.1 ? vdd : 0.1) + n + 0.5);
     code = code < 0 ? 0 : code > 1023 ? 1023 : code;
     double vcc = 1.5 * 1023 / (code + 0.5);
     VREF::getset_t g = {VREF::Source_VCC, 0, vcc};
     ctlreq_data_t d = {}; d.data = &g;
     dev->ctlreq(AVR_IOCTL_VREF, AVR_CTLREQ_VREF_SET_REF, &d);
-    code = std::floor(((in_temp + 273.15) * 64 * 256 - 8192) / 128 / 64 + 4 + n);
+    code = std::floor(((in_temp + 273.15) * 64 * 256 - 8192) / 128 / 64 + 4 + n + 0.5);
     ctlreq_data_t t = {}; t.data = 25 + (1.1 * (code + 0.5) / 1023 - 0.3) / 0.0011;
     dev->ctlreq(AVR_IOCTL_VREF, AVR_CTLREQ_VREF_SET_TEMP, &t);
 }
