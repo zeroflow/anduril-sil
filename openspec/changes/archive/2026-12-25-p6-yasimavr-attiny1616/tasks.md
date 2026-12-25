@@ -72,8 +72,8 @@ Decided by the user on 2026-12-25 after the first comparison run (D9):
 
 - [x] 8.1 Run the full gate: `make test`, `make test-c`, `make e2e`, `asil check` for the four entries, `asil compare` for the X4, `openspec validate p6-yasimavr-attiny1616 --strict`. Verify that all pass and that a second run gives identical verdicts.
 - [x] 8.2 **[user OK]** Push `sil-host` to gitea and to the public GitHub fork. Verify that the lock commit can be fetched from the lock's URL.
-- [ ] 8.3 **[user OK]** After 8.2, merge into `claude/main` and push it. Verify that all jobs are green and that the CI verdicts equal the local ones.
-  - At archiving: CI on `claude/feature-p6-yasimavr` (26b7f55) is green in all jobs, and its reports and traces are byte-identical to the local gate. The merge into `claude/main` is still open.
+- [x] 8.3 **[user OK]** After 8.2, merge into `claude/main` and push it. Verify that all jobs are green and that the CI verdicts equal the local ones.
+  - Done after archiving: `claude/main` at 6545ddf, CI run 51829822354, all jobs green; reports and traces byte-identical to the local gate.
 
 ## Workflow follow-up
 
