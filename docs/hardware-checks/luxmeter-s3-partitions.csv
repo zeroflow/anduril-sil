@@ -1,0 +1,5 @@
+# One app slot and no otadata: captive_portal always compiles in an upload
+# handler without a password, and with a single slot it has nowhere to write.
+nvs,      data, nvs,     0x9000,  0x6000,
+phy_init, data, phy,     0xf000,  0x1000,
+app0,     app,  factory, 0x10000, 0x400000,

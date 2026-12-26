@@ -6,7 +6,8 @@ Two sources, told apart by their answer:
 - phyphox on an Android phone: experiment "Light", menu, "Allow remote
   access". The phone shows an address such as http://PHONE:8080.
 - an ESPHome light meter at http://ADDRESS: docs/hardware-checks/luxmeter.yaml
-  (OPT101, volts) or the measuring tube with a VEML7700 (lux).
+  (OPT101, volts), luxmeter-s3.yaml (TSL2561, lux) or the measuring tube with a
+  VEML7700 (lux).
 
   bin/luxlog.py log http://PHONE:8080 out/x4.csv
   bin/luxlog.py compare out/x4.csv build/x4-check.ndjson
@@ -47,11 +48,16 @@ def unit_of(state):
     return unit if unit in LIMITS else None
 
 
-def save(path, rows, unit="V"):
+def save(path, rows, unit="V", marks=None):
+    """marks: (t, None, head, ambient, number); None for a device without them."""
+    header = ["t_s", "lux"] if len(rows[0]) == 2 else ["t_s", "lux" if unit == "lx" else "volt", "head_c", "ambient_c"]
+    if marks is not None:
+        header.append("marker")
+        rows = sorted([(*r, None) for r in rows] + marks, key=lambda r: r[0])
     tmp = path + ".part"
     with open(tmp, "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["t_s", "lux"] if len(rows[0]) == 2 else ["t_s", "lux" if unit == "lx" else "volt", "head_c", "ambient_c"])
+        w.writerow(header)
         w.writerows(rows)
     os.replace(tmp, path)
 
@@ -66,7 +72,8 @@ def states(base):
     """(name, value, state) from ESPHome's event stream; ends on an error.
 
     Invalid light values are left out. Other sensors give None, so that a lost
-    temperature probe does not keep its last value.
+    temperature probe does not keep its last value. The text sensor "Light
+    status" comes with the value None.
     """
     with urllib.request.urlopen(f"{base}/events", timeout=15) as r:
         for line in r:
@@ -76,7 +83,9 @@ def states(base):
                 d = json.loads(line[6:])
             except ValueError:
                 continue
-            if str(d.get("id", "")).startswith("sensor/"):
+            if d.get("id") == "text_sensor/Light status":
+                yield "light status", None, d.get("state", "")
+            elif str(d.get("id", "")).startswith("sensor/"):
                 name, v = d["id"].split("/")[-1].lower(), d.get("value")
                 if not isinstance(v, (int, float)) or not math.isfinite(v):
                     v = None
@@ -84,34 +93,106 @@ def states(base):
                     yield name, v, d.get("state", "")
 
 
+def measurement(base, on):
+    """Tell the light meter that a measurement runs, which keeps its LED dark.
+
+    True if it has the switch, False if it says no, None without a clear answer.
+    """
+    url = f"{base}/switch/Measurement/turn_{'on' if on else 'off'}"
+    try:
+        with urllib.request.urlopen(url, data=b"", timeout=3):
+            return True
+    except urllib.error.HTTPError:
+        return False
+    except NO_DATA:
+        return None
+
+
+class Markers:
+    """Turns the light meter's running marker number into marks with a time."""
+
+    def __init__(self):
+        self.last = None
+        self.fresh = True  # the next number is the one sent on connecting
+
+    def reconnected(self):
+        self.fresh = True
+
+    def new(self, n):
+        """(number to record or None, remark) for a number from the device."""
+        n, last, fresh = int(n), self.last, self.fresh
+        self.last, self.fresh = n, False
+        if last is None or n == last:
+            return None, ""  # where the count stands, or the same number again
+        if n < last:  # the device has restarted
+            return (n, "") if n and not fresh else (None, "")
+        lost = "" if n == last + 1 else f", {n - last - 1} before it lost"
+        return n, lost + (", pressed while the connection was down: time too late" if fresh else "")
+
+
 def until(a):
     return ("" if a.keep_going else "until turbo levels out, ") + f"at most {a.seconds:g} s"
 
 
 def log_esphome(a, base):
+    has_switch = None
+    try:
+        has_switch = measurement(base, True)
+        if has_switch:
+            time.sleep(2)  # the LED's flash must not reach the first values
+        record_esphome(a, base, has_switch)
+    except KeyboardInterrupt:  # before the recording began
+        sys.exit("\nno values received")
+    finally:
+        if has_switch is not False and measurement(base, False) is not True and has_switch:
+            print("could not end the measurement on the light meter; it does so itself after 25 min")
+
+
+def record_esphome(a, base, has_switch):
     print(f"ESPHome light meter: logging to {a.csv} {until(a)}")
     begin, rows, temp, bad, shown, unit = time.monotonic(), [], {}, 0, 0, None
     now = lambda: time.monotonic() - begin
-    done = warned = False
+    done = warned = gaps = False
+    status = None  # stays None on a device that does not report it
+    marks, markers = None, Markers()
+    renew = 600  # the switch goes off by itself after 25 min
     try:
         while not done and now() < a.seconds and bad < 15:
             try:
+                markers.reconnected()
                 for name, v, state in states(base):
                     if now() >= a.seconds:
                         break
+                    if has_switch and now() >= renew:
+                        renew = now() + 600
+                        measurement(base, True)
                     if name in ("head", "ambient"):
                         temp[name] = v
+                    if name == "light status" and state != status:
+                        status = state
+                        if state not in ("ok", ""):
+                            gaps = True
+                            print(f"\n{now():6.1f} s  light sensor: {state}, no light values")
+                    if name == "marker" and v is not None:
+                        marks = [] if marks is None else marks
+                        n, remark = markers.new(v)
+                        if n is not None:
+                            t = round(now(), 3)
+                            marks.append((t, None, temp.get("head"), temp.get("ambient"), n))
+                            print(f"\nmarker {n} at {t:.1f} s{remark}")
+                            if rows:
+                                save(a.csv, rows, unit, marks)
                     if name != "light":
                         continue
                     bad = 0
                     unit = unit or unit_of(state) or "V"
                     rows.append((round(now(), 3), v, temp.get("head"), temp.get("ambient")))
-                    if v > LIMITS[unit] and not warned:
+                    if v > LIMITS[unit] and not warned and status is None:
                         warned = True
                         print("\nnear the sensor's limit: more distance or a smaller aperture")
                     if now() - shown >= 2:
                         shown = now()
-                        save(a.csv, rows, unit)
+                        save(a.csv, rows, unit, marks)
                         print(f"\r{shown:6.1f} s  {v:8.4f} {unit}  head {temp.get('head')} C  {len(rows)} values", end="", flush=True)
                         if not a.keep_going and levelled(rows, shown):
                             print("\nturbo has levelled out")
@@ -122,14 +203,17 @@ def log_esphome(a, base):
                     raise OSError("stream ended")
             except NO_DATA as e:
                 bad += 1
+                renew = 0  # it may have restarted
                 print(f"\nno data ({e}), retry {bad}")
                 time.sleep(2)
     except KeyboardInterrupt:
         pass
     if not rows:
         sys.exit("\nno values received")
-    save(a.csv, rows, unit)
-    print(f"\n{len(rows)} values in {a.csv}")
+    save(a.csv, rows, unit, marks)
+    print(f"\n{len(rows)} values in {a.csv}" + (f", {len(marks)} markers" if marks else ""))
+    if gaps:
+        print("WARNING: the light sensor was saturated or did not answer; the light curve has gaps")
 
 
 def is_esphome(base):
@@ -321,12 +405,39 @@ def read(path):
     return head, rows
 
 
+def light_rows(rows):
+    """The rows with a light value; those of markers have none."""
+    return [r for r in rows if r[1]]
+
+
+def print_markers(head, rows, t0=None):
+    """The markers of a recording with the light and head temperature then."""
+    marks = [r for r in rows if len(r) > 4 and r[4]]
+    if not marks:
+        return
+    light = [(float(r[0]), float(r[1])) for r in light_rows(rows)]
+    print(f"\nmarkers\n   #       s  {'turbo s  ' if t0 is not None else ''}{head[1]:>9}  head C")
+    for r in marks:
+        t = float(r[0])
+        recent = [v for s, v in light if t - 3 < s <= t]  # none: the sensor was saturated or lost
+        value = f"{recent[-1]:9.{4 if head[1] == 'volt' else 2}f}" if recent else f"{'-':>9}"
+        turbo = f"{t - t0:7.1f}  " if t0 is not None else ""
+        print(f"{r[4]:>4} {t:7.1f}  {turbo}{value}  {r[2] and format(float(r[2]), '.1f') or '-':>6}")
+
+
 def levels(a):
     if a.each and a.csv2:
         sys.exit("--each takes one recording")
+    show_levels(a)
+    for path in filter(None, (a.csv, a.csv2)):
+        print_markers(*read(path))
+
+
+def show_levels(a):
     files = []
     for path in filter(None, (a.csv, a.csv2)):
         head, rows = read(path)
+        rows = light_rows(rows)
         if not rows:
             sys.exit(f"no values in {path}")
         files.append((head[1], lit([(float(r[0]), float(r[1])) for r in rows])[0]))
@@ -378,7 +489,8 @@ def levels(a):
 
 
 def compare(a):
-    _, rows = read(a.csv)
+    head, every = read(a.csv)
+    rows = light_rows(every)
     real = [(float(r[0]), float(r[1])) for r in rows]
     heads = [(float(r[0]), float(r[2])) for r in rows if len(r) > 2 and r[2]]
     with open(a.trace) as f:
@@ -411,6 +523,7 @@ def compare(a):
             if t0 + p <= heads[-1][0] + 5:
                 print(f"{p:4d} {held(heads, t0 + p):6.1f} {held(th, tb + p):6.1f}")
     print(f"half brightness: real {fmt(rh)}, bench {fmt(bh)}")
+    print_markers(head, every, t0)
 
 
 def main(argv=None):

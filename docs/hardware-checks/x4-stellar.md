@@ -118,6 +118,64 @@ bin/luxlog.py log http://LUXMETER out/x4-turbo.csv
   and tape it down. Keep the room probe away from the light.
 - For the turbo curve alone, start with the light off for 5 s, then 1C, 2C.
 
+### Light and head temperature without contact: TSL2561 and MLX90614
+
+[`luxmeter-s3.yaml`](luxmeter-s3.yaml) is an ESPHome logger on a Wemos LOLIN
+S3 for a ceiling bounce measurement: the light shines at the ceiling, the
+sensor lies next to it and also looks up. Only the relative curve counts.
+
+| LOLIN S3 | TSL2561 | MLX90614 |
+|---|---|---|
+| 3V3 | VCC | VCC |
+| GND | GND | GND |
+| GPIO42 | SDA | SDA |
+| GPIO41 | SCL | SCL |
+
+The TSL2561's ADDR and INT stay open. Connect nothing to GPIO0: it carries the
+on-board button. Point the MLX90614 from about 1 cm at matte black tape on the
+light's head; from farther away it also sees what is beside the tape.
+
+Setup, once:
+
+1. Put `ap_password: "..."` (random, 8 characters or more) into a
+   `secrets.yaml` next to the config, compile with ESPHome 2026.12.2 and flash
+   the factory image at <https://web.esphome.io> (Chrome or Edge) over USB. If
+   the board does not show up, hold button 0, press reset, let go. Press reset
+   after flashing.
+2. Enter the Wi-Fi in the same page. Without USB: join the access point
+   `luxmeter-s3` with that password; its page asks for the Wi-Fi. It opens
+   when no network is stored or the stored one is out of reach.
+3. Unplug the board once: the MLX90614 uses the emissivity (0.95) only after
+   its next power-up.
+
+The LED is blue without Wi-Fi, green for 4 s once connected and red when a
+sensor does not answer. During a measurement it stays dark, apart from a short
+violet flash before the recording starts. After it: green for 4 s, or red.
+A sensor connected later needs a reset.
+
+```sh
+bin/luxlog.py log http://luxmeter-s3.local out/x4-turbo.csv  # or its IP address
+build/asil run docs/hardware-checks/x4-check.json --target fireflies/lume-x1/attiny1616 --trace build/x4-check.ndjson
+bin/luxlog.py compare out/x4-turbo.csv build/x4-check.ndjson
+```
+
+1. Dark room, cell full, light off. Start `log`, wait for the first values and
+   then 5 s more.
+2. Light on, then turbo (1C, 2C), and touch nothing. `log` ends by itself when
+   the brightness has levelled out, or with Ctrl-C.
+3. The button on the board (GPIO0) sets a numbered marker, for example at a
+   step. `log` shows it, the CSV keeps it with its time, and `compare` and
+   `levels` list the markers with the light and head temperature at that
+   moment. They do not affect the evaluation. No LED feedback while recording.
+
+- A step of the sensor is about 0.4 lx: turbo should start at 100 lx or more.
+  It saturates far above that, at 20000 lx or more. `log` says so then, and
+  the light values are missing from the CSV.
+- `log` turns the switch "Measurement" on and off. If it cannot end the
+  measurement, the board does so after 25 minutes.
+- The web page has no password: anyone in the network can read the values and
+  use the switch. There is no update over the network, only over USB.
+
 ### Measuring tube: VEML7700
 
 A closed tube with a VEML7700 (separate project `diy-integrating-sphere`)
