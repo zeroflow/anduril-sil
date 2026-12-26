@@ -1,0 +1,726 @@
+diff --git a/bindings/src/lib_arch_xt/arch_xt_adc_dx.sip b/bindings/src/lib_arch_xt/arch_xt_adc_dx.sip
+new file mode 100644
+index 0000000..7668728
+--- /dev/null
++++ b/bindings/src/lib_arch_xt/arch_xt_adc_dx.sip
+@@ -0,0 +1,46 @@
++/*
++ * arch_xt_adc_dx.sip
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++struct ArchXT_ADCDxConfig {
++%TypeHeaderCode
++#include "arch_xt_adc_dx.h"
++%End
++
++    std::vector<ADC::channel_config_t> channels;
++    unsigned int vref_channel;
++    reg_addr_t reg_base;
++    int_vect_t iv_resready;
++
++};
++
++
++class ArchXT_ADCDx : public Peripheral /NoDefaultCtors/ {
++%TypeHeaderCode
++#include "arch_xt_adc_dx.h"
++%End
++
++public:
++
++    ArchXT_ADCDx(int, const ArchXT_ADCDxConfig& /KeepReference/);
++
++};
+diff --git a/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip b/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip
+index 4950d84..d673fb3 100644
+--- a/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip
++++ b/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip
+@@ -41,6 +41,7 @@ YASIMAVR_USING_NAMESPACE
+ %Include arch_xt_acp.sip
+ %Include arch_xt_adc.sip
+ %Include arch_xt_adc2.sip
++%Include arch_xt_adc_dx.sip
+ %Include arch_xt_clock.sip
+ %Include arch_xt_clock_dx.sip
+ %Include arch_xt_dac.sip
+diff --git a/lib_arch_xt/Makefile-defs.mk b/lib_arch_xt/Makefile-defs.mk
+index 2c5112b..a476d8c 100644
+--- a/lib_arch_xt/Makefile-defs.mk
++++ b/lib_arch_xt/Makefile-defs.mk
+@@ -22,6 +22,7 @@ CPP_SRCS := \
+ 	src/arch_xt_acp.cpp \
+ 	src/arch_xt_adc.cpp \
+ 	src/arch_xt_adc2.cpp \
++	src/arch_xt_adc_dx.cpp \
+ 	src/arch_xt_clock.cpp \
+ 	src/arch_xt_clock_dx.cpp \
+ 	src/arch_xt_dac.cpp \
+@@ -43,6 +44,7 @@ OBJS := \
+ 	$(BUILD_DIR)/arch_xt_acp.o \
+ 	$(BUILD_DIR)/arch_xt_adc.o \
+ 	$(BUILD_DIR)/arch_xt_adc2.o \
++	$(BUILD_DIR)/arch_xt_adc_dx.o \
+ 	$(BUILD_DIR)/arch_xt_clock.o \
+ 	$(BUILD_DIR)/arch_xt_clock_dx.o \
+ 	$(BUILD_DIR)/arch_xt_dac.o \
+@@ -64,6 +66,7 @@ CPP_DEPS := \
+ 	$(BUILD_DIR)/arch_xt_acp.d \
+ 	$(BUILD_DIR)/arch_xt_adc.d \
+ 	$(BUILD_DIR)/arch_xt_adc2.d \
++	$(BUILD_DIR)/arch_xt_adc_dx.d \
+ 	$(BUILD_DIR)/arch_xt_clock.d \
+ 	$(BUILD_DIR)/arch_xt_clock_dx.d \
+ 	$(BUILD_DIR)/arch_xt_dac.d \
+diff --git a/lib_arch_xt/src/arch_xt_adc_dx.cpp b/lib_arch_xt/src/arch_xt_adc_dx.cpp
+new file mode 100644
+index 0000000..f76ec69
+--- /dev/null
++++ b/lib_arch_xt/src/arch_xt_adc_dx.cpp
+@@ -0,0 +1,381 @@
++/*
++ * arch_xt_adc_dx.cpp
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++#include "arch_xt_adc_dx.h"
++#include "arch_xt_dac.h"
++#include "arch_xt_dx_utils.h"
++#include "core/sim_sleep.h"
++#include "ioctrl_common/sim_vref.h"
++#include <cmath>
++
++YASIMAVR_USING_NAMESPACE
++
++using namespace ADC;
++
++
++//=======================================================================================
++//Register offsets and bits (AVR32DD20/14 AVR16DD20/14 datasheet, 33.5)
++
++enum Register {
++    CTRLA    = 0x00,
++    CTRLB    = 0x01,
++    CTRLC    = 0x02,
++    CTRLD    = 0x03,
++    CTRLE    = 0x04,
++    SAMPCTRL = 0x05,
++    MUXPOS   = 0x08,
++    MUXNEG   = 0x09,
++    COMMAND  = 0x0A,
++    EVCTRL   = 0x0B,
++    INTCTRL  = 0x0C,
++    INTFLAGS = 0x0D,
++    DBGCTRL  = 0x0E,
++    TEMP     = 0x0F,
++    RESL     = 0x10,
++    RESH     = 0x11,
++};
++
++static const uint8_t CTRLA_ENABLE   = 0x01;
++static const uint8_t CTRLA_FREERUN  = 0x02;
++static const uint8_t CTRLA_LEFTADJ  = 0x10;
++static const uint8_t CTRLA_RUNSTDBY = 0x80;
++static const uint8_t CTRLA_SUPPORTED = CTRLA_ENABLE | CTRLA_FREERUN | CTRLA_LEFTADJ | CTRLA_RUNSTDBY;
++static const uint8_t COMMAND_STCONV = 0x01;
++static const uint8_t COMMAND_SPCONV = 0x02;
++
++static const char* const REG_NAMES[] = {
++    "ADC.CTRLA", "ADC.CTRLB", "ADC.CTRLC", "ADC.CTRLD", "ADC.CTRLE", "ADC.SAMPCTRL", nullptr, nullptr,
++    "ADC.MUXPOS", "ADC.MUXNEG", "ADC.COMMAND", "ADC.EVCTRL", "ADC.INTCTRL", "ADC.INTFLAGS", "ADC.DBGCTRL", "ADC.TEMP",
++};
++
++static const unsigned int PRESCALER[] = { 2, 4, 8, 12, 16, 20, 24, 28, 32, 48, 64, 96, 128, 256 };
++static const unsigned int INIT_DELAY[] = { 0, 16, 32, 64, 128, 256 };
++
++
++ArchXT_ADCDx::ArchXT_ADCDx(int num, const ArchXT_ADCDxConfig& config)
++:Peripheral(AVR_IOCTL_ADC(0x30 + num))
++,m_config(config)
++,m_state(ADC_Disabled)
++,m_first(false)
++,m_restart(false)
++,m_timer_hook(*this, &ArchXT_ADCDx::timer_raised)
++,m_latched_mux(0)
++,m_sample_count(0)
++,m_accumulator(0)
++,m_res_intflag(false)
++{}
++
++
++bool ArchXT_ADCDx::init(Device& device)
++{
++    bool status = Peripheral::init(device);
++
++    for (int offset = CTRLA; offset <= TEMP; ++offset) {
++        if (REG_NAMES[offset])
++            add_ioreg(m_config.reg_base + offset, 0xFF, offset == INTFLAGS ? IORegister::Strobe : IORegister::RW);
++    }
++    add_ioreg(m_config.reg_base + RESL, 0xFF, IORegister::RO);
++    add_ioreg(m_config.reg_base + RESH, 0xFF, IORegister::RO);
++
++    status &= m_res_intflag.init(device,
++                                 regbit_t(m_config.reg_base + INTCTRL, 0),
++                                 regbit_t(m_config.reg_base + INTFLAGS, 0),
++                                 m_config.iv_resready);
++
++    m_timer.init(*device.cycle_manager(), logger());
++    m_timer.signal().connect(m_timer_hook);
++
++    return status;
++}
++
++
++void ArchXT_ADCDx::reset(int)
++{
++    m_state = ADC_Disabled;
++    m_restart = false;
++    m_timer.reset();
++}
++
++
++bool ArchXT_ADCDx::ctlreq(ctlreq_id_t req, ctlreq_data_t* data)
++{
++    if (req == AVR_CTLREQ_GET_SIGNAL) {
++        data->data = &m_signal;
++        return true;
++    }
++    return false;
++}
++
++
++uint8_t ArchXT_ADCDx::reg(int offset) const
++{
++    return read_ioreg(m_config.reg_base + offset);
++}
++
++
++uint8_t ArchXT_ADCDx::ioreg_read_handler(reg_addr_t addr, uint8_t value)
++{
++    reg_addr_t reg_ofs = addr - m_config.reg_base;
++
++    //STCONV reads 1 as long as a conversion is in progress
++    if (reg_ofs == COMMAND)
++        value = m_state > ADC_Idle ? COMMAND_STCONV : 0;
++
++    //Reading the low byte of the result copies the high byte into TEMP and clears the flag
++    else if (reg_ofs == RESL) {
++        write_ioreg(m_config.reg_base + TEMP, reg(RESH));
++        m_res_intflag.clear_flag();
++    }
++    else if (reg_ofs == RESH)
++        value = reg(TEMP);
++
++    return value;
++}
++
++
++/*
++ * Returns the name of the register if the value selects something that is reserved or
++ * not supported
++ */
++const char* ArchXT_ADCDx::register_error(int offset, uint8_t value) const
++{
++    bool valid;
++    switch (offset) {
++        case CTRLA:    valid = !(value & ~CTRLA_SUPPORTED); break;
++        case CTRLB:    valid = value <= 7; break;
++        case CTRLC:    valid = value < sizeof(PRESCALER) / sizeof(PRESCALER[0]); break;
++        case CTRLD:    valid = (value >> 5) < 6 && !(value & 0x10); break;
++        case MUXPOS:   valid = find_reg_config_p(m_config.channels, value); break;
++        case COMMAND:  valid = value <= (COMMAND_STCONV | COMMAND_SPCONV); break;
++        case INTCTRL:  valid = value <= 1; break;
++        case CTRLE:
++        case MUXNEG:
++        case EVCTRL:   valid = !value; break;
++        default:       valid = true;
++    }
++    return valid ? nullptr : REG_NAMES[offset];
++}
++
++
++void ArchXT_ADCDx::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data)
++{
++    int reg_ofs = addr - m_config.reg_base;
++
++    const char* error = register_error(reg_ofs, data.value);
++    if (error) {
++        crash_unsupported(*device(), error, data.value);
++        return;
++    }
++
++    if (reg_ofs == CTRLA) {
++        if (data.posedge() & CTRLA_ENABLE) {
++            //Check that the main voltage is set. If not, the request crashes the device
++            VREF::getset_t reqinfo = { .source = VREF::Source_VCC };
++            ctlreq_data_t reqdata = { .data = &reqinfo };
++            if (device()->ctlreq(AVR_IOCTL_VREF, AVR_CTLREQ_VREF_GET, &reqdata))
++                m_state = ADC_Idle;
++            m_first = true;
++        }
++        else if (data.negedge() & CTRLA_ENABLE) {
++            m_timer.reset();
++            m_restart = false;
++            m_state = ADC_Disabled;
++        }
++    }
++
++    else if (reg_ofs == COMMAND && m_state != ADC_Disabled) {
++        if (data.value & COMMAND_SPCONV) {
++            m_timer.reset();
++            m_restart = false;
++            m_state = ADC_Idle;
++        }
++        else if (data.value & COMMAND_STCONV) {
++            if (m_state == ADC_Idle)
++                start_result(false);
++            else
++                m_restart = true;
++        }
++    }
++}
++
++
++//=======================================================================================
++/*
++ * Conversion timing (datasheet, 33.3.3.4), in cycles of CLK_PER. A result of n samples
++ * takes  2 + n * ((2 + SAMPDLY + SAMPLEN + 13.5) * PRESC + 2)
++ * The first 2 cycles are the start-up after a trigger, a free-running ADC does not need
++ * them. The first result after enabling the ADC has INITDLY * PRESC on top.
++ */
++
++void ArchXT_ADCDx::start_result(bool from_free_run)
++{
++    m_accumulator = 0;
++    m_sample_count = 0;
++    //The input is locked until the result is complete
++    m_latched_mux = reg(MUXPOS);
++
++    cycle_count_t init_delay = 0;
++    if (m_first)
++        init_delay = INIT_DELAY[reg(CTRLD) >> 5] * PRESCALER[reg(CTRLC)];
++    m_first = false;
++
++    if (from_free_run)
++        start_sample();
++    else
++        set_state(ADC_Starting, 2 + init_delay);
++
++    m_signal.raise(Signal_ConversionStarted);
++}
++
++
++void ArchXT_ADCDx::start_sample()
++{
++    unsigned int adc_ticks = 2 + (reg(CTRLD) & 0x0F) + reg(SAMPCTRL);
++    set_state(ADC_Sampling, adc_ticks * PRESCALER[reg(CTRLC)]);
++}
++
++
++void ArchXT_ADCDx::set_state(State state, cycle_count_t delay)
++{
++    m_state = state;
++    m_timer.reset();
++    m_timer.set_prescaler(1, 1);
++    m_timer.set_timer_delay(delay);
++}
++
++
++void ArchXT_ADCDx::timer_raised(const signal_data_t& sigdata, int)
++{
++    if (sigdata.index != 1) return;
++
++    if (m_state == ADC_Starting) {
++        start_sample();
++    }
++
++    else if (m_state == ADC_Sampling) {
++        double value = std::floor(read_input() * 4096.0);
++        m_accumulator += value < 0.0 ? 0 : value > 4095.0 ? 4095 : (uint32_t) value;
++        //13.5 cycles of the ADC clock, whose period is an even number of CPU cycles
++        set_state(ADC_Converting, 27 * PRESCALER[reg(CTRLC)] / 2 + 2);
++    }
++
++    else if (m_state == ADC_Converting) {
++        if (++m_sample_count < (1U << reg(CTRLB))) {
++            start_sample();
++            return;
++        }
++
++        store_result();
++
++        m_state = ADC_Idle;
++        if (m_restart || (reg(CTRLA) & CTRLA_FREERUN)) {
++            m_restart = false;
++            start_result(true);
++        }
++    }
++}
++
++
++/*
++ * Result formats (datasheet, table 33-1): the sum of more than 16 samples is truncated
++ * to 16 bits, LEFTADJ moves shorter ones to the upper end of the register.
++ */
++void ArchXT_ADCDx::store_result()
++{
++    int excess = (int) reg(CTRLB) - 4;
++    uint32_t result = m_accumulator;
++    if (excess > 0)
++        result >>= excess;
++    else if (reg(CTRLA) & CTRLA_LEFTADJ)
++        result <<= -excess;
++
++    write_ioreg(m_config.reg_base + RESL, result & 0xFF);
++    write_ioreg(m_config.reg_base + RESH, result >> 8);
++    logger().dbg("Conversion complete, result = 0x%04x", result);
++
++    m_signal.raise(Signal_ConversionComplete);
++    m_res_intflag.set_flag();
++}
++
++
++/*
++ * Samples the input. The value is relative to the voltage reference.
++ */
++double ArchXT_ADCDx::read_input()
++{
++    VREF::getset_t ref = { .source = VREF::Source_Mux, .channel = m_config.vref_channel };
++    ctlreq_data_t ref_req = { .data = &ref };
++    if (!device()->ctlreq(AVR_IOCTL_VREF, AVR_CTLREQ_VREF_GET, &ref_req) || ref.voltage <= 0.0) {
++        device()->crash(CRASH_BAD_CTL_IO, "ADC: Unable to obtain the voltage reference");
++        return 0.0;
++    }
++
++    //The values are relative to VCC
++    auto channel = find_reg_config_p(m_config.channels, m_latched_mux);
++    double value = 0.0;
++    switch (channel ? channel->type : -1) {
++
++        case Channel_SingleEnded: {
++            Pin* p = device()->find_pin(channel->pin_p);
++            if (p) {
++                m_signal.raise(Signal_AboutToSamplePin, channel->pin_p);
++                value = p->voltage();
++            }
++        } break;
++
++        case Channel_DAC: {
++            DataSignal* s = reinterpret_cast<DataSignal*>(get_signal(AVR_IOCTL_DAC(channel->per_num)));
++            if (s)
++                value = s->data(ArchXT_DAC::Signal_Output).as_double();
++        } break;
++
++        case Channel_Temperature: {
++            m_signal.raise(Signal_AboutToSampleTemp);
++            VREF::getset_t temp = { .source = VREF::Source_Temperature };
++            ctlreq_data_t temp_req = { .data = &temp };
++            device()->ctlreq(AVR_IOCTL_VREF, AVR_CTLREQ_VREF_GET, &temp_req);
++            value = temp.voltage;
++        } break;
++
++        case Channel_Zero:
++            break;
++
++        default:
++            crash_unsupported(*device(), REG_NAMES[MUXPOS], m_latched_mux);
++    }
++
++    return value / ref.voltage;
++}
++
++
++//=======================================================================================
++//Sleep management
++
++/*
++ * The ADC is paused for modes above Standby and in Standby if RUNSTDBY is not set
++ */
++void ArchXT_ADCDx::sleep(bool on, SleepMode mode)
++{
++    if (mode > SleepMode::Standby || (mode == SleepMode::Standby && !(reg(CTRLA) & CTRLA_RUNSTDBY)))
++        m_timer.set_paused(on);
++}
+diff --git a/lib_arch_xt/src/arch_xt_adc_dx.h b/lib_arch_xt/src/arch_xt_adc_dx.h
+new file mode 100644
+index 0000000..549097f
+--- /dev/null
++++ b/lib_arch_xt/src/arch_xt_adc_dx.h
+@@ -0,0 +1,120 @@
++/*
++ * arch_xt_adc_dx.h
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++#ifndef __YASIMAVR_XT_ADC_DX_H__
++#define __YASIMAVR_XT_ADC_DX_H__
++
++#include "arch_xt_globals.h"
++#include "core/sim_interrupt.h"
++#include "ioctrl_common/sim_adc.h"
++#include "ioctrl_common/sim_timer.h"
++
++YASIMAVR_BEGIN_NAMESPACE
++
++
++//=======================================================================================
++
++/**
++   \brief Configuration structure for ArchXT_ADCDx.
++ */
++struct ArchXT_ADCDxConfig {
++
++    /// List of the channels
++    std::vector<ADC::channel_config_t> channels;
++    /// Channel index for the voltage reference
++    unsigned int vref_channel;
++    /// Base address for the peripheral I/O registers
++    reg_addr_t reg_base;
++    /// Interrupt vector index for ADC_RESRDY
++    int_vect_t iv_resready;
++
++};
++
++/**
++   \brief Implementation of the 12-bit %ADC of the AVR DD series
++
++   __Limitations__ :
++   - Only single-ended conversions with 12 bits are supported. Selecting a differential
++     conversion, 10 bits, the window comparator, the start by an event or a reserved
++     value crashes the device.
++   - The initialization delay applies to the first conversion after enabling the %ADC,
++     but not after a change of the reference or a wake-up.
++   - The analog input settles at once: its impedance and the ADC clock have no effect
++     on the result.
++   - DBGRUN has no effect
++
++   __CTLREQs supported__ :
++   - AVR_CTLREQ_GET_SIGNAL : returns a pointer to the instance signal. The signals
++     Signal_AboutToSamplePin and Signal_AboutToSampleTemp are raised for each accumulated
++     sample, the other ones for each result.
++ */
++class AVR_ARCHXT_PUBLIC_API ArchXT_ADCDx : public Peripheral {
++
++public:
++
++    ArchXT_ADCDx(int num, const ArchXT_ADCDxConfig& config);
++
++    virtual bool init(Device& device) override;
++    virtual void reset(int flags) override;
++    virtual bool ctlreq(ctlreq_id_t req, ctlreq_data_t* data) override;
++    virtual uint8_t ioreg_read_handler(reg_addr_t addr, uint8_t value) override;
++    virtual void ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data) override;
++    virtual void sleep(bool on, SleepMode mode) override;
++
++private:
++
++    enum State {
++        ADC_Disabled,
++        ADC_Idle,
++        ADC_Starting,       //CPU cycles before the first sample
++        ADC_Sampling,       //sample-and-hold
++        ADC_Converting,     //conversion and result formatting
++    };
++
++    const ArchXT_ADCDxConfig& m_config;
++    State m_state;
++    bool m_first;                   //no conversion yet since the ADC was enabled
++    bool m_restart;                 //STCONV written during a conversion
++    PrescaledTimer m_timer;
++    BoundFunctionSignalHook<ArchXT_ADCDx> m_timer_hook;
++    uint8_t m_latched_mux;
++    unsigned int m_sample_count;
++    uint32_t m_accumulator;
++    InterruptFlag m_res_intflag;
++    Signal m_signal;
++
++    uint8_t reg(int offset) const;
++    const char* register_error(int offset, uint8_t value) const;
++    void start_result(bool from_free_run);
++    void start_sample();
++    void set_state(State state, cycle_count_t delay);
++    double read_input();
++    void store_result();
++    void timer_raised(const signal_data_t& sigdata, int hooktag);
++
++};
++
++
++YASIMAVR_END_NAMESPACE
++
++#endif //__YASIMAVR_XT_ADC_DX_H__
+diff --git a/py/yasimavr/device_library/builders/_builders_arch_xt.py b/py/yasimavr/device_library/builders/_builders_arch_xt.py
+index e9e0ea7..baed704 100644
+--- a/py/yasimavr/device_library/builders/_builders_arch_xt.py
++++ b/py/yasimavr/device_library/builders/_builders_arch_xt.py
+@@ -440,6 +440,22 @@ def _get_nvmctrl_dx_builder():
+     cfg_builder = PeripheralConfigBuilder(_archlib.ArchXT_NVMDxConfig)
+     return PeripheralBuilder(_archlib.ArchXT_NVMDx, cfg_builder)
+ 
++def _adc_dx_convertor(cfg, attr, yml_val, per_desc):
++    _generic_adc_convertor(cfg, attr, yml_val, per_desc)
++    if attr == 'channels':
++        #The generic convertor expects a pin after the type of the channel
++        channels = cfg.channels
++        for chan_cfg in channels:
++            item = yml_val[chan_cfg.reg_value]
++            if item[0] == 'DAC':
++                chan_cfg.type = _corelib.ADC.Channel.DAC
++                chan_cfg.per_num = str(item[1])
++        cfg.channels = channels
++
++def _get_adc_dx_builder():
++    cfg_builder = PeripheralConfigBuilder(_archlib.ArchXT_ADCDxConfig, _adc_dx_convertor)
++    return IndexedPeripheralBuilder(_archlib.ArchXT_ADCDx, cfg_builder)
++
+ 
+ #========================================================================================
+ 
+@@ -468,6 +484,7 @@ class XT_DeviceBuilder(DeviceBuilder):
+         'VREF': _get_vref_builder,
+         'ADC': _get_adc_builder,
+         'ADC2': _get_adc2_builder,
++        'ADC_DX': _get_adc_dx_builder,
+         'ACP': _get_acp_builder,
+         'DAC': _get_dac_builder,
+         'USART': _get_usart_builder,
+diff --git a/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml b/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml
+index 7b4eb78..1a2c7e4 100644
+--- a/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml
++++ b/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml
+@@ -107,3 +107,81 @@ NVMCTRL_DX:
+         eeprom_erase_delay: 10000
+         eeprom_erase_write_delay: 10070
+ 
++#========================================================================================
++ADC_DX:
++    registers:
++        - name: CTRLA
++          offset: 0x00
++          fields:
++            ENABLE: { kind: BIT, pos: 0, one: enabled, zero: disabled }
++            FREERUN: { kind: BIT, pos: 1, one: enabled, zero: disabled }
++            RESSEL: { kind: ENUM, LSB: 2, MSB: 3, values: [ 12BIT, 10BIT ] }
++            LEFTADJ: { kind: BIT, pos: 4 }
++            CONVMODE: { kind: BIT, pos: 5, one: differential, zero: single_ended, supported: no }
++            RUNSTBY: { kind: BIT, pos: 7, one: enabled, zero: disabled }
++
++        - name: CTRLB
++          offset: 0x01
++          fields:
++            SAMPNUM: { kind: INT, LSB: 0, MSB: 2 }
++
++        - name: CTRLC
++          offset: 0x02
++          fields:
++            PRESC:
++                kind: ENUM
++                LSB: 0
++                MSB: 3
++                values: [ DIV2, DIV4, DIV8, DIV12, DIV16, DIV20, DIV24, DIV28, DIV32, DIV48, DIV64,
++                          DIV96, DIV128, DIV256 ]
++
++        - name: CTRLD
++          offset: 0x03
++          fields:
++            SAMPDLY: { kind: INT, LSB: 0, MSB: 3 }
++            INITDLY: { kind: ENUM, LSB: 5, MSB: 7, values: [ DLY0, DLY16, DLY32, DLY64, DLY128, DLY256 ] }
++
++        - name: CTRLE
++          offset: 0x04
++          supported: no
++
++        - name: SAMPCTRL
++          offset: 0x05
++          kind: INT
++
++        - name: MUXPOS
++          offset: 0x08
++
++        - name: MUXNEG
++          offset: 0x09
++          supported: no
++
++        - name: COMMAND
++          offset: 0x0A
++          fields:
++            STCONV: { kind: BIT, pos: 0 }
++            SPCONV: { kind: BIT, pos: 1 }
++
++        - name: EVCTRL
++          offset: 0x0B
++          supported: no
++
++        - name: INTCTRL
++          offset: 0x0C
++          fields:
++            RESRDY: { kind: BIT, pos: 0, one: enabled, zero: disabled }
++
++        - name: INTFLAGS
++          offset: 0x0D
++          fields:
++            RESRDY: { kind: BIT, pos: 0 }
++
++        - name: RES
++          offset: 0x10
++          size: 2
++          kind: INT
++          readonly: yes
++
++    config:
++        iv_resready: ADC0_RESRDY
++

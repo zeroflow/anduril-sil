@@ -1,0 +1,345 @@
+diff --git a/py/yasimavr/device_library/builders/dev_avr_dd.py b/py/yasimavr/device_library/builders/dev_avr_dd.py
+new file mode 100644
+index 0000000..d0d3d55
+--- /dev/null
++++ b/py/yasimavr/device_library/builders/dev_avr_dd.py
+@@ -0,0 +1,64 @@
++# dev_avr_dd.py
++#
++# Copyright 2026 the yasim-avr contributors
++#
++# This file is part of yasim-avr.
++#
++# yasim-avr is free software: you can redistribute it and/or modify
++# it under the terms of the GNU General Public License as published by
++# the Free Software Foundation, either version 3 of the License, or
++# (at your option) any later version.
++#
++# yasim-avr is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++# GNU General Public License for more details.
++#
++# You should have received a copy of the GNU General Public License
++# along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++
++'''
++This module initialises a device model for the AVR DD series: avr32dd20
++'''
++
++from ._builders_arch_xt import XT_DeviceBuilder, XT_BaseDevice
++from ..descriptors import DeviceDescriptor
++
++#========================================================================================
++#Device class definition
++
++class dev_avr_dd(XT_BaseDevice):
++
++    def __init__(self, dev_descriptor, builder):
++        super().__init__(dev_descriptor, builder)
++
++        builder.build_peripherals(self, [
++            'CPUINT',
++            'SLPCTRL',
++            'CLKCTRL',
++            'RSTCTRL',
++            'NVMCTRL',
++            'MISC',
++            'PORTA',
++            'PORTC',
++            'PORTD',
++            'PORTF',
++            'RTC',
++            'TCA0',
++            'TCB0',
++            'TCB1',
++            'TCD0',
++            'WDT',
++            'VREF',
++            'ADC0',
++            'DAC0'
++        ])
++
++
++    def arch_init(self):
++        return True
++
++
++def device_factory(model):
++    dev_desc = DeviceDescriptor.create_from_model(model)
++    return XT_DeviceBuilder.build_device(dev_desc, dev_avr_dd)
+diff --git a/py/yasimavr/device_library/configs/XT/avrdd-series/avr32dd20.yml b/py/yasimavr/device_library/configs/XT/avrdd-series/avr32dd20.yml
+new file mode 100644
+index 0000000..0e332f6
+--- /dev/null
++++ b/py/yasimavr/device_library/configs/XT/avrdd-series/avr32dd20.yml
+@@ -0,0 +1,255 @@
++# YAML configuration file for avr32dd20 model
++#
++# Copyright 2026 the yasim-avr contributors
++#
++#
++# This file is part of yasim-avr.
++#
++# yasim-avr is free software: you can redistribute it and/or modify
++# it under the terms of the GNU General Public License as published by
++# the Free Software Foundation, either version 3 of the License, or
++# (at your option) any later version.
++#
++# yasim-avr is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++# GNU General Public License for more details.
++#
++# You should have received a copy of the GNU General Public License
++
++---
++name: avr32dd20
++
++architecture: XT
++
++core:
++    extended_addressing: no
++    clear_GIE_on_int: no
++    AVRxt_timing: yes
++
++memory:
++    data:
++        io: [0x0000, 0x113F]
++        eeprom: [0x1400, 0x14FF]
++        ram: [0x7000, 0x7FFF]
++        flash: [0x8000, 0xFFFF]
++    ram:
++        size: 4096
++    flash:
++        size: 32768
++        page_size: 512
++    eeprom:
++        size: 256
++        page_size: 1
++    userrow:
++        size: 32
++
++fuses:
++    size: 16
++    factory_values: [ 0x00, 0x00, 0x00, 0x00, 0x00, 0xD0, 0x08, 0x00,
++                      0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00 ]
++
++access:
++    lsb_first_on_write: yes
++    lsb_first_on_read: yes
++
++device_signature: [ 0x1E, 0x95, 0x3A ]
++
++pins: [ PA0, PA1, PA2, PA3, PA4, PA5, PA6, PA7,
++        PC1, PC2, PC3,
++        PD4, PD5, PD6, PD7,
++        PF6, PF7 ]
++
++interrupts:
++    vector_size: 4
++
++    vectors:
++        - RESET
++        - NMI
++        - BOD_VLM
++        - CLKCTRL_CFD
++        - MVIO_MVIO
++        - RTC_CNT
++        - RTC_PIT
++        - CCL_CCL
++        - PORTA
++        - TCA0_OVF
++        - TCA0_HUNF
++        - TCA0_CMP0
++        - TCA0_CMP1
++        - TCA0_CMP2
++        - TCB0
++        - TCB1
++        - TCD0_OVF
++        - TCD0_TRIG
++        - TWI0_TWIS
++        - TWI0_TWIM
++        - SPI0
++        - USART0_RXC
++        - USART0_DRE
++        - USART0_TXC
++        - PORTD
++        - AC0
++        - ADC0_RESRDY
++        - ADC0_WCMP
++        - ZCD3
++        - PORTC
++        - RESERVED
++        - USART1_RXC
++        - USART1_DRE
++        - USART1_TXC
++        - PORTF
++        - NVMCTRL_EE
++
++    sleep_mask:
++        Idle:       [ 0xFF, 0xFF, 0xFF, 0xFF, 0x0F ]
++        Standby:    [ 0xF7, 0xFF, 0x24, 0xBF, 0x04 ]
++        PowerDown:  [ 0xD7, 0x01, 0x04, 0x21, 0x04 ]
++
++#Only the peripherals with a simulation model that fits this series. Accessing any other
++#one crashes the device.
++peripherals:
++    CPU:
++        file: XT/ArchXT_controllers.yml
++
++    CPUINT:
++        file: XT/ArchXT_controllers.yml
++        base: 0x0110
++
++    SLPCTRL:
++        file: XT/ArchXT_controllers.yml
++        base: 0x0050
++
++    RSTCTRL:
++        file: XT/ArchXT_controllers.yml
++        base: 0x0040
++
++    CLKCTRL:
++        class: CLKCTRL_DX
++        file: XT/ArchXT_dx.yml
++        base: 0x0060
++
++    NVMCTRL:
++        class: NVMCTRL_DX
++        file: XT/ArchXT_dx.yml
++        base: 0x1000
++        config:
++            iv_eeready: NVMCTRL_EE
++
++    MISC:
++        class: MISC_DX
++        file: XT/ArchXT_dx.yml
++
++    PORTA:
++        class: PORT
++        file: XT/ArchXT_interfaces.yml
++        base: 0x0400
++        config:
++            reg_base_port: 0x0400
++            reg_base_vport: 0x0000
++            iv_port: PORTA
++
++    PORTC:
++        class: PORT
++        file: XT/ArchXT_interfaces.yml
++        base: 0x0440
++        config:
++            reg_base_port: 0x0440
++            reg_base_vport: 0x0008
++            iv_port: PORTC
++
++    PORTD:
++        class: PORT
++        file: XT/ArchXT_interfaces.yml
++        base: 0x0460
++        config:
++            reg_base_port: 0x0460
++            reg_base_vport: 0x000C
++            iv_port: PORTD
++
++    PORTF:
++        class: PORT
++        file: XT/ArchXT_interfaces.yml
++        base: 0x04A0
++        config:
++            reg_base_port: 0x04A0
++            reg_base_vport: 0x0014
++            iv_port: PORTF
++
++    VREF:
++        class: VREF_DX
++        file: XT/ArchXT_dx.yml
++        base: 0x00B0
++
++    ADC0:
++        class: ADC_DX
++        file: XT/ArchXT_dx.yml
++        base: 0x0600
++        config:
++            channels:
++                0x04: [ SingleEnded, PD4 ]
++                0x05: [ SingleEnded, PD5 ]
++                0x06: [ SingleEnded, PD6 ]
++                0x07: [ SingleEnded, PD7 ]
++                0x16: [ SingleEnded, PA2 ]
++                0x17: [ SingleEnded, PA3 ]
++                0x18: [ SingleEnded, PA4 ]
++                0x19: [ SingleEnded, PA5 ]
++                0x1A: [ SingleEnded, PA6 ]
++                0x1B: [ SingleEnded, PA7 ]
++                0x1D: [ SingleEnded, PC1 ]
++                0x1E: [ SingleEnded, PC2 ]
++                0x1F: [ SingleEnded, PC3 ]
++                0x40: Zero
++                0x42: Temperature
++                0x48: [ DAC, 0 ]
++            vref_channel: 0
++
++    DAC0:
++        class: DAC_DX
++        file: XT/ArchXT_dx.yml
++        base: 0x06A0
++        config:
++            vref_channel: 1
++
++    TCA0:
++        class: TCA
++        file: XT/ArchXT_timers.yml
++        base: 0x0A00
++        config:
++            iv_ovf: TCA0_OVF
++            iv_hunf: TCA0_HUNF
++            ivs_cmp: [ TCA0_CMP0, TCA0_CMP1, TCA0_CMP2 ]
++            version: V2
++
++    TCB0:
++        class: TCB
++        file: XT/ArchXT_timers.yml
++        base: 0x0B00
++        config:
++            iv_capt: TCB0
++
++    TCB1:
++        class: TCB
++        file: XT/ArchXT_timers.yml
++        base: 0x0B10
++        config:
++            iv_capt: TCB1
++
++    TCD0:
++        class: TCD
++        file: XT/ArchXT_timers.yml
++        base: 0x0B80
++        config:
++            iv_ovf: TCD0_OVF
++
++    RTC:
++        file: XT/ArchXT_timers.yml
++        base: 0x0140
++        config:
++            iv_rtc: RTC_CNT
++            iv_pit: RTC_PIT
++
++    WDT:
++        file: XT/ArchXT_timers.yml
++        base: 0x0100
+diff --git a/py/yasimavr/device_library/configs/devices.yml b/py/yasimavr/device_library/configs/devices.yml
+index 7c6100f..173fb83 100644
+--- a/py/yasimavr/device_library/configs/devices.yml
++++ b/py/yasimavr/device_library/configs/devices.yml
+@@ -71,6 +71,9 @@ dev_tiny_2series:
+     - XT/attiny2-series/attiny3226
+     - XT/attiny2-series/attiny3227
+ 
++dev_avr_dd:
++    - XT/avrdd-series/avr32dd20
++
+ dev_megaxx8:
+     - AVR/atmega48-88-168-328/atmega48
+     - AVR/atmega48-88-168-328/atmega48p

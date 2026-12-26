@@ -41,7 +41,8 @@ var (
 // Firmware returns the firmware for target ("hank/emisar-d3aa", "fake" for
 // the fork's arch/host/test/fake_fw.c, "test/NAME" and "yasimavr-test/NAME"
 // for the AVR test program NAME.c in backend/simavr/test and
-// backend/yasimavr/test, or a target with "@avr" for its AVR image), built
+// backend/yasimavr/test ("yasimavr-test/avr32dd20/NAME" for that chip instead
+// of the attiny1616), or a target with "@avr" for its AVR image), built
 // from the commit in anduril.lock by bin/build-fw.sh, once per test binary. Test binaries of
 // several packages may build at once, so the build holds a file lock.
 func Firmware(t testing.TB, target string, ubsan bool) string {

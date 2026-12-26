@@ -3,13 +3,13 @@
 # Build a firmware for the bench from the fork commit pinned in anduril.lock.
 # The target's MCU selects the backend: the fork's host build (avr32dd20,
 # attiny1616), or the AVR image in an emulator (attiny1634 in simavr,
-# backend/simavr; attiny1616 on request in yasimavr, backend/yasimavr).
+# backend/simavr; the other two on request in yasimavr, backend/yasimavr).
 #
 # Usage: bin/build-fw.sh TARGET [--backend host|avr] [--ubsan] [--patch FILE [--reverse]]
 #        bin/build-fw.sh TARGET --backends
 #        bin/build-fw.sh --fake [--ubsan]
 #        bin/build-fw.sh --test
-#        bin/build-fw.sh --simavr-test NAME | --yasimavr-test NAME
+#        bin/build-fw.sh --simavr-test NAME | --yasimavr-test [MCU/]NAME
 #   TARGET   e.g. hank/emisar-d3aa
 #   --backend  host: the host build; avr: the AVR image. Default: the host
 #            build where the MCU has one. The AVR image of a target that has
@@ -20,7 +20,8 @@
 #   --test   run the fork's C unit tests and the C codec test against
 #            protocol/vectors/frames.tsv on the pinned commit (never skipped)
 #   --simavr-test  the AVR test program backend/simavr/test/NAME.c in simavr
-#   --yasimavr-test  the same with backend/yasimavr/test/NAME.c in yasimavr
+#   --yasimavr-test  the same with backend/yasimavr/test/NAME.c in yasimavr, on
+#            an attiny1616 or on the MCU given
 #   --patch  apply FILE (patch -p1) to the exported tree, --reverse with -R;
 #            built into build/<sha>/<target>+p<hash8>[-r]/
 #
@@ -37,7 +38,7 @@
 set -euo pipefail
 
 die() { echo "build-fw: $*" >&2; exit 1; }
-usage() { sed -n '7,26p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '7,27p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 LOCK="$ROOT/anduril.lock"
@@ -92,17 +93,19 @@ BACKEND=host DIR="$TARGET"
 if [ "$FAKE$TEST" = 00 ]; then
     case "$TARGET" in
         test/*) MCU=attiny1634 ;;
-        yasimavr-test/*) MCU=attiny1616 WANT=avr DIR="$TARGET" TARGET="test/${TARGET#*/}" ;;
+        yasimavr-test/*) MCU=attiny1616 WANT=avr DIR="$TARGET" NAME="${TARGET#*/}"
+            case "$NAME" in */*) MCU="${NAME%%/*}" NAME="${NAME#*/}" ;; esac
+            TARGET="test/$NAME" ;;
         *) MCU="$(git -C "$REPO" show "$SHA:hw/$TARGET/arch" 2>/dev/null | head -1)" || true ;;
     esac
     if [ "$LIST" = 1 ]; then
-        case "$MCU" in attiny1634) echo avr ;; attiny1616) echo host avr ;; ?*) echo host ;; esac
+        case "$MCU" in attiny1634) echo avr ;; attiny1616|avr32dd20) echo host avr ;; ?*) echo host ;; esac
         exit 0
     fi
     case "$MCU:$WANT" in
         attiny1634:host) die "MCU attiny1634 ($TARGET) has no host build, only the AVR image" ;;
         attiny1634:*) BACKEND=simavr ;;
-        attiny1616:avr) BACKEND=yasimavr; [ "${TARGET#test/}" != "$TARGET" ] || DIR="$TARGET@avr" ;;
+        attiny1616:avr|avr32dd20:avr) BACKEND=yasimavr; [ "${TARGET#test/}" != "$TARGET" ] || DIR="$TARGET@avr" ;;
         ?*:avr) die "MCU $MCU ($TARGET) has no AVR backend" ;;
     esac
 fi
@@ -138,10 +141,11 @@ mkdir -p "$OUT/src/arch/dfp"
 git -C "$REPO" archive --format=tar "$SHA" | tar -x -C "$OUT/src"
 if [ "$BACKEND" = yasimavr ]; then
     # avr-gcc needs its part of the pack too
-    PACK="$REPO/arch/dfp/attiny1616"
-    [ -d "$PACK/gcc/dev/attiny1616" ] || die "device pack attiny1616 not installed: no $PACK/gcc/dev/attiny1616 (run ./make dfp there)"
-    mkdir -p "$OUT/src/arch/dfp/attiny1616/gcc/dev"
-    cp -R "$PACK/gcc/dev/attiny1616" "$OUT/src/arch/dfp/attiny1616/gcc/dev/"
+    PACK="$MCU"; [ "$MCU" != avr32dd20 ] || PACK=avrdd
+    DEV="$REPO/arch/dfp/$PACK/gcc/dev/$MCU"
+    [ -d "$DEV" ] || die "device pack $PACK not installed: no $DEV (run ./make dfp there)"
+    mkdir -p "$OUT/src/arch/dfp/$PACK/gcc/dev"
+    cp -R "$DEV" "$OUT/src/arch/dfp/$PACK/gcc/dev/"
 fi
 for d in "${DFPS[@]}"; do
     mkdir -p "$OUT/src/arch/dfp/$d"
@@ -176,7 +180,8 @@ if [ "$TEST" = 1 ]; then
     exit 0
 fi
 if [ "$BACKEND" != host ]; then
-    if ! "$ROOT/backend/$BACKEND/build.sh" "$TARGET" --src "$OUT/src" --out "$OUT" --commit "$SHA" > "$OUT/build-fw.log" 2>&1; then
+    BARGS=(); [ "$BACKEND" != yasimavr ] || BARGS=(--mcu "$MCU")
+    if ! "$ROOT/backend/$BACKEND/build.sh" "$TARGET" "${BARGS[@]}" --src "$OUT/src" --out "$OUT" --commit "$SHA" > "$OUT/build-fw.log" 2>&1; then
         tail -30 "$OUT/build-fw.log" >&2
         die "build failed (log: ${OUT#$ROOT/}/build-fw.log)"
     fi

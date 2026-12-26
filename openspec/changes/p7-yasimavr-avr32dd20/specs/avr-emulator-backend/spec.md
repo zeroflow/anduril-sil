@@ -203,7 +203,7 @@ SHALL return a value as if it worked.
 
 #### Scenario: Mode without a model
 
-- **WHEN** a test program selects a differential conversion, the PLL as clock source, or a flash page erase
+- **WHEN** a test program selects a differential conversion, turns on the PLL, or selects a flash page erase
 - **THEN** each run ends as a crash, and the message names the register
 
 #### Scenario: Missing unlock

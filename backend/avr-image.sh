@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Build the AVR image of a target; sourced by backend/*/build.sh.
 #
-# avr_image TARGET HERE MCU F_CPU [EXTRA]
+# avr_image TARGET HERE MCU F_CPU [EXTRA [PACK]]
 #   TARGET  an Anduril target, or test/NAME for the program HERE/test/NAME.c
 #   EXTRA   more shell commands to run with the AVR toolchain
+#   PACK    directory of the device pack in arch/dfp (default MCU)
 # Reads $SRC (the exported Anduril tree, $OUT/src) and $OUT; the caller
 # defines die(). Leaves avr.elf, avr.bin (flash), avr.nm and avr-gcc.version
 # in $OUT. avr-gcc comes from PATH, else from the docker image AVR_IMAGE
@@ -33,8 +34,9 @@ $extra"
         t="$here/test/${target#test/}.c"
         [ -f "$t" ] || die "no test program $t"
         cp "$t" "$OUT/test.c"
+        [ ! -f "$here/test/test.h" ] || cp "$here/test/test.h" "$OUT/"
         # the device pack, where the toolchain needs one (as bin/build.sh of Anduril)
-        pack="src/arch/dfp/$mcu"
+        pack="src/arch/dfp/${6:-$mcu}"
         [ ! -d "$OUT/$pack/gcc" ] || dfp="-B $pack/gcc/dev/$mcu/ -I $pack/include/"
         avr "avr-gcc -mmcu=$mcu $dfp -DF_CPU=${f_cpu}UL -Os -Wall -std=gnu99 -o avr.elf test.c
 $extract" > "$OUT/avr-build.log" 2>&1 || { tail -20 "$OUT/avr-build.log" >&2; die "AVR build of $target failed"; }

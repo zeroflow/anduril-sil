@@ -90,6 +90,14 @@ change that way, and upstream can review them alone.
 | Chip table, unlock check | attiny1616 fixed | changes in `backend/yasimavr` | 230 |
 | **Total** | | | **about 2,200** |
 
+Counted at the gate (task 2.5), with licence headers (22 lines per file):
+clock 280, EEPROM controller 360, ADC 500, DAC, reference and signature row
+300, chip description and builder 640 (of it 280 lines that name registers
+for yasimavr's Python access), bindings and makefile 200, chip table and
+unlock check in the bench 320. In total about 2,600, of it 2,200 without the
+EEPROM controller. No change to the core library and no block that is not
+listed here.
+
 Tests come on top, about 350 lines of C and 350 of Go. For scale: yasimavr's
 existing ADC is 570 lines plus its register header.
 

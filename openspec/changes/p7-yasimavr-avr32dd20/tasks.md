@@ -6,35 +6,35 @@ explicit approval.
 
 ## 1. Backend ready for a second chip (host-firmware-build, asil-cli, D1)
 
-- [ ] 1.1 Save verdicts and traces of `asil check` for all targets and backends, and of `asil compare` for the X4, as the reference in `build/`. Verify that a second run is identical.
-- [ ] 1.2 Move everything fixed to the attiny1616 in `bus.cpp`, `launch.py` and `build.sh` into a chip table, and offer `host avr` for the avr32dd20 in `bin/build-fw.sh`. Verify that all X4 traces equal 1.1 and that `asil run --target hank/emisar-d4k-3ch --backend host` fails with `backend_unavailable`.
-- [ ] 1.3 Let test programs name their chip (`yasimavr-test/` for the avr32dd20 too). Verify that the existing test programs pass unchanged.
+- [x] 1.1 Save verdicts and traces of `asil check` for all targets and backends, and of `asil compare` for the X4, as the reference in `build/`. Verify that a second run is identical.
+- [x] 1.2 Move everything fixed to the attiny1616 in `bus.cpp`, `launch.py` and `build.sh` into a chip table, and offer `host avr` for the avr32dd20 in `bin/build-fw.sh`. Verify that all X4 traces equal 1.1 and that `asil run --target hank/emisar-d4k-3ch --backend host` fails with `backend_unavailable`.
+- [x] 1.3 Let test programs name their chip (`yasimavr-test/` for the avr32dd20 too). Verify that the existing test programs pass unchanged.
 
 ## 2. Feasibility gate: boot, tick, blink (avr-emulator-backend, D2, D3, D5)
 
-- [ ] 2.1 Describe the avr32dd20 in yasimavr from the device pack: memories, vectors, pins, sleep masks, reused peripherals, AVRxt timing. Verify with a unit test that memory ranges, vector numbers, register addresses and signature equal the pack's ATDF file.
-- [ ] 2.2 Write the clock class. Verify "Clock selection" with a test program, and that a write to the PLL register ends the run.
-- [ ] 2.3 Write the ADC class with single-ended 12-bit conversion, accumulation, left adjust, free running and the three delays; adapt reference, DAC and calibration. Verify that the firmware reads 3.7 V and 25 °C.
-- [ ] 2.4 Run the unmodified D3AA image. Verify that it boots, that the periodic interrupt comes 64 times per second, that the boot blink and a click show in the trace, and that the image equals `./make`'s.
-- [ ] 2.5 Count the new lines per block against D2. If a stop condition of D5 holds, stop and ask; otherwise note the numbers in D2 and go on.
+- [x] 2.1 Describe the avr32dd20 in yasimavr from the device pack: memories, vectors, pins, sleep masks, reused peripherals, AVRxt timing. Verify with a unit test that memory ranges, vector numbers, register addresses and signature equal the pack's ATDF file.
+- [x] 2.2 Write the clock class. Verify "Clock selection" with a test program, and that a write to the PLL register ends the run.
+- [x] 2.3 Write the ADC class with single-ended 12-bit conversion, accumulation, left adjust, free running and the three delays; adapt reference, DAC and calibration. Verify that the firmware reads 3.7 V and 25 °C.
+- [x] 2.4 Run the unmodified D3AA image. Verify that it boots, that the periodic interrupt comes 64 times per second, that the boot blink and a click show in the trace, and that the image equals `./make`'s.
+- [x] 2.5 Count the new lines per block against D2. If a stop condition of D5 holds, stop and ask; otherwise note the numbers in D2 and go on.
 
 ## 3. Peripherals against the datasheet (avr-emulator-backend, D3, D4)
 
 Each task adds a small AVR program and a Go test with the datasheet's chapter in
 its comment.
 
-- [ ] 3.1 Periodic interrupt awake, in standby and in power-down; change of the period. Verify 64 per second within 1.
-- [ ] 3.2 ADC rate with sample length 0 and 32, the 2 clocks at the start, the initialization delay, result formats, limit at 4095, standby and power-down. Verify the scenarios of "ADC of the avr32dd20".
-- [ ] 3.3 Write the EEPROM controller class with erase, write and erase-write of a byte, the busy flag and the CPU halt. Verify the scenarios of "EEPROM controller of the avr32dd20", and that the EEPROM file survives a run.
-- [ ] 3.4 DAC with 10 bits in a 16-bit register, reported once per value; both references. Verify against the datasheet's output formula at three values.
-- [ ] 3.5 Add the unlock check and the errors for unmodelled modes. Verify each scenario of "Features that are not modelled end the run".
-- [ ] 3.6 Time the instructions of the P6 list on the avr32dd20, and measure the D3AA's ADC interrupt. Verify the manual's counts, and 89 cycles within 2. If it is outside, stop and ask.
-- [ ] 3.7 Compare voltage and temperature readings of both backends. Verify "Both D3AA backends read the same".
-- [ ] 3.8 Run yasimavr's own tests on the patched build. Verify that all pass and that the X4's traces still equal 1.1.
+- [x] 3.1 Periodic interrupt awake, in standby and in power-down; change of the period. Verify 64 per second within 1.
+- [x] 3.2 ADC rate with sample length 0 and 32, the 2 clocks at the start, the initialization delay, result formats, limit at 4095, standby and power-down. Verify the scenarios of "ADC of the avr32dd20".
+- [x] 3.3 Write the EEPROM controller class with erase, write and erase-write of a byte, the busy flag and the CPU halt. Verify the scenarios of "EEPROM controller of the avr32dd20", and that the EEPROM file survives a run.
+- [x] 3.4 DAC with 10 bits in a 16-bit register, reported once per value; both references. Verify against the datasheet's output formula at three values.
+- [x] 3.5 Add the unlock check and the errors for unmodelled modes. Verify each scenario of "Features that are not modelled end the run".
+- [x] 3.6 Time the instructions of the P6 list on the avr32dd20, and measure the D3AA's ADC interrupt. Verify the manual's counts, and 89 cycles within 2. If it is outside, stop and ask.
+- [x] 3.7 Compare voltage and temperature readings of both backends. Verify "Both D3AA backends read the same".
+- [x] 3.8 Run yasimavr's own tests on the patched build. Verify that all pass and that the X4's traces still equal 1.1.
 
 ## 4. D3AA suite on the AVR image (sil-suite, golden-traces, bug-replays, D9)
 
-- [ ] 4.1 Run process contract tests for the D3AA on AVR: handshake, click scenario, grant size, EEPROM across runs, run ends, instance. Verify that each has the outcome of the X4.
+- [x] 4.1 Run process contract tests for the D3AA on AVR: handshake, click scenario, grant size, EEPROM across runs, run ends, instance. Verify that each has the outcome of the X4.
 - [ ] 4.2 Add `[avr]` to the manifest and run the suite with `--backend avr`. Verify that every default invariant passes and that the aux colour chatter is the only known issue. If an invariant needs a longer settle time, measure the state, then stop and ask.
 - [ ] 4.3 Add `ramp-stepped` with clicks mid-tick, and the 16-bit canary on four builds. Verify that the host trace is byte-identical with and without the patch, and that the AVR image visits other levels. If AVR does not show it, stop and ask.
 - [ ] 4.4 Add `sleep-voltage` with the D3AA's thresholds. Verify that the check holds on both backends.

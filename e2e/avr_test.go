@@ -448,10 +448,13 @@ func TestInt16Canary(t *testing.T) {
 	}
 }
 
-// The same on both backends of one light: the stepped ramp of the X4 suite.
-func TestX4Int16Canary(t *testing.T) {
+// The same on both backends of one light: the stepped ramp of its suite, whose
+// hold from off begins at from.
+func TestX4Int16Canary(t *testing.T) { int16Canary(t, x4, 14820*ms) }
+
+func int16Canary(t *testing.T, light string, from int64) {
 	root := fwtest.RepoRoot(t)
-	b, err := os.ReadFile(filepath.Join(root, "suite", x4, "scenarios", "ramp-stepped.json"))
+	b, err := os.ReadFile(filepath.Join(root, "suite", light, "scenarios", "ramp-stepped.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -461,11 +464,11 @@ func TestX4Int16Canary(t *testing.T) {
 	}
 	patch := filepath.Join(root, "suite", "patches", "int16-canary.patch")
 	for _, be := range []string{"host", "avr"} {
-		plain, _, err := buildFW(t, x4, "--backend", be)
+		plain, _, err := buildFW(t, light, "--backend", be)
 		if err != nil {
 			t.Fatal(err)
 		}
-		patched, se, err := buildFW(t, x4, "--backend", be, "--patch", patch)
+		patched, se, err := buildFW(t, light, "--backend", be, "--patch", patch)
 		if err != nil {
 			t.Fatalf("%v: %s", err, se)
 		}
@@ -473,7 +476,7 @@ func TestX4Int16Canary(t *testing.T) {
 		levels := func(r run) (v []float64) { // that last, not the ones faded through
 			lv := series(r.lines, "dbg.level")
 			for i, l := range lv[:len(lv)-1] {
-				if l.T > 14820*ms && lv[i+1].T-l.T > 100*ms {
+				if l.T > from && lv[i+1].T-l.T > 100*ms {
 					v = append(v, l.V)
 				}
 			}
@@ -493,14 +496,23 @@ func TestX4Int16Canary(t *testing.T) {
 // backend-comparison "Behaviour differs" and "Interrupt time missing on the
 // host": the comparison finds both.
 func TestX4Compare(t *testing.T) {
+	// the readout runs until the press at 16 s, before the listed difference
+	compareFinds(t, x4, "attiny1616.c", "unsigned xt_adc_isr_cycles = 109;", 16000*ms)
+}
+
+// compareFinds checks that the comparison of a light passes, and that it
+// fails with the 16-bit canary, and with the ADC interrupt time (the line
+// cycles of the MCU's source in arch/host/mcu) set to 0, in battcheck-3c
+// before the time press.
+func compareFinds(t *testing.T, light, source, cycles string, press int64) {
 	root := fwtest.RepoRoot(t)
-	s, err := suite.Load(root, x4, "host", []string{"host", "avr"})
+	s, err := suite.Load(root, light, "host", []string{"host", "avr"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	fw := map[string]string{}
 	for _, be := range []string{"host", "avr"} {
-		if fw[be], _, err = buildFW(t, x4, "--backend", be); err != nil {
+		if fw[be], _, err = buildFW(t, light, "--backend", be); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -530,7 +542,7 @@ func TestX4Compare(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return bothPatched(t, string(b))
+		return bothPatched(t, light, string(b))
 	}
 
 	canary := patch(filepath.Join(root, "suite", "patches", "int16-canary.patch"))
@@ -540,17 +552,15 @@ func TestX4Compare(t *testing.T) {
 		t.Log(d.Msg)
 	}
 
-	// the readout runs until the press at 16 s, before the listed difference
-	const press = 16000 * ms
-	src := filepath.Join(filepath.Dir(fw["host"]), "src", "arch", "host", "mcu", "attiny1616.c")
+	src := filepath.Join(filepath.Dir(fw["host"]), "src", "arch", "host", "mcu", source)
 	text, err := os.ReadFile(src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const cycles = "unsigned xt_adc_isr_cycles = 109;"
 	for i, l := range strings.Split(string(text), "\n") {
 		if l == cycles {
-			free := bothPatched(t, fmt.Sprintf("--- a/arch/host/mcu/attiny1616.c\n+++ b/arch/host/mcu/attiny1616.c\n@@ -%d,1 +%d,1 @@\n-%s\n+unsigned xt_adc_isr_cycles = 0;\n", i+1, i+1, l))
+			free := bothPatched(t, light, fmt.Sprintf("--- a/arch/host/mcu/%s\n+++ b/arch/host/mcu/%s\n@@ -%d,1 +%d,1 @@\n-%s\n+unsigned xt_adc_isr_cycles = 0;\n",
+				source, source, i+1, i+1, l))
 			if d := diff(free, "battcheck-3c", "dbg.level"); d == nil || d.Host == nil || d.Host.T >= press {
 				t.Errorf("battcheck-3c without the interrupt time: %+v, want a difference in the readout", d)
 			} else {
@@ -576,7 +586,7 @@ func TestX4SleepModeIsCause(t *testing.T) {
 	if from < 0 || to < from || strings.Count(text, "SLEEP_MODE") != 2 {
 		t.Fatal("no hunk of its own changes the sleep mode")
 	}
-	fw := bothPatched(t, text[:from]+text[to:])
+	fw := bothPatched(t, x4, text[:from]+text[to:])
 	b, err = os.ReadFile(filepath.Join(root, "suite", x4, "scenarios", "sleep-voltage.json"))
 	if err != nil {
 		t.Fatal(err)
