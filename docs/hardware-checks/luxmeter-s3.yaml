@@ -1,0 +1,220 @@
+# ESPHome light and temperature logger for the hardware checks: Wemos LOLIN S3
+# with a TSL2561 (light) and an MLX90614 (head temperature, contactless).
+# bin/luxlog.py reads it over the web server and tells it when a measurement
+# runs. Wiring and procedure: x4-stellar.md. Written for ESPHome 2026.12.2.
+#
+# Needs a secrets.yaml with ap_password (8 characters or more, random) next to
+# this file. The home network is not in here: enter it over USB at
+# https://web.esphome.io, or over the fallback access point.
+#
+# Without a password anyone in the network can read the values and switch
+# "Measurement". There is no native API and no way to update over the network.
+esphome:
+  name: luxmeter-s3
+  friendly_name: Luxmeter S3
+
+esp32:
+  board: lolin_s3
+  flash_size: 16MB
+  partitions: luxmeter-s3-partitions.csv
+  framework:
+    type: esp-idf
+
+logger:  # over the native USB port, which improv_serial shares
+  level: INFO
+
+safe_mode:  # comes with captive_portal; ten quick resets would start it
+  disabled: true
+
+wifi:
+  power_save_mode: none
+  reboot_timeout: 0s  # never restart in a measurement
+  post_connect_roaming: false  # no scans in a measurement either
+  ap:
+    ssid: luxmeter-s3
+    password: !secret ap_password
+
+improv_serial:
+
+captive_portal:
+
+web_server:
+  port: 80
+  local: true
+  log: false
+  ota: false
+
+i2c:
+  sda: GPIO42
+  scl: GPIO41
+  frequency: 50kHz  # the MLX90614 takes at most 100 kHz
+
+globals:
+  - id: last_light  # millis() of the last answer, a saturated one included
+    type: uint32_t
+    initial_value: "0"
+  - id: last_press  # millis() of the last press of the button
+    type: uint32_t
+    initial_value: "0"
+
+binary_sensor:
+  # The boot button. GPIO0 is a strapping pin: connect nothing else to it.
+  - platform: gpio
+    id: button
+    internal: true
+    pin:
+      number: GPIO0
+      mode: INPUT_PULLUP
+      inverted: true
+      ignore_strapping_warning: true
+    filters:
+      - delayed_on_off: 30ms
+    on_press:
+      - lambda: |-
+          id(last_press) = millis();
+          const float n = id(marker).state;
+          id(marker).publish_state(std::isnan(n) ? 1 : n + 1);
+
+sensor:
+  # Only a full ADC gives NaN here. A sensor that does not answer publishes
+  # nothing, so "Light" below adds that case.
+  - platform: tsl2561
+    id: tsl
+    internal: true
+    address: 0x39
+    integration_time: 402ms
+    gain: 1x
+    is_cs_package: false
+    update_interval: 500ms
+    on_value:
+      - lambda: |-
+          id(last_light) = millis();
+          id(light_out).publish_state(x);
+          const char *status = std::isnan(x) ? "saturated" : "ok";
+          if (id(light_status).state != status)
+            id(light_status).publish_state(status);
+  - platform: template
+    id: light_out
+    name: Light
+    unit_of_measurement: lx
+    accuracy_decimals: 2
+    update_interval: never
+  # Failed readings are NaN. The emissivity goes into the sensor's EEPROM once
+  # and counts after the next power-up.
+  - platform: mlx90614
+    id: mlx
+    address: 0x5A
+    update_interval: 1s
+    object:
+      id: head
+      name: Head
+      emissivity: 0.95
+      accuracy_decimals: 2
+    ambient:
+      id: ambient
+      name: Ambient
+      accuracy_decimals: 2
+
+  # Presses of the button since the measurement started. A number and not an
+  # event, so that a lost message shows as a gap.
+  - platform: template
+    id: marker
+    name: Marker
+    accuracy_decimals: 0
+    update_interval: never
+
+text_sensor:
+  - platform: template
+    id: light_status
+    name: Light status  # ok, saturated or no answer
+    update_interval: never
+
+switch:
+  - platform: template
+    id: measuring
+    name: Measurement
+    optimistic: true
+    restore_mode: ALWAYS_OFF
+    turn_on_action:  # also runs when it is on already, which restarts the time
+      - lambda: |-
+          if (!id(measuring).state)
+            id(marker).publish_state(0);
+      - script.execute: auto_off
+    turn_off_action:
+      - script.stop: auto_off
+
+script:
+  - id: auto_off
+    mode: restart
+    then:
+      - delay: 25min
+      - switch.turn_off: measuring
+
+light:
+  - platform: esp32_rmt_led_strip
+    id: led
+    internal: true
+    pin: GPIO38
+    num_leds: 1
+    chipset: WS2812
+    channel_colors: GRB
+    restore_mode: ALWAYS_OFF
+    default_transition_length: 0s
+    gamma_correct: 1.0
+
+interval:
+  # Measurement: 0.2 s violet, then dark whatever happens. Otherwise red for a
+  # sensor fault, blue without Wi-Fi, and green for 4 s after Wi-Fi connects or
+  # a measurement ends. The button gives a short white flash.
+  - interval: 100ms
+    then:
+      - lambda: |-
+          enum { NONE, OFF, BLUE, GREEN, RED, VIOLET, WHITE };
+          static int shown = NONE;
+          static bool was_measuring = false, was_online = false;
+          static uint32_t since = 0;
+          const uint32_t now = millis();
+
+          if (std::isnan(id(marker).state))
+            id(marker).publish_state(0);
+
+          const bool light_lost = now - id(last_light) > 3000;
+          if (light_lost && id(light_status).state != "no answer") {
+            id(light_out).publish_state(NAN);
+            id(light_status).publish_state("no answer");
+          }
+          const bool fault = now > 5000 && (light_lost || id(mlx).status_has_warning() ||
+                                            std::isnan(id(head).state) || std::isnan(id(ambient).state));
+
+          const bool on = id(measuring).state;
+          const bool online = wifi::global_wifi_component->is_connected();
+          if (on != was_measuring || (online && !was_online && !on))
+            since = now;
+          was_measuring = on;
+          was_online = online;
+
+          int want = OFF;
+          if (on)
+            want = now - since < 200 ? VIOLET : OFF;
+          else if (id(last_press) != 0 && now - id(last_press) < 200)
+            want = WHITE;
+          else if (fault)
+            want = RED;
+          else if (!online)
+            want = BLUE;
+          else if (now - since < 4000)
+            want = GREEN;
+          if (want == shown)
+            return;
+          shown = want;
+          auto call = id(led).make_call();
+          call.set_state(want != OFF);
+          if (want != OFF) {
+            call.set_brightness(0.15f);
+            const bool white = want == WHITE;
+            call.set_rgb(white || want == RED ? 1.0f : want == VIOLET ? 0.6f : 0.0f, white || want == GREEN ? 1.0f : 0.0f,
+                         white || want == BLUE || want == VIOLET ? 1.0f : 0.0f);
+          }
+          call.set_transition_length(0);
+          call.set_save(false);
+          call.perform();
