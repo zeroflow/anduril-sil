@@ -213,6 +213,11 @@ func TestInvalidModels(t *testing.T) {
 		{"vref key", "plant/lights/test-light.toml", `"3" = 2.5`, `V25 = 2.5`, "dac.vref_v"},
 		{"led axis", "plant/leds/test-led.toml", "i_a = [0.0, 0.5, 1.0, 2.0]", "i_a = [0.0, 1.0, 0.5, 2.0]", "i_a"},
 		{"led vf decreasing", "plant/leds/test-led.toml", "vf_v = [2.5, 2.8, 2.95, 3.15]", "vf_v = [2.5, 2.8, 2.7, 3.15]", "vf_v"},
+		{"negative flux drop", "plant/leds/test-led.toml", "lm_per_w = ", "flux_drop_per_k = -0.001\nlm_per_w = ", "flux_drop_per_k"},
+		{"body without conductance", "plant/lights/test-light.toml", "[thermal]", "[thermal]\nc_body_j_per_k = 30.0", "thermal.k_head_body_w_per_k"},
+		{"body without capacity", "plant/lights/test-light.toml", "[thermal]", "[thermal]\nk_head_body_w_per_k = 0.5", "thermal.c_body_j_per_k"},
+		{"negative body", "plant/lights/test-light.toml", "[thermal]", "[thermal]\nk_head_body_w_per_k = 0.5\nc_body_j_per_k = -1.0", "thermal.c_body_j_per_k"},
+		{"stiff body", "plant/lights/test-light.toml", "[thermal]", "[thermal]\nk_head_body_w_per_k = 0.5\nc_body_j_per_k = 0.01", "thermal"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

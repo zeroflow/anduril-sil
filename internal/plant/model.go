@@ -95,19 +95,28 @@ func (r LEDRef) strings() int {
 }
 
 // Thermal holds the two lumped nodes: head (LEDs) and driver board (boost,
-// MCU temperature sensor).
+// MCU temperature sensor), and optionally a third one behind the head, the
+// body with the cell, which exchanges heat with the head only.
 type Thermal struct {
-	CHeadJPerK          float64 `toml:"c_head_j_per_k" json:"c_head_j_per_k"`
-	CDriverJPerK        float64 `toml:"c_driver_j_per_k" json:"c_driver_j_per_k"`
-	KHeadDriverWPerK    float64 `toml:"k_head_driver_w_per_k" json:"k_head_driver_w_per_k"`
-	KDriverAmbientWPerK float64 `toml:"k_driver_ambient_w_per_k" json:"k_driver_ambient_w_per_k"`
+	CHeadJPerK          float64  `toml:"c_head_j_per_k" json:"c_head_j_per_k"`
+	CDriverJPerK        float64  `toml:"c_driver_j_per_k" json:"c_driver_j_per_k"`
+	KHeadDriverWPerK    float64  `toml:"k_head_driver_w_per_k" json:"k_head_driver_w_per_k"`
+	KDriverAmbientWPerK float64  `toml:"k_driver_ambient_w_per_k" json:"k_driver_ambient_w_per_k"`
+	CBodyJPerK          *float64 `toml:"c_body_j_per_k" json:"c_body_j_per_k,omitempty"`
+	KHeadBodyWPerK      *float64 `toml:"k_head_body_w_per_k" json:"k_head_body_w_per_k,omitempty"`
 }
 
-// minTau returns the smallest thermal time constant C/k of the two nodes.
+// hasBody reports whether the model has the body node.
+func (t Thermal) hasBody() bool { return t.CBodyJPerK != nil && t.KHeadBodyWPerK != nil }
+
+// minTau returns the smallest thermal time constant C/k of the nodes.
 func (t Thermal) minTau() float64 {
-	head := t.CHeadJPerK / t.KHeadDriverWPerK
 	driver := t.CDriverJPerK / (t.KHeadDriverWPerK + t.KDriverAmbientWPerK)
-	return math.Min(head, driver)
+	if !t.hasBody() {
+		return math.Min(t.CHeadJPerK/t.KHeadDriverWPerK, driver)
+	}
+	head := t.CHeadJPerK / (t.KHeadDriverWPerK + *t.KHeadBodyWPerK)
+	return min(head, driver, *t.CBodyJPerK / *t.KHeadBodyWPerK)
 }
 
 // BatterySlot is what cells a light takes and which one it ships with.
@@ -208,6 +217,9 @@ type LED struct {
 	VfV    []float64 `toml:"vf_v" json:"vf_v"`
 	FluxLm []float64 `toml:"flux_lm" json:"flux_lm"`
 	LmPerW float64   `toml:"lm_per_w" json:"lm_per_w"`
+	// FluxDropPerK, when present, is the share of the flux at 25 C that is
+	// lost per kelvin of the head above 25 C.
+	FluxDropPerK *float64 `toml:"flux_drop_per_k" json:"flux_drop_per_k,omitempty"`
 }
 
 // Battery is a cell model (plant/batteries/ID.toml): open-circuit voltage

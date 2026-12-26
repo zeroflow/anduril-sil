@@ -73,7 +73,7 @@ func TestD4KOneChannel(t *testing.T) {
 	cfg := d4k(t, 1)
 	regs := d4kRegs(32640)
 	regs["reg.porta"], regs["reg.portb"] = 2, 0 // LED 3 only
-	op := operate(cfg, 1, 0, regs)
+	op := operateCold(cfg, 1, 0, regs)
 	if op.iCmd != 2 || op.iLed != 2 || op.limited {
 		t.Fatalf("LED 3 at full duty: %+v, want 2 A", op)
 	}
@@ -86,7 +86,7 @@ func TestD4KOneChannel(t *testing.T) {
 // in the driver, and the battery current is the LED current.
 func TestD4KPowerBalance(t *testing.T) {
 	cfg := d4k(t, 1)
-	op := operate(cfg, 1, 0, d4kRegs(d4kLevels(t)[129]))
+	op := operateCold(cfg, 1, 0, d4kRegs(d4kLevels(t)[129]))
 	if op.limited || op.iBat != op.iLed || op.iLed != op.iCmd {
 		t.Fatalf("level 130 on a full cell: %+v", op)
 	}
@@ -101,7 +101,7 @@ func TestD4KPowerBalance(t *testing.T) {
 // forward voltage; and the operating point is on the cell's load line.
 func TestD4KEmptyCell(t *testing.T) {
 	cfg := d4k(t, 0.02)
-	op := operate(cfg, 0.02, 0, d4kRegs(32640))
+	op := operateCold(cfg, 0.02, 0, d4kRegs(32640))
 	if !op.limited || op.iLed <= 0 || op.iLed >= op.iCmd {
 		t.Fatalf("level 150 at 2 %% charge: %+v", op)
 	}
