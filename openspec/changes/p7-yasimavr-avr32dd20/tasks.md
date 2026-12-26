@@ -48,7 +48,7 @@ Fork work happens on a local branch from `sil-host` in a separate worktree.
 - [x] 5.2 Fork: reset value 0xFF of the split-mode period registers, with a C unit test. Verify that only those two channels change in the D3AA traces and that all X4 traces equal 1.1.
 - [x] 5.3 Fork: measure the code between two load test measurements on the AVR image, explain it from the disassembly, and charge it by a hook. Verify "Two results per step", that `check-avr` reports identical images, and the four rules of D6.
 - [x] 5.4 Move the clicks of `lockout-4c` mid-tick and outside the aux fade. Verify that states and levels keep their order, and that a start 0.15 ms and 0.3 ms later leaves the sequence as it is.
-- [ ] 5.5 **[user OK]** Present the causes, the shift per scenario and the decisions of the design's table. After approval move `anduril.lock` to the local fork commit and record the D3AA host goldens, with a table of old and new times in the commit message. Verify that a second `asil check` passes without an update and that X4 and D4K verdicts equal 1.1.
+- [x] 5.5 **[user OK]** Present the causes, the shift per scenario and the decisions of the design's table. After approval move `anduril.lock` to the local fork commit and record the D3AA host goldens, with a table of old and new times in the commit message. Verify that a second `asil check` passes without an update and that X4 and D4K verdicts equal 1.1.
 - [ ] 5.6 Set `short_us` = 500, analyse `aux-chatter`, and enter only the exceptions the user approved. Verify that `asil compare` exits with 0, and note the used share of the tolerance per scenario in the README.
 - [ ] 5.7 Prove that the comparison finds errors. Verify that it fails with the canary patch, with the ADC interrupt time set to 0, and with the lock commit from before this group.
 - [x] 5.8 Record `golden-avr/`, now that the scenarios are final. Verify that a second run is identical, that a build with a few added `nop` instructions still matches, and that a one-value ramp patch fails naming `reg.dac0_data`.
@@ -63,7 +63,7 @@ Fork work happens on a local branch from `sil-host` in a separate worktree.
 ## 7. CI (sil-ci, D10)
 
 - [x] 7.1 Add the D3AA's AVR entry to the `sil` matrix and make `compare` a matrix of two. Verify with a YAML lint.
-- [ ] 7.2 Measure emulator build, suite and comparison in a clean container with 4 CPUs. Verify that the D3AA suite on AVR stays below 5 minutes.
+- [x] 7.2 Measure emulator build, suite and comparison in a clean container with 4 CPUs. Verify that the D3AA suite on AVR stays below 5 minutes.
 
 ## 8. Integration
 
