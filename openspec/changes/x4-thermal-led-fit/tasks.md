@@ -18,9 +18,11 @@
 - [x] 3.1 `docs/hardware-checks/x4-turbo.json` and `TestX4TurboMeasured`: fails with the old values, passes with the new ones
 - [x] 3.2 The phone recording of 2026-12-24 compared with the new model as an independent check; result in `x4-stellar.md`
 
+- [x] 3.3 Second recording copied unchanged, run blind against the values of 2.2, then used for the flux curve up to 2.75 A and the flux drop; `TestX4TurboMeasured` covers both runs, with four known misses in run 2
+
 ## 4. Documentation and suites
 
-- [x] 4.1 `docs/hardware-checks/x4-stellar.md`: result, disturbance of the first 25 s, new predictions, measured and estimated values
+- [x] 4.1 `docs/hardware-checks/x4-stellar.md`: result, disturbance of run 1, new predictions, measured and estimated values
 - [x] 4.2 Suites of all targets and backends pass; goldens re-recorded only where the plant change moves them, with the reason (none moved: plant scenarios have no golden)
 - [x] 4.3 README table of `asil compare` updated from a new run
 

@@ -102,85 +102,108 @@ the ramp.
 
 ## Turbo with light and head temperature, 2026-12-26
 
-Data: [`data/x4-2026-12-26.csv`](data/x4-2026-12-26.csv). Ceiling bounce in a
-dark room, TSL2561 every 0.5 s, MLX90614 from about 1 cm on black tape on the
+Two runs: [`data/x4-2026-12-26.csv`](data/x4-2026-12-26.csv) and
+[`data/x4-2026-12-26-run2.csv`](data/x4-2026-12-26-run2.csv). Ceiling bounce in
+a dark room, TSL2561 every 0.5 s, MLX90614 from about 1 cm on black tape on the
 finned head (it read 60.4 C at 60 C). `ambient_c` is the MLX90614's own
-temperature; the room had 24.5 C. Tail stand, still air, `samsung-50s`, 3C 4.17 V
-before and 4.07 V after, thermal limit not changed. Turbo starts at
-t = 40.8 s, dark is 0.49 lx.
+temperature; the room had 24.5 C, in run 2 by the maintainer's estimate. Tail
+stand, still air, `samsung-50s`, thermal limit not changed.
 
-**The light of the first 25 s of turbo is disturbed.** The maintainer left the
-room after 2C and closed a white door; the exact time is not known. The light
-is at 88 % of its peak for 4 s and at the peak from 5 s on. The room reflects
-differently before and after, so neither value can be tied to the later light,
-and the light at the start of turbo is not measured. Only the light from 25 s on
-is used, with a free scale. The head temperature is valid throughout.
+| | Run 1 | Run 2 |
+|---|---|---|
+| Battery before | 4.17 V (3C) | 4.19 V |
+| Turbo starts at | 40.8 s | 56.4 s |
+| Head at the start | 26.5 C | 27.2 C |
+| Before the run | held in the hand | charged in front of a fan |
+| Disturbance | light of the first 5 s | none |
 
-Bench: [`x4-turbo.json`](x4-turbo.json), 100 % is the light at 30 s.
+In run 1 the maintainer left the room after 2C and closed a white door, so the
+light at the start is not valid. From 5 to 12 s on it runs parallel to run 2
+within 0.3 %.
 
-| Turbo after | 17 s | 30 s | 60 s | 90 s | 2 min | 3 min | 4 min | 5 min |
-|---|---|---|---|---|---|---|---|---|
-| Light, measured | disturbed | 100 % | 85 % | 70 % | 60 % | 47 % | 41 % | 39 % |
-| Light, bench | | 100 % | 82 % | 68 % | 60 % | 46 % | 40 % | 38 % |
-| Head, measured | 37.5 C | 43.0 C | 51.7 C | 54.8 C | 56.8 C | 57.0 C | 56.5 C | 56.0 C |
-| Head, bench | 37.3 C | 43.3 C | 51.4 C | 54.7 C | 56.1 C | 56.2 C | 55.9 C | 55.5 C |
-| MCU, bench | 36.6 C | 42.3 C | 49.9 C | 52.9 C | 54.2 C | 54.1 C | 53.8 C | 53.5 C |
+Bench: [`x4-turbo.json`](x4-turbo.json) and
+[`x4-turbo-run2.json`](x4-turbo-run2.json). 100 % is the light at the start of
+turbo (run 1: at 5.5 s).
+
+| Turbo after | 10 s | 17 s | 30 s | 60 s | 90 s | 2 min | 3 min | 4 min | 4:45 |
+|---|---|---|---|---|---|---|---|---|---|
+| Light, run 1 | 99 % | 91 % | 86 % | 73 % | 60 % | 51 % | 40 % | 35 % | 33 % |
+| Light, run 2 | 98 % | 91 % | 85 % | 71 % | 58 % | 50 % | 36 % | 34 % | 33 % |
+| Light, bench run 2 | 98 % | 95 % | 88 % | 70 % | 58 % | 51 % | 41 % | 37 % | 33 % |
+| Head, run 1 | 32.8 C | 37.5 C | 43.0 C | 51.7 C | 54.8 C | 56.8 C | 57.0 C | 56.5 C | 56.1 C |
+| Head, run 2 | 33.3 C | 37.4 C | 42.5 C | 49.9 C | 53.1 C | 54.8 C | 54.6 C | 53.7 C | 53.4 C |
+| Head, bench run 2 | 34.0 C | 37.9 C | 44.0 C | 51.5 C | 54.6 C | 55.9 C | 56.1 C | 56.1 C | 55.8 C |
+| MCU, bench run 2 | 33.5 C | 37.2 C | 42.9 C | 50.0 C | 52.8 C | 54.0 C | 54.1 C | 54.0 C | 53.8 C |
+
+The heat values are fitted to run 1 alone; run 2 is their check. The flux curve
+and the flux drop come from both runs.
 
 `TestX4TurboMeasured` (`make e2e`) repeats this comparison, within 7 % for the
-light and 1.5 C for the head. By hand (the recording has a marker row, which
-needs the `bin/luxlog.py` of branch `claude/feature-luxmeter-s3`):
+light and 1.5 C for the head. In run 2 the light is beyond that at 75 s (7 %),
+180 s (13 %), 210 s (11 %) and 240 s (8 %). The test lists these four as known
+misses. The two runs differ by 10 % themselves at 180 s: which second a
+step-down falls on depends on small differences. A joint fit did not cure it;
+changing any of its values by 7 % moves the largest error between 6 and 14 %,
+and its first step-down came 4 s too early.
+
+By hand (the recordings have a marker row, which needs the `bin/luxlog.py` of
+branch `claude/feature-luxmeter-s3`):
 
 ```sh
-build/asil run docs/hardware-checks/x4-turbo.json --target fireflies/lume-x1/attiny1616 --trace build/x4-turbo.ndjson
-bin/luxlog.py compare docs/hardware-checks/data/x4-2026-12-26.csv build/x4-turbo.ndjson
+build/asil run docs/hardware-checks/x4-turbo-run2.json --target fireflies/lume-x1/attiny1616 --trace build/x4-turbo.ndjson
+bin/luxlog.py compare docs/hardware-checks/data/x4-2026-12-26-run2.csv build/x4-turbo.ndjson
 ```
 
 ### What it shows
 
-- **Most of the loss is the firmware's.** The light falls in steps that match
-  single levels of the ramp table, 145 at 30 s down to 113 at 5 min. On the
-  bench, 5 min into turbo, the lower current leaves 36 % of the light and the
-  heat takes 8 % of that. The heat's share is 5 to 11 % over the range of the
-  flux drop below.
+- **Most of the loss is the firmware's.** The light is constant for 12 s but
+  for a slow fall of 2 %, then falls in steps that match single levels of the
+  ramp table, down to level 113. On the bench, 5 min into turbo, the lower
+  current leaves 36 % of the light and the heat takes about 9 % of that.
 - **Battery sag plays no part.** The bench reaches the commanded current
   throughout; the measured light is constant within each step.
-- **Why the head settles at 56 to 57 C with a limit of 50 C.** The firmware's
+- **Why the head settles at 53 to 57 C with a limit of 50 C.** The firmware's
   zero is 1.85 C off (it counts 275 K as 0 C) and it reacts only from 2 C above
-  the limit, so it lets the MCU reach 53.9 C. The other 2 to 3 C lie between
-  MCU and surface.
-- **Cannot be told apart:** those 2 to 3 C as a real difference, an error of the
-  MCU's sensor (typically +-3 C by the datasheet), and an error of the surface
-  reading. The bench assumes an exact sensor. Sensor errors from -2 to +4 C fit
-  as well, each with another conductance between MCU and head.
+  the limit, so it lets the MCU reach 53.9 C. The rest lies between MCU and
+  surface.
+- **The lower head in run 2 is most likely the reading.** The difference grows
+  from 0 at 17 s to 2.7 C at the end, while both runs settle at the same level,
+  so the same heat leaves the same MCU temperature. A cooler tube at the start
+  would show the opposite: on the bench, a tube 8 C cooler makes the head
+  1.6 C cooler at 10 to 30 s and shifts it by less than 0.5 C after 90 s. Better cooling by
+  moving air would end at a higher level. That leaves the MLX90614's aim or
+  distance, or air that cools only the tape; the data does not tell these
+  apart. The bench keeps the values of run 1, and the test compares the rise of
+  run 2 with a free factor (1.06).
+- **The MCU's sensor reads 0 to 2 C high.** Before run 2 the light's readout
+  blinked 26 C with the head at 27.2 to 27.3 C. By the firmware's arithmetic
+  26 stands for 27.85 to 28.85 C, so the sensor is 0.6 to 1.6 C high, if head
+  and MCU had the same temperature and the calibration was never changed; with
+  0.5 C for the MLX90614 it is 0.1 to 2.1 C. Charging warms the inside, which
+  would make the true error smaller. This rules out the -2 and +4 C that the
+  turbo curve alone allows. The bench still assumes an exact sensor.
 
 ### Measured and estimated
 
 | Value | Bench | Status |
 |---|---|---|
-| Shape of the flux curve, 0.8 to 2.4 A per LED | `ffl351a.toml` | measured (relative) |
-| Flux at turbo relative to that | exponent 0.76 | extrapolated |
+| Shape of the flux curve, 0.8 to 2.75 A per LED | `ffl351a.toml` | measured (relative), turbo included |
 | Flux below 0.8 A | old curve, scaled | estimate; the phone's ramp steps agree |
-| Flux loss with temperature | 0.26 % per kelvin of the head | fitted, 0.16 to 0.36 % |
+| Flux loss with temperature | 0.30 % per kelvin of the head | fitted, 0.25 to 0.34 % |
 | Head, heat capacity | 43 J/K | fitted, +-5 |
 | Tube and cell, heat capacity | 40 J/K, 0.5 W/K to the head | fitted, 30 to 60 J/K |
 | Heat to the air | 0.264 W/K | fitted, +-0.03, still air in tail stand |
-| MCU to head | 3.3 W/K | not separable from the sensor's error, 1.1 to 5.3 |
+| MCU to head | 3.3 W/K | with an exact sensor; about 1.8 with one that reads 2 C high |
 | Lumens, forward voltage, efficiency | | estimate; the fitted heat values scale with them |
 
 ### Next measurement
 
-The same turbo run with the door closed from the start and nobody moving gives
-the light at the start of turbo. It checks the extrapolated flux at turbo and
-the total loss. It narrows the flux drop but does not settle it: the current
-stays constant for only about 13 s.
+A clamp meter at the tail, 1 s into turbo, helps most: all fitted heat values
+rest on the estimated power of the LEDs. Bench 10.3 A, review 11.8 A.
 
-A run from cold at a step that the firmware does not reduce settles the flux
-drop: step 6 for 11 minutes. The bench loses 6 % there while the head warms by
-23 C; 4 to 8 % over the range above.
-
-For the sensor's error, read the light's own temperature (the temperature check
-next to the battery check) with the whole light at room temperature. An exact
-sensor shows about 2 C less than the room.
+A run from cold at a step that the firmware does not reduce checks the flux
+drop at low current: step 6 for 11 minutes. The bench loses about 7 % there
+while the head warms by 23 C; 6 to 8 % over the range above.
 
 ### Better sensor: OPT101 on an ESP32
 
@@ -202,16 +225,13 @@ bin/luxlog.py log http://LUXMETER out/x4-turbo.csv
 The model's head temperature is the LED side, the probe sits outside, so the
 probe should read lower and later.
 
-Optional, with a clamp meter at the tail: battery current 1 s into turbo,
-bench 10.3 A, review 11.8 A.
-
 ## Result
 
 - 2026-12-24, `samsung-50s`. Firmware: the newest 0461 build by the
   maintainer's word, readout not noted.
 - Battery check (3C): 4.08 V, no multimeter at hand. An earlier comparison
   with a multimeter agreed within 0.05 V.
-- 2026-12-26: turbo until the light levelled out, with head temperature; the
-  bench's thermal values and LED are fitted to it (above).
-- Open: aux colours, the light at the start of turbo.
+- 2026-12-26: turbo until the light levelled out, twice, with head temperature;
+  the bench's thermal values and LED are fitted to it (above).
+- Open: aux colours.
 - Differences and what they point at:

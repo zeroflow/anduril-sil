@@ -35,13 +35,22 @@ the two nodes alone.
 
 ### Requirement: The X4 Stellar follows its measurement
 
-With the start conditions of the measurement of 2026-12-26, the 0461 firmware
-running against the X4 Stellar plant SHALL give the measured turbo curve
-within the tolerances recorded with the check. The light SHALL be compared
-from 26 s into turbo on, with a free scale factor, because the light before it
-was disturbed; the head temperature SHALL be compared over the whole run.
+With the start conditions of the two measurements of 2026-12-26, the 0461
+firmware running against the X4 Stellar plant SHALL give the measured turbo
+curves within the tolerances recorded with the check. Points beyond them SHALL
+be listed as known misses.
 
-#### Scenario: Repeatable check
+#### Scenario: First run, disturbed at its start
 
 - **WHEN** the end-to-end tests run
-- **THEN** the light at every checked time from 26 s on and the head temperature at every checked time agree with the recording in `docs/hardware-checks/data/`
+- **THEN** the light from 7 s into turbo on, with a free scale factor, and the head temperature agree with the recording
+
+#### Scenario: Second run
+
+- **WHEN** the end-to-end tests run
+- **THEN** the light relative to its start level, except at the known misses, and the head temperature, with a free factor on its rise above the room, agree with the recording
+
+#### Scenario: A known miss disappears
+
+- **WHEN** the light at a listed point is within the tolerance again
+- **THEN** the check fails and names the point

@@ -1,23 +1,23 @@
 # Fireflies FFL351A (3535), one LED. Schema: plant/README.md.
 schema = 1
-source = "No datasheet or bench test found. Shape of the flux curve from 0.8 to 2.4 A and the flux drop: light of an X4 Stellar on 2026-12-26 (docs/hardware-checks/x4-stellar.md); absolute flux: 2083 lm at turbo with 4 LEDs, zeroair.org's X4 Stellar review of 2024-10-18; forward voltage estimated"
+source = "No datasheet or bench test found. Shape of the flux curve from 0.8 to 2.75 A and the flux drop: light of an X4 Stellar on 2026-12-26, two runs (docs/hardware-checks/x4-stellar.md); absolute flux: 2083 lm at turbo with 4 LEDs, zeroair.org's X4 Stellar review of 2024-10-18; forward voltage estimated"
 # Estimate, no source: a 3535 LED of about 3 V class. The top is at the high
 # end of what such LEDs show, because the review's battery current (11.8 A at
 # turbo) asks for it.
-i_a = [0.0, 0.001, 0.1, 0.35, 0.7, 0.798, 0.96, 1.143, 1.316, 1.51, 1.833, 2.222, 2.75, 3.5]
-vf_v = [2.4, 2.5, 2.7, 2.83, 2.95, 2.976, 3.019, 3.068, 3.113, 3.163, 3.24, 3.33, 3.45, 3.6]
+i_a = [0.0, 0.001, 0.1, 0.35, 0.7, 0.798, 0.96, 1.143, 1.316, 1.564, 1.963, 2.362, 2.75, 3.5]
+vf_v = [2.4, 2.5, 2.7, 2.83, 2.95, 2.976, 3.019, 3.068, 3.113, 3.176, 3.271, 3.362, 3.45, 3.6]
 # With the head at 25 C.
-# - 0.798 to 2.222 A: measured, relative to each other. The firmware's thermal
-#   regulation stepped through known DAC codes (74 to 219 of 255 at turbo).
-# - 2.75 A (turbo): 2083 / 4 lm from the review. Its ratio to the measured
-#   points is extrapolated (flux ~ current^0.76, the slope at the measured top),
-#   because the light at turbo itself was disturbed.
+# - 0.798 to 2.75 A: measured, relative to each other. The firmware's thermal
+#   regulation stepped through known DAC codes (74 to 255). Two runs agree
+#   within 0.4 %.
+# - The level is set by 2083 / 4 lm at 2.75 A (turbo) from the review.
 # - 0.7 A and below: the old estimated curve, scaled to meet the measured part.
 #   3.5 A: estimate.
-flux_lm = [0.0, 0.27, 25.8, 88.0, 167.4, 187.4, 220.7, 256.6, 289.3, 324.2, 379.4, 442.0, 521.0, 620.0]
-# Fitted within the steps of constant current: 0.16 to 0.36 % per kelvin of the
-# head fit about equally well. For comparison, the Cree XP-G2 datasheet shows
+flux_lm = [0.0, 0.27, 25.8, 88.2, 167.7, 187.8, 227.6, 257.2, 289.9, 334.3, 401.2, 462.9, 521.0, 620.0]
+# Fitted within the steps of constant current: 0.25 to 0.34 % per kelvin of the
+# head. The first 12 s of turbo give the upper half of this range, the steps at
+# lower current the lower half. For comparison, the Cree XP-G2 datasheet shows
 # about 0.18 % per kelvin of the junction, relative to 25 C, at 0.35 A.
-flux_drop_per_k = 0.0026
+flux_drop_per_k = 0.003
 # Estimate, as for the nichia-519a.
 lm_per_w = 290.0
