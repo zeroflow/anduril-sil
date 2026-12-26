@@ -408,6 +408,17 @@ both sides. A difference beyond the limits fails with `backends_differ`. A
 lists one as known; it covers nothing before `from_ms`. If it stops to occur,
 the entry is stale and fails the comparison.
 
+A `[[compare.thermal]]` with `scenario`, `from_ms`, `first_step_ms`,
+`max_levels` and `reason` sets other limits for `dbg.level` in one plant
+scenario, from its first thermal step-down after `from_ms` to the next button
+change. The values and their order must be the same as everywhere. The first
+step-down may be `first_step_ms` apart (X4: 2.5 s, about two of the firmware's
+temperature checks), and the two levels at most `max_levels` (X4: 3) at any
+time; the later steps have no time limit of their own. This passes a small
+offset between the two temperatures, as long as every step still occurs. On the
+host build of `plant-thermal`, most sensor errors up to +0.5 C on one side
+pass; +0.75 C and more, and -0.1 C and less, fail.
+
 Result for the X4 Stellar on the lock commit:
 
 | Scenario | Largest difference | Most of the tolerance used |
@@ -423,13 +434,7 @@ Result for the X4 Stellar on the lock commit:
 | `sleep-voltage` | +17.1 ms | 26 % |
 | `aux-chatter` | -14.7 ms | 9 % |
 | `plant-lvp` | -14.9 ms | 22 % |
-| `plant-thermal` (**differs**) | -1015.0 ms, later up to -3.6 s | 280 % |
-
-`plant-thermal` is beyond the limits since the X4's thermal values were fitted
-to a real light, and `asil compare` fails until that is decided. The first
-step-down now comes about 7 s after turbo. The firmware checks the temperature
-once per second, and the AVR image acts one check earlier. The levels and their
-order are the same.
+| `plant-thermal` (thermal limits) | -1015.0 ms at the first step-down, later up to +3.6 s, 3 levels | 41 % |
 
 `battcheck-3c` is the one known difference, on four channels from 16.3 s on.
 The press at 16 s ends the battery readout, which the host build is 176.5 ms

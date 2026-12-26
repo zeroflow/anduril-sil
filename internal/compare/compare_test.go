@@ -87,7 +87,7 @@ func TestTraces(t *testing.T) {
 			if c.end == 0 {
 				c.end = end
 			}
-			d, largest, tightest := Traces(c.host, c.avr, c.plant, c.end, tol)
+			d, largest, tightest, _ := Traces(c.host, c.avr, c.plant, c.end, tol)
 			switch {
 			case c.want == nil && len(d) > 0:
 				t.Fatalf("differences %+v", d)
@@ -127,9 +127,63 @@ func TestCarry(t *testing.T) {
 	} {
 		h := append(append([]scenario.Line{}, btn...), out(c.at, "dbg.level", 30))
 		a := append(append([]scenario.Line{}, btn...), out(c.at+c.us, "dbg.level", 30))
-		if d, l, _ := Traces(h, a, false, 100*sec1, c.tol); (len(d) == 0) != c.ok {
+		if d, l, _, _ := Traces(h, a, false, 100*sec1, c.tol); (len(d) == 0) != c.ok {
 			t.Errorf("%d us after the press, %d us apart: %+v, allowed %d", c.at-press, c.us, d, l.AllowedUs)
 		}
+	}
+}
+
+// "Thermal regulation": from the first step-down to the next button change.
+func TestThermal(t *testing.T) {
+	th := tol
+	th.Thermal = &Thermal{FromUs: 16 * sec1, FirstUs: 2500 * ms, Levels: 3}
+	level := func(t int64, v float64) scenario.Line { return out(t, "dbg.level", v) }
+	btn := []scenario.Line{in(0, "button", 0), in(15*sec1, "button", 1), in(15*sec1+60*ms, "button", 0), in(100*sec1, "button", 1), in(100*sec1+60*ms, "button", 0)}
+	with := func(l ...scenario.Line) []scenario.Line { return append(append([]scenario.Line{}, btn...), l...) }
+	// 150 at 15.1 s, down to 145 one level per 5 s from first on, off at 100.1 s
+	steps := func(first int64, move ...int64) []scenario.Line {
+		l := []scenario.Line{level(15*sec1+100*ms, 150)}
+		for i := range int64(5) {
+			at := first + i*5*sec1
+			if int(i) < len(move) {
+				at += move[i]
+			}
+			l = append(l, level(at, 149-float64(i)))
+		}
+		return with(append(l, level(100*sec1+100*ms, 0))...)
+	}
+	const first = 23 * sec1
+	host := steps(first)
+	for _, c := range []struct {
+		name string
+		avr  []scenario.Line
+		kind string // "" passes
+		gap  float64
+	}{
+		{"same", steps(first), "", 0},
+		{"first step 2.5 s apart", steps(first, -2500*ms), "", 1},
+		{"first step too far apart", steps(first, -2501*ms), "time", 1},
+		{"first step too late", steps(first, 2501*ms), "time", 1},
+		{"a later step is far apart", steps(first, 0, 4900*ms), "", 1},
+		{"three levels apart", steps(first, 0, 14*sec1, 9100*ms, 4200*ms), "", 3},
+		{"four levels apart", steps(first, 0, 19*sec1, 14100*ms, 9200*ms, 4300*ms), "level", 4},
+		{"another lowest level", steps(first)[:len(btn)+5], "missing", 0},
+		{"off too late", append(steps(first)[:len(btn)+6], level(100*sec1+4400*ms, 0)), "time", 0},
+		{"no step-down", with(level(15*sec1+100*ms, 150), level(100*sec1+100*ms, 0)), "missing", 0},
+		{"state", append(steps(first), scenario.Line{T: 30 * sec1, K: "out", Ch: "dbg.state", S: "off_state"}), "missing", 0},
+	} {
+		d, _, _, reg := Traces(host, c.avr, true, 110*sec1, th)
+		if (c.kind == "") != (len(d) == 0) || (c.kind != "" && d[0].Kind != c.kind) {
+			t.Errorf("%s: %+v, want %q", c.name, d, c.kind)
+			continue
+		}
+		if c.kind == "" && (reg == nil || reg.Levels != c.gap || reg.ToUs != 100*sec1) {
+			t.Errorf("%s: %+v, want levels %g apart", c.name, reg, c.gap)
+		}
+	}
+	// without the entry the usual time limit holds
+	if d, _, _, _ := Traces(host, steps(first, -1000*ms), true, 110*sec1, tol); len(d) != 1 || d[0].Kind != "time" {
+		t.Errorf("without thermal limits: %+v", d)
 	}
 }
 
@@ -156,7 +210,7 @@ func TestCovers(t *testing.T) {
 // The state is a string channel.
 func TestTracesState(t *testing.T) {
 	st := func(t int64, s string) scenario.Line { return scenario.Line{T: t, K: "out", Ch: "dbg.state", S: s} }
-	d, _, _ := Traces([]scenario.Line{st(ms, "off_state")}, []scenario.Line{st(ms, "lockout_state")}, false, sec1, tol)
+	d, _, _, _ := Traces([]scenario.Line{st(ms, "off_state")}, []scenario.Line{st(ms, "lockout_state")}, false, sec1, tol)
 	if len(d) != 1 || !strings.Contains(d[0].Msg, "off_state") || !strings.Contains(d[0].Msg, "lockout_state") {
 		t.Errorf("%+v", d)
 	}
@@ -216,6 +270,7 @@ func TestVerdict(t *testing.T) {
 		{Name: "b", Status: Known, Differences: []Difference{{Channel: "reg.x", Msg: "reg.x: late", Known: "because"}}},
 		{Name: "c", Status: Differs, Differences: []Difference{{Channel: "reg.y", Msg: "reg.y: late"}}},
 	}}
+	r.Scenarios[0].Regulation = &Regulation{FromUs: 23 * sec1, ToUs: 105 * sec1, FirstUs: -1015 * ms, FirstMaxUs: 2500 * ms, LargestUs: 3626 * ms, Levels: 3, LevelsMax: 3}
 	if f := r.Failures(); len(f) != 1 || f[0] != "c" {
 		t.Errorf("failures %v", f)
 	}
@@ -224,6 +279,7 @@ func TestVerdict(t *testing.T) {
 	}
 	sum := Summary(r)
 	for _, want := range []string{"@ 0123456789ab\n", "| `a` | same | +250.0 ms | 6.000 s | `dbg.level` | 80 % (`dbg.level` at 6.000 s) |",
+		"### Thermal regulation\n\n- `a`, 23.000 to 105.000 s: first step-down -1015.0 ms apart (2500 ms allowed), levels at most 3 apart (3 allowed), changes up to +3626.0 ms (no limit)\n",
 		"### Differences\n\n- `c`: reg.y: late", "### Known differences\n\n- `b`: reg.x: late (because)"} {
 		if !strings.Contains(sum, want) {
 			t.Errorf("the summary lacks %q:\n%s", want, sum)

@@ -296,3 +296,33 @@ func TestLoadCompareSettings(t *testing.T) {
 		}
 	}
 }
+
+// backend-comparison: thermal limits of a plant scenario.
+func TestLoadThermalLimits(t *testing.T) {
+	const entry = "[[compare.thermal]]\nscenario = \"hot\"\nfrom_ms = 50\nfirst_step_ms = 2500\nmax_levels = 3\nreason = \"because\"\n"
+	load := func(table string) (*Suite, error) {
+		root := t.TempDir()
+		tree := baseTree()
+		tree["suite/fake/suite.toml"] += "[[scenario]]\nname = \"hot\"\n[compare]\ntolerance_ms = 20\nawake_percent = 5\n" + table
+		tree["suite/fake/scenarios/hot.json"] = `{"plant": {"battery": "samsung-30q"}, "end_ms": 100}`
+		writeTree(t, root, tree)
+		return Load(root, "fake", "host", []string{"host", "avr"})
+	}
+	s, err := load(entry)
+	if err != nil || len(s.Manifest.Compare.Thermal) != 1 || s.Manifest.Compare.Thermal[0] != (ThermalLimits{"hot", 50, 2500, 3, "because"}) {
+		t.Fatalf("%+v, %v", s, err)
+	}
+	for want, table := range map[string]string{
+		"compare.thermal[0].scenario: scenario a has no plant": strings.Replace(entry, "hot", "a", 1),
+		"compare.thermal[0].scenario: \"nope\"":                strings.Replace(entry, "hot", "nope", 1),
+		"compare.thermal[1].scenario: a second entry":          entry + entry,
+		"compare.thermal[0].from_ms:":                          strings.Replace(entry, "= 50", "= 100", 1),
+		"compare.thermal[0].first_step_ms:":                    strings.Replace(entry, "2500", "0", 1),
+		"compare.thermal[0].max_levels:":                       strings.Replace(entry, "= 3", "= 11", 1),
+		"compare.thermal[0].reason:":                           strings.Replace(entry, "because", "", 1),
+	} {
+		if _, err := load(table); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), want) {
+			t.Errorf("%s: %v", want, err)
+		}
+	}
+}

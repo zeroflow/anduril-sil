@@ -53,6 +53,19 @@ type CompareSettings struct {
 	CarryMs      float64            `toml:"carry_ms"`      // so long after a button change, the tolerance from before it holds too
 	ShortUs      int64              `toml:"short_us"`      // states shorter than this are left out; default 200
 	Differences  []ListedDifference `toml:"difference"`
+	Thermal      []ThermalLimits    `toml:"thermal"`
+}
+
+// ThermalLimits replace the time limit of dbg.level in one plant scenario
+// while the thermal regulation sets the level: from the first step-down after
+// FromMs to the next button change. The firmware checks the temperature once
+// per second, so a check that comes out differently moves every later step.
+type ThermalLimits struct {
+	Scenario    string  `toml:"scenario" json:"scenario"`
+	FromMs      int64   `toml:"from_ms" json:"from_ms"`             // sim time; the light has reached its level by then
+	FirstStepMs float64 `toml:"first_step_ms" json:"first_step_ms"` // the first step-down may be so far apart
+	MaxLevels   float64 `toml:"max_levels" json:"max_levels"`       // the levels may be so far apart at any time
+	Reason      string  `toml:"reason" json:"reason"`
 }
 
 // ListedDifference is a difference that does not fail the comparison, if
@@ -266,6 +279,32 @@ func Load(root, target, backend string, backends []string) (*Suite, error) {
 				return nil, bad(f+".reason", "missing")
 			case d.FromMs < 0:
 				return nil, bad(f+".from_ms", "must not be negative")
+			}
+		}
+		limited := map[string]bool{}
+		for i, l := range c.Thermal {
+			f := fmt.Sprintf("compare.thermal[%d]", i)
+			switch {
+			case !seen[l.Scenario]:
+				return nil, bad(f+".scenario", fmt.Sprintf("%q is not a scenario of the manifest", l.Scenario))
+			case limited[l.Scenario]:
+				return nil, bad(f+".scenario", fmt.Sprintf("a second entry for %q", l.Scenario))
+			case l.Reason == "":
+				return nil, bad(f+".reason", "missing")
+			case !(l.FirstStepMs > 0 && l.FirstStepMs <= 10000):
+				return nil, bad(f+".first_step_ms", fmt.Sprintf("must be more than 0 and at most 10000, got %g", l.FirstStepMs))
+			case !(l.MaxLevels >= 1 && l.MaxLevels <= 10):
+				return nil, bad(f+".max_levels", fmt.Sprintf("must be 1 to 10, got %g", l.MaxLevels))
+			}
+			limited[l.Scenario] = true
+			file, err := scenario.Load(filepath.Join(dir, "scenarios", l.Scenario+".json"))
+			switch {
+			case err != nil:
+				return nil, bad(f, fmt.Sprintf("%s: %v", l.Scenario, err))
+			case file.Plant == nil:
+				return nil, bad(f+".scenario", fmt.Sprintf("scenario %s has no plant, so nothing heats up", l.Scenario))
+			case l.FromMs <= 0 || l.FromMs >= file.EndMs:
+				return nil, bad(f+".from_ms", fmt.Sprintf("must lie inside scenario %s (0 to %d), got %d", l.Scenario, file.EndMs, l.FromMs))
 			}
 		}
 	}

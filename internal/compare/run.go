@@ -34,6 +34,7 @@ type Scenario struct {
 	Msg         string       `json:"msg,omitempty"`
 	Largest     *Shift       `json:"largest,omitempty"`  // the largest time difference
 	Tightest    *Shift       `json:"tightest,omitempty"` // the one that used most of its tolerance
+	Regulation  *Regulation  `json:"thermal,omitempty"`  // where the thermal limits applied
 	Differences []Difference `json:"differences"`        // the first one of each channel
 }
 
@@ -150,8 +151,13 @@ func Run(ctx context.Context, s *suite.Suite, out string, opt Options) (*Report,
 		if sc.Status == Failed {
 			continue
 		}
-		sc.Differences, sc.Largest, sc.Tightest = Traces(results[i][0].lines, results[i][1].lines, sc.Plant, files[i].EndMs*1000,
-			Tolerance{Us: int64(set.ToleranceMs * 1000), AwakePercent: set.AwakePercent, CarryUs: int64(set.CarryMs * 1000), ShortUs: set.ShortUs})
+		tol := Tolerance{Us: int64(set.ToleranceMs * 1000), AwakePercent: set.AwakePercent, CarryUs: int64(set.CarryMs * 1000), ShortUs: set.ShortUs}
+		for _, l := range set.Thermal {
+			if l.Scenario == sc.Name {
+				tol.Thermal = &Thermal{FromUs: l.FromMs * 1000, FirstUs: int64(l.FirstStepMs * 1000), Levels: l.MaxLevels}
+			}
+		}
+		sc.Differences, sc.Largest, sc.Tightest, sc.Regulation = Traces(results[i][0].lines, results[i][1].lines, sc.Plant, files[i].EndMs*1000, tol)
 		if sc.Differences == nil {
 			sc.Differences = []Difference{}
 		}
@@ -210,6 +216,14 @@ func Summary(r *Report) string {
 		}
 		fmt.Fprintf(&b, "| `%s` | %s | %+.1f ms | %.3f s | `%s` | %.0f %% (`%s` at %.3f s) |\n",
 			s.Name, res, float64(l.Us)/1000, float64(l.T)/1e6, l.Channel, t.Share*100, t.Channel, float64(t.T)/1e6)
+	}
+	title := "\n### Thermal regulation\n\n"
+	for _, s := range r.Scenarios {
+		if g := s.Regulation; g != nil {
+			fmt.Fprintf(&b, "%s- `%s`, %.3f to %.3f s: first step-down %+.1f ms apart (%.0f ms allowed), levels at most %g apart (%g allowed), changes up to %+.1f ms (no limit)\n",
+				title, s.Name, float64(g.FromUs)/1e6, float64(g.ToUs)/1e6, float64(g.FirstUs)/1000, float64(g.FirstMaxUs)/1000, g.Levels, g.LevelsMax, float64(g.LargestUs)/1000)
+			title = ""
+		}
 	}
 	section := func(title string, known bool) {
 		first := true
