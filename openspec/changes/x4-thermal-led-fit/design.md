@@ -88,32 +88,43 @@ the head at 17 s too.
   its difference to run 1 is one of the reading: absolute it would be up to
   2.6 C off.
 
+### D6: Run 3 as the check of the final model
+
+Recorded after all values were final. The room was not noted; the bench uses
+24.5 C as in the other runs. All checked points are inside D5's limits, with the
+light tied to its start level and the head absolute. The light is 1.7 points of
+the start level off (rms), the head 0.4 C. The head agrees with run 1, so the
+head of run 2 is the outlier. From 13 to 23 s the light falls faster than the
+bench in all runs, by up to 6 or 7 points; the check has no light point there.
+
+### D7: Own limits for the thermal regulation in `asil compare`
+
+With the fitted values the first step-down of `plant-thermal` comes 7 s after
+turbo. The firmware checks the temperature once per second, and the AVR image
+acts one check earlier (1.0 s) at the same temperature; later steps are up to
+3.6 s apart. The values and their order are the same. The time limit (0.36 s) is
+made for code that takes time, not for a loop through the temperature.
+
+User decision (2026-12-26): a plant scenario can be named in the manifest. From
+its first thermal step-down to the next button change, `dbg.level` keeps "same
+values in the same order", the first step-down may be up to 2.5 s apart in
+total (about two checks), and the levels may be at most 3 apart at any time.
+Everything else keeps its limits. The proposal had one check beyond the usual
+tolerance for the first step (1.36 s); the user chose the wider margin.
+
+What still fails: the int16 canary in `ramp-stepped` and the missing interrupt
+time in `battcheck-3c`, neither of which has a plant. What passes now: a small
+temperature error on one side. Against the AVR image, errors of the host
+build's sensor from +0.15 to +0.5 C pass, +0.75 C and more fail; on the other
+side -0.05 C passes and -0.1 C and less fail. +0.05 and +0.1 C fail as well,
+because one step more or less before the light goes off changes the order. In all
+of these the first step-down is within 1.02 s, so the wider margin let none of
+them through that 1.36 s would have stopped. It adds a regulation that starts
+up to one more check early or late.
+
 ## Risks / Trade-offs
 
 - [Sensor error and conductance to the head compensate] → the model assumes an
   exact sensor. A one-point check at rest suggests that it reads 0 to 2 C high;
   `x4-stellar.toml` and `x4-stellar.md` give the range.
 - [All heat values rest on the estimated LED power] → stated in the model file.
-- [`asil compare` on `plant-thermal`] → the first step-down now comes 7 s after
-  turbo. The firmware checks the temperature once per second; the AVR image acts
-  one check earlier (1.0 s) at the same temperature, later up to 3.6 s apart.
-  The limit is 0.36 s there. Same levels, same order. The limits are the
-  maintainer's decision, so the comparison stays red until then.
-
-## Open Questions
-
-Proposed rule for `asil compare`, not implemented: a manifest entry names a
-plant scenario whose level the temperature regulation sets. In it, from the
-first step-down after turbo to the next button change, `dbg.level` keeps "same
-values in the same order", but instead of the time limit per change
-
-- the first step-down may lie one temperature check (1 s) further apart than
-  the normal tolerance, and
-- the two levels may never be more than 3 apart.
-
-Everything before and after, `dbg.state`, and all other scenarios keep today's
-limits. On `plant-thermal` it gives 1.01 s (1.36 s allowed) and 3 levels. The
-int16 canary is found in `ramp-stepped` and the missing interrupt time in
-`battcheck-3c`; both have no plant, so the rule cannot reach them. It is not
-blind in its own window either: a sensor error of 0.25 C on one side already
-changes the lowest level and fails.

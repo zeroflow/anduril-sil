@@ -35,7 +35,7 @@ the two nodes alone.
 
 ### Requirement: The X4 Stellar follows its measurement
 
-With the start conditions of the two measurements of 2026-12-26, the 0461
+With the start conditions of the three measurements of 2026-12-26, the 0461
 firmware running against the X4 Stellar plant SHALL give the measured turbo
 curves within the tolerances recorded with the check. Points beyond them SHALL
 be listed as known misses.
@@ -49,6 +49,11 @@ be listed as known misses.
 
 - **WHEN** the end-to-end tests run
 - **THEN** the light relative to its start level, except at the known misses, and the head temperature, with a free factor on its rise above the room, agree with the recording
+
+#### Scenario: Third run, recorded with the final model
+
+- **WHEN** the end-to-end tests run
+- **THEN** the light relative to its start level and the head temperature agree with the recording at every checked time
 
 #### Scenario: A known miss disappears
 

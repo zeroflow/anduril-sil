@@ -26,6 +26,12 @@
 - [x] 4.2 Suites of all targets and backends pass; goldens re-recorded only where the plant change moves them, with the reason (none moved: plant scenarios have no golden)
 - [x] 4.3 README table of `asil compare` updated from a new run
 
-## 5. Gate
+## 5. Verification, comparison and light meter
 
-- [ ] 5.1 `make test`, `make test-c`, `make e2e`, the four `asil check` runs, `asil compare`, `openspec validate --strict` pass. Open: everything passes except `asil compare` on `plant-thermal` (and `TestX4Compare` in `make e2e`, which runs it): design.md, Risks. Needs a decision of the maintainer
+- [x] 5.1 Third recording copied unchanged, compared with the unchanged model; `TestX4TurboMeasured` covers it without known misses
+- [x] 5.2 Thermal limits of `asil compare` (design D7, user decision): manifest table with validation, comparison, report; unit tests `TestThermal`, `TestLoadThermalLimits`; `TestX4Compare` still finds the canary and the missing interrupt time
+- [x] 5.3 `claude/feature-luxmeter-s3` merged; `bin/test_luxlog.py` passes
+
+## 6. Gate
+
+- [ ] 6.1 `make test`, `make test-c`, `make e2e`, the four `asil check` runs, `asil compare`, `openspec validate --strict` pass

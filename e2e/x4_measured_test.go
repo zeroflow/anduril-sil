@@ -27,7 +27,7 @@ const (
 	headTolC        = 1.5
 )
 
-// plant-model "Repeatable check" (X4 Stellar), two recordings of 2026-12-26.
+// plant-model "Repeatable check" (X4 Stellar), three recordings of 2026-12-26.
 func TestX4TurboMeasured(t *testing.T) {
 	for _, run := range []struct {
 		name, csv, scenario string
@@ -57,6 +57,11 @@ func TestX4TurboMeasured(t *testing.T) {
 			light:   []float64{5, 10, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 270, 285},
 			misses:  []float64{75, 180, 210, 240},
 			room:    24.5,
+		},
+		{ // recorded after the model was final; the room was not reported
+			name: "run 3", csv: "x4-2026-12-26-run3.csv", scenario: "x4-turbo-run3.json", turbo: 59.845, dark: 0,
+			scaleAt: []float64{1, 2, 3},
+			light:   []float64{5, 10, 30, 45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 270, 300},
 		},
 	} {
 		t.Run(run.name, func(t *testing.T) {
