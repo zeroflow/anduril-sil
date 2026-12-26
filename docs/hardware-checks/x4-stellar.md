@@ -119,8 +119,8 @@ fins. `ambient_c` is the MLX90614's own temperature. Tail stand, still air,
 | Before the run | held in the hand | charged in front of a fan | at rest |
 | Disturbance | light of the first 5 s | none | none |
 
-In run 1 the maintainer left the room after 2C and closed a white door, so the
-light at the start is not valid. From 5 to 12 s on it runs parallel to run 2
+In run 1 a white door in the room moved after 2C, so the light at the start is
+not valid. From 5 to 12 s on it runs parallel to run 2
 within 0.3 %.
 
 The heat values are fitted to run 1 alone. The flux curve and the flux drop

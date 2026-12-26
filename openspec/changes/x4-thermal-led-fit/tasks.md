@@ -34,4 +34,4 @@
 
 ## 6. Gate
 
-- [ ] 6.1 `make test`, `make test-c`, `make e2e`, the four `asil check` runs, `asil compare`, `openspec validate --strict` pass
+- [x] 6.1 `make test`, `make test-c`, `make e2e`, the four `asil check` runs, `asil compare`, `openspec validate --strict` pass
