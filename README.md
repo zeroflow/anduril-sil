@@ -423,7 +423,13 @@ Result for the X4 Stellar on the lock commit:
 | `sleep-voltage` | +17.1 ms | 26 % |
 | `aux-chatter` | -14.7 ms | 9 % |
 | `plant-lvp` | -14.9 ms | 22 % |
-| `plant-thermal` | -1952.5 ms | 55 % |
+| `plant-thermal` (**differs**) | -1015.0 ms, later up to -3.6 s | 280 % |
+
+`plant-thermal` is beyond the limits since the X4's thermal values were fitted
+to a real light, and `asil compare` fails until that is decided. The first
+step-down now comes about 7 s after turbo. The firmware checks the temperature
+once per second, and the AVR image acts one check earlier. The levels and their
+order are the same.
 
 `battcheck-3c` is the one known difference, on four channels from 16.3 s on.
 The press at 16 s ends the battery readout, which the host build is 176.5 ms
@@ -487,7 +493,9 @@ Limits of the model:
   inside one plant tick, so it reads the unloaded voltage and never sees
   the sag. Weak cells are caught later by the running low-voltage check.
 - Parameters marked as estimates in the model files are not measured; the
-  e2e tests check directions and orders (falls, rises, below), not values.
+  e2e tests check directions and orders (falls, rises, below), not values. The
+  exception is the X4 Stellar's turbo, which is checked against a recording
+  (`docs/hardware-checks/x4-stellar.md`).
 
 ## Known firmware behaviour
 

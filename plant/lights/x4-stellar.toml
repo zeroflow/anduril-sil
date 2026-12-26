@@ -59,14 +59,25 @@ model = "ffl351a"
 series = 2
 parallel = 2
 
-# Estimates. 95 g of aluminium without the cell (reviews), at 0.9 J/(g K)
-# about 85 J/K, split into head and the body around the driver. Coupling as
-# in the D3AA model; the larger body loses a little more to still air.
+# Fitted to the head temperature and the thermal step-downs of a real light at
+# turbo in still air, tail stand, 2026-12-26 (docs/hardware-checks/
+# x4-stellar.md). All five scale with the assumed heat (forward voltage and
+# efficiency above, about 10 %). In sum 87 J/K; 95 g of aluminium (reviews)
+# are about 85 J/K and the cell 60 to 70 J/K more, so part of the light does
+# not take part within 5 minutes.
 [thermal]
-c_head_j_per_k = 65.0
-c_driver_j_per_k = 20.0
-k_head_driver_w_per_k = 2.5
-k_driver_ambient_w_per_k = 0.18
+# Head surface, +- 5.
+c_head_j_per_k = 43.0
+# Driver board with the MCU: 4 to 8 fit equally well.
+c_driver_j_per_k = 4.3
+# 1.1 to 5.3 fit equally well, each with another error of the MCU's
+# temperature sensor (+4 to -2 C). This value assumes an exact sensor.
+k_head_driver_w_per_k = 3.3
+# +- 0.03
+k_driver_ambient_w_per_k = 0.264
+# Tube and cell, a second heat store behind the head: 30 to 60 J/K, +- 0.06 W/K.
+c_body_j_per_k = 40.0
+k_head_body_w_per_k = 0.5
 
 [battery]
 default = "samsung-50s"
