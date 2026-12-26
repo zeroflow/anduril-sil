@@ -94,7 +94,8 @@ settle_us = 200
 # - short_us: the AVR image writes the aux LEDs' direction and level up to 215
 #   us apart, the host build at one sim time.
 # Changing a number, or listing a difference ([[compare.difference]] with
-# scenario, channel, from_ms, reason), is a decision of the maintainer.
+# scenario, channel, from_ms, reason) or thermal limits ([[compare.thermal]]),
+# is a decision of the maintainer.
 [compare]
 tolerance_ms = 20
 awake_percent = 5
@@ -131,3 +132,15 @@ scenario = "battcheck-3c"
 channel = "reg.portb_out"
 from_ms = 16300
 reason = "the host build begins one more blink at 16.346 s, before the click that ends the readout has timed out; it is 176.5 ms ahead by then"
+
+# plant-thermal: turbo from 15.2 s on. The firmware checks the temperature once
+# per second. A check at the edge comes out differently on the two sides, and
+# every later step-down moves with it. The values and their order must still be
+# the same; the first step-down may be 2.5 s apart, about two checks, and the
+# levels 3 apart. Decided by the maintainer on 2026-12-26.
+[[compare.thermal]]
+scenario = "plant-thermal"
+from_ms = 16000
+first_step_ms = 2500
+max_levels = 3
+reason = "the thermal regulation closes the loop: one check of the temperature that comes out differently moves every later step-down"

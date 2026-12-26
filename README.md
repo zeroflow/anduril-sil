@@ -408,6 +408,17 @@ both sides. A difference beyond the limits fails with `backends_differ`. A
 lists one as known; it covers nothing before `from_ms`. If it stops to occur,
 the entry is stale and fails the comparison.
 
+A `[[compare.thermal]]` with `scenario`, `from_ms`, `first_step_ms`,
+`max_levels` and `reason` sets other limits for `dbg.level` in one plant
+scenario, from its first thermal step-down after `from_ms` to the next button
+change. The values and their order must be the same as everywhere. The first
+step-down may be `first_step_ms` apart (X4: 2.5 s, about two of the firmware's
+temperature checks), and the two levels at most `max_levels` (X4: 3) at any
+time; the later steps have no time limit of their own. This passes a small
+offset between the two temperatures, as long as every step still occurs. On the
+host build of `plant-thermal`, most sensor errors up to +0.5 C on one side
+pass; +0.75 C and more, and -0.1 C and less, fail.
+
 Result for the X4 Stellar on the lock commit:
 
 | Scenario | Largest difference | Most of the tolerance used |
@@ -423,7 +434,7 @@ Result for the X4 Stellar on the lock commit:
 | `sleep-voltage` | +17.1 ms | 26 % |
 | `aux-chatter` | -14.7 ms | 9 % |
 | `plant-lvp` | -14.9 ms | 22 % |
-| `plant-thermal` | -1952.5 ms | 55 % |
+| `plant-thermal` (thermal limits) | -1015.0 ms at the first step-down, later up to +3.6 s, 3 levels | 41 % |
 
 `battcheck-3c` is the one known difference, on four channels from 16.3 s on.
 The press at 16 s ends the battery readout, which the host build is 176.5 ms
@@ -487,7 +498,9 @@ Limits of the model:
   inside one plant tick, so it reads the unloaded voltage and never sees
   the sag. Weak cells are caught later by the running low-voltage check.
 - Parameters marked as estimates in the model files are not measured; the
-  e2e tests check directions and orders (falls, rises, below), not values.
+  e2e tests check directions and orders (falls, rises, below), not values. The
+  exception is the X4 Stellar's turbo, which is checked against a recording
+  (`docs/hardware-checks/x4-stellar.md`).
 
 ## Known firmware behaviour
 

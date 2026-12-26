@@ -35,6 +35,7 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | `led.parallel` | | optional: number of equal strings in parallel (default 1); the driver current splits equally |
 | `thermal.c_head_j_per_k`, `thermal.c_driver_j_per_k` | J/K | heat capacity of the head (LEDs) and of the driver board (MCU temperature sensor) |
 | `thermal.k_head_driver_w_per_k`, `thermal.k_driver_ambient_w_per_k` | W/K | conductances head to driver and driver to ambient; the smallest time constant C/k must be at least 0.1 s |
+| `thermal.c_body_j_per_k`, `thermal.k_head_body_w_per_k` | J/K, W/K | optional, both or neither: a second heat store behind the head (tube and cell), which exchanges heat with the head only |
 | `battery.default`, `battery.form_factors` | | default battery id and the form factors the light takes |
 | `[aux] r/g/b = { ch, out, bit, pull }` | | optional: passive aux RGB pins, `ch` the port direction channel (`reg.port<x>_dir`, or `reg.ddr<x>` on the attiny1634), `out` the same port's output channel (`reg.port<x>_out` or `reg.port<x>`), `bit` 0 to 7; output low = off, input with pull-up = low, output high = high; `pull` is the pull-up register `reg.pue<x>` on the attiny1634, where an input without pull-up is off (sil-invariants aux colour) |
 | `[clamp] pin = { ch, bit, level }` | | optional: the pin that forces the LED output to zero at `level` (D3AA IN- NFET); without it the power-off invariant is `not_applicable` |
@@ -52,6 +53,12 @@ One LED. `i_a` (A, from 0, increasing), `vf_v` (V) and `flux_lm` (lm) are
 tables over the current, interpolated linearly and extended beyond the
 last point; neither may decrease. `lm_per_w` (lm per optical W) turns
 flux into the optical power that does not heat the head.
+
+`flux_drop_per_k` (1/K, optional) is the share of the flux that is lost per
+kelvin of the head above 25 C; `flux_lm` then holds for a head at 25 C.
+Without it the flux depends on the current alone. The LEDs are hotter than
+the head by an amount that depends on the current: that part of the loss is
+in `flux_lm`.
 
 ## batteries/ID.toml
 

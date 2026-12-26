@@ -367,6 +367,15 @@ func validateLight(file string, m *Light) error {
 	c.positive("thermal.c_driver_j_per_k", t.CDriverJPerK)
 	c.positive("thermal.k_head_driver_w_per_k", t.KHeadDriverWPerK)
 	c.positive("thermal.k_driver_ambient_w_per_k", t.KDriverAmbientWPerK)
+	switch {
+	case t.CBodyJPerK == nil && t.KHeadBodyWPerK != nil:
+		c.fail("thermal.c_body_j_per_k", "missing (k_head_body_w_per_k needs it)")
+	case t.CBodyJPerK != nil && t.KHeadBodyWPerK == nil:
+		c.fail("thermal.k_head_body_w_per_k", "missing (c_body_j_per_k needs it)")
+	case t.hasBody():
+		c.positive("thermal.c_body_j_per_k", *t.CBodyJPerK)
+		c.positive("thermal.k_head_body_w_per_k", *t.KHeadBodyWPerK)
+	}
 	if c.err == nil && t.minTau() < 0.1 {
 		c.fail("thermal", "the smallest time constant C/k is %.3g s, below 0.1 s (the 10 ms plant tick would be unstable)", t.minTau())
 	}
@@ -402,6 +411,9 @@ func validateLED(file string, m *LED) error {
 	}
 	c.curve("flux_lm", m.FluxLm, len(m.IA), true)
 	c.positive("lm_per_w", m.LmPerW)
+	if m.FluxDropPerK != nil {
+		c.nonNegative("flux_drop_per_k", *m.FluxDropPerK)
+	}
 	return c.err
 }
 

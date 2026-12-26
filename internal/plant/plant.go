@@ -80,7 +80,7 @@ func New(cfg *Config) *Plant {
 	for _, ch := range cfg.Light.Outputs() {
 		p.regs[ch] = 0
 	}
-	p.st = state{soc: cfg.SOC, tHead: cfg.Ambient, tDriver: cfg.Ambient, ambient: cfg.Ambient}
+	p.st = state{soc: cfg.SOC, tHead: cfg.Ambient, tDriver: cfg.Ambient, tBody: cfg.Ambient, ambient: cfg.Ambient}
 	return p
 }
 
@@ -163,7 +163,7 @@ func (p *Plant) integrate(t int64) {
 	}
 	for p.t < t {
 		seg := min(t-p.t, maxSegUs)
-		op := operate(p.cfg, p.st.soc, p.st.vrc, p.regs)
+		op := operate(p.cfg, &p.st, p.regs)
 		p.st.advance(p.cfg, op, float64(seg)/1e6)
 		p.t += seg
 	}
@@ -172,7 +172,7 @@ func (p *Plant) integrate(t int64) {
 // values computes the operating point at the current time and returns the
 // rounded inputs and debug values that changed (all with force).
 func (p *Plant) values(force bool) (inputs, debug []Value) {
-	op := operate(p.cfg, p.st.soc, p.st.vrc, p.regs)
+	op := operate(p.cfg, &p.st, p.regs)
 	pick := func(ch string, v float64) (Value, bool) {
 		r := Round(ch, v)
 		if old, ok := p.sent[ch]; ok && old == r && !force {

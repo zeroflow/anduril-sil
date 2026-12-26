@@ -9,16 +9,21 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/zeroflow/anduril-sil/internal/apperr"
+	"github.com/zeroflow/anduril-sil/internal/clock"
 )
 
 // TestMain doubles as a stand-in supervisor: with ASIL_TEST_BLOCK set, the
 // test binary blocks forever, so a test can start "<test binary> serve NAME".
 func TestMain(m *testing.M) {
 	if os.Getenv("ASIL_TEST_BLOCK") != "" {
-		select {}
+		for { // select {} would end as a deadlock at once
+			_ = syscall.Pause()
+		}
 	}
 	os.Exit(m.Run())
 }
@@ -267,6 +272,16 @@ func startServe(t *testing.T, name string) *exec.Cmd {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cmd.Process.Kill(); _ = cmd.Wait() })
+	// Start returns when the exec has succeeded, and for a moment after that
+	// the process has no arguments, or not all, in /proc yet.
+	file := fmt.Sprintf("/proc/%d/cmdline", cmd.Process.Pid)
+	for range 1000 {
+		if raw, err := os.ReadFile(file); err != nil || strings.HasSuffix(string(raw), "\x00serve\x00"+name+"\x00") {
+			return cmd
+		}
+		_ = clock.NewReal().Sleep(t.Context(), 5*time.Millisecond)
+	}
+	t.Fatalf("%s never shows the arguments", file)
 	return cmd
 }
 

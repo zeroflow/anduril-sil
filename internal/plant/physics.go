@@ -56,6 +56,14 @@ func (m *LED) vf(i float64) float64 { return interp(m.IA, m.VfV, i, true) }
 // flux is the luminous flux of one LED at current i (A).
 func (m *LED) flux(i float64) float64 { return math.Max(0, interp(m.IA, m.FluxLm, i, true)) }
 
+// fluxFactor is the flux at head temperature tHead over that at 25 C.
+func (m *LED) fluxFactor(tHead float64) float64 {
+	if m.FluxDropPerK == nil {
+		return 1
+	}
+	return math.Max(0, 1-*m.FluxDropPerK*(tHead-25))
+}
+
 // ledPower is the electrical power of all LEDs at driver current i, which
 // splits equally between the strings.
 func ledPower(m *LED, r LEDRef, i float64) float64 {
@@ -140,8 +148,15 @@ func solve(c *Config, soc, vrc, iCmd float64) operating {
 	return op
 }
 
-// operate finds the operating point for the register values regs.
-func operate(c *Config, soc, vrc float64, regs map[string]float64) operating {
+// operate finds the operating point for the register values regs in state s.
+func operate(c *Config, s *state, regs map[string]float64) operating {
+	op := operateCold(c, s.soc, s.vrc, regs)
+	op.lumens *= c.LED.fluxFactor(s.tHead)
+	return op
+}
+
+// operateCold is the operating point with the head at 25 C.
+func operateCold(c *Config, soc, vrc float64, regs map[string]float64) operating {
 	if c.Light.Driver == DriverLinearPWM {
 		cmd := make([]float64, len(c.Light.Channels))
 		for i := range cmd {
@@ -225,10 +240,11 @@ func (m *LED) currentAt(v, i float64, n int) float64 {
 }
 
 // state is what carries over between segments: charge, the RC pair and the
-// two temperatures.
+// temperatures (tBody only counts with a body in the model).
 type state struct {
 	soc, vrc       float64
 	tHead, tDriver float64
+	tBody          float64
 	ambient        float64
 }
 
@@ -244,6 +260,11 @@ func (s *state) advance(c *Config, op operating, dt float64) {
 	pDriver := op.pIn - op.pLed
 	qHD := th.KHeadDriverWPerK * (s.tHead - s.tDriver)
 	qDA := th.KDriverAmbientWPerK * (s.tDriver - s.ambient)
+	if th.hasBody() {
+		qHB := *th.KHeadBodyWPerK * (s.tHead - s.tBody)
+		pHead -= qHB
+		s.tBody += qHB / *th.CBodyJPerK * dt
+	}
 	s.tHead += (pHead - qHD) / th.CHeadJPerK * dt
 	s.tDriver += (pDriver + qHD - qDA) / th.CDriverJPerK * dt
 }
