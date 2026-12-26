@@ -80,7 +80,7 @@ byte-identical.
 #### Scenario: Two results per step
 
 - **WHEN** the D3AA boots with a full cell on both backends
-- **THEN** each level of the load test lasts two ADC results, 683 us, within 5 us
+- **THEN** each level of the load test from the second on lasts two ADC results, within 5 us: 683 us at a quarter of the CPU clock, 171 us at the full clock from level 41 on
 
 ### Requirement: Timer period reset values
 

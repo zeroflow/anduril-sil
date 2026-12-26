@@ -179,6 +179,24 @@ the probe, with `short_us` = 190:
 `plant-thermal` agreed without a thermal rule: the largest shift was 19.8 ms, at
 71 % of its tolerance. `battcheck-3c` agreed: 135 ms at the end of its readout.
 
+**Outcome (2026-12-26).** The first three differences are gone as planned. Two
+points need the user:
+
+- **`aux-chatter` is not noise.** The scenario runs without ADC noise, and its
+  jitter is the same on both sides. Without noise the host keeps the fraction of
+  each sample (`xt_adc_whole_steps` = 0 in the fork's `avr32dd20.c`); the
+  emulator, like a converter, gives whole steps. With whole steps on the host, a
+  trial, every aux channel of `aux-chatter` has the values of the AVR image, no
+  time moves, and no golden channel changes. That is a further host correction,
+  so it is not made and no exception is entered.
+- **`short_us` = 500 does not work.** The first level of the load test starts
+  after a delay, at any moment of the ADC's rhythm, and lasts 538 us on the host
+  and 482 us on AVR. The limit drops it on one side. A number that fits would
+  have to lie between 538 and 682; 600 passes in a trial.
+
+With both, all twelve scenarios are the same without a listed difference. The
+trial also finds the canary (`ramp-stepped`) and a missing interrupt time.
+
 ### D7. Code time in the boot load test
 
 `quick_volt_measurement()` clears a flag and waits for the next result. On AVR

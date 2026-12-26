@@ -452,6 +452,9 @@ func TestInt16Canary(t *testing.T) {
 // hold from off begins at from.
 func TestX4Int16Canary(t *testing.T) { int16Canary(t, x4, 14820*ms) }
 
+// "Overflow on the D3AA".
+func TestD3AAInt16Canary(t *testing.T) { int16Canary(t, target, 16820*ms) }
+
 func int16Canary(t *testing.T, light string, from int64) {
 	root := fwtest.RepoRoot(t)
 	b, err := os.ReadFile(filepath.Join(root, "suite", light, "scenarios", "ramp-stepped.json"))
@@ -498,6 +501,10 @@ func int16Canary(t *testing.T, light string, from int64) {
 func TestX4Compare(t *testing.T) {
 	// the readout runs until the press at 16 s, before the listed difference
 	compareFinds(t, x4, "attiny1616.c", "unsigned xt_adc_isr_cycles = 109;", 16000*ms)
+}
+
+func TestD3AACompare(t *testing.T) {
+	compareFinds(t, target, "avr32dd20.c", "unsigned xt_adc_isr_cycles = 89;", 16000*ms)
 }
 
 // compareFinds checks that the comparison of a light passes, and that it
@@ -692,6 +699,12 @@ func TestD4KGoldens(t *testing.T) {
 func TestX4AVRGoldens(t *testing.T) {
 	avrGoldens(t, x4, []string{"host", "avr"}, " 237, 255, ", " 237, 254, ", "reg.dac0_data",
 		map[int][]string{3000: {"on-off", "ramp-hold", "lockout-4c", "ramp-stepped"}, 50: {"battcheck-3c", "aux-config-7c", "turbo-2c"}})
+}
+
+// The D3AA starts at 4 MHz: 1200 cycles are 0.3 ms.
+func TestD3AAAVRGoldens(t *testing.T) {
+	avrGoldens(t, target, []string{"host", "avr"}, "  37,  40,  43,", "  37,  41,  43,", "reg.dac0_data",
+		map[int][]string{600: {"lockout-4c", "ramp-stepped"}, 1200: {"lockout-4c", "ramp-stepped"}, 50: {"on-off", "ramp-hold", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
 }
 
 // old and new are the ramp table's text for level 50.

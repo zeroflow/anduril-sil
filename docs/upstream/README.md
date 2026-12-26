@@ -67,6 +67,9 @@ avr-gcc -mmcu=attiny1616 -B DFP/gcc/dev/attiny1616/ -I DFP/include/ -DF_CPU=1000
 python3 docs/upstream/yasimavr/check.py ELF     # needs rtc eeprom vport adc1 cycles adc tcb
 ```
 
+With the avr32dd20's programs in a second directory (next section) it checks
+patches 0009 to 0013 too.
+
 | Patch | Program | Shows | Before | After | Chip |
 |---|---|---|---|---|---|
 | 0001 + 0002 | `rtc.c` | periodic interrupts and RTC overflows in 1 s | 0 and 0; 113 and 56 with 0001 alone | 64 and 32 | 64 and 32 |
@@ -149,6 +152,8 @@ python3 docs/upstream/yasimavr/check.py ELF     # needs rtc eeprom vport adc1 cy
 
 ### Seen, not fixed
 
+- `_adc_convertor` in the builder knows only `ArchXT_ADC`'s channel names: it
+  turns `DAC0` into the zero channel without a message.
 - `PRESCALER_MAX 32678` in the RTC looks like a typo of 32768.
 - `m_clk_mode | PIT_Enabled` and `m_clk_mode | RTC_Enabled` in
   `configure_timers()` are always true; `&` looks intended.
@@ -156,3 +161,90 @@ python3 docs/upstream/yasimavr/check.py ELF     # needs rtc eeprom vport adc1 cy
   instruction first.
 - A pause of `SimLoop.run()` between two reads of TCB0.CNT changes the
   difference read.
+
+## yasimavr: the AVR32DD20
+
+Written for the D3AA. **Nothing here has been posted.** Five patches on top of
+0001 to 0008, in this order; each step builds, and yasimavr's own 158 tests
+pass after each. They need 0006 for the instruction times. None changes
+`lib_core`. "Datasheet" is the AVR32DD20/14, AVR16DD20/14's. The numbers come
+from `yasimavr/check.py`:
+
+```sh
+avr-gcc -mmcu=avr32dd20 -B DFP/gcc/dev/avr32dd20/ -I DFP/include/ -DF_CPU=12000000UL -Os -std=gnu99 -o ELFDD/NAME.elf backend/yasimavr/test/NAME.c
+python3 docs/upstream/yasimavr/check.py ELF ELFDD     # needs dd-clock dd-eeprom dd-adc dd-analog
+```
+
+| Patch | Program | Shows | Emulator | Datasheet |
+|---|---|---|---|---|
+| 0009 | `dd-clock.c` | CPU clock after reset, at 12 MHz, at a quarter, on OSC32K | 4, 12, 3 MHz, 32.768 kHz | the same, 12.5 |
+| 0010 | `dd-eeprom.c` | 10 bytes written; a load during a write | 100.7 ms; waits 10.1 ms | 10 ms per byte, table 38-8; 11.3.2 |
+| 0011 | `dd-adc.c` | CPU cycles per result of 16 samples; sample length 32; sample delay 5 | 1024; 3072; 1344 | the same, 33.3.3.4 |
+| 0012 | `dd-analog.c` | DAC 512, 1 and 1023 read by the ADC | 2048, 4, 4092 | the same, 34.3 |
+| 0013 | all of them | the chip exists; memories, registers, vectors and pins match the device pack (`e2e`, `TestDDDescription`) | | |
+
+A mode, command or bit without a model ends the run and names the register.
+
+### Clock controller of the AVR Dx
+
+`yasimavr/0009-xt-dx-clock.patch`
+
+> The Dx has another `CLKCTRL`: OSCHF with 1 to 24 MHz selected at run time,
+> new prescaler codes, OSC32K. The patch adds a class for it. Not modelled:
+> PLL, external clocks, start-up times. Auto-tune is accepted without effect.
+
+### NVM controller of the AVR Dx (EEPROM)
+
+`yasimavr/0010-xt-dx-nvm.patch`
+
+> On the Dx a command stays in `CTRLA`, and each store to the EEPROM is a write
+> of one byte. The patch models erase, write and both together, the busy flag
+> and the ready interrupt. A load from the EEPROM during a write halts the CPU
+> until the write is over. Not modelled: flash writes and multi-byte erase.
+
+### ADC of the AVR Dx
+
+`yasimavr/0011-xt-dx-adc.patch`
+
+> 12 and 10 bits, up to 128 samples, left adjustment, sample length and delay,
+> free-running without a start delay between conversions, standby. Not
+> modelled: differential mode, window comparator, event start.
+
+### DAC, references and signature row of the AVR Dx
+
+`yasimavr/0012-xt-dx-dac-vref-sigrow.patch`
+
+> The 10-bit DAC with its left-aligned register, the reference selection for
+> ADC and DAC, and the temperature sensor's calibration in the signature row.
+
+### Chip description
+
+`yasimavr/0013-avr32dd20.patch`
+
+> Memories, fuses, pins, vectors, register addresses and the builder. The
+> peripherals that have no model are left out, so an access ends the run.
+
+## Anduril: the avr32dd20's ADC runs at 3 MHz, the maximum is 2 MHz
+
+Found by reading `arch/avr32dd20.c` for the emulator. Not posted, and not seen
+to do harm: neither the emulator nor the host build models the accuracy of the
+ADC, and no light was measured.
+
+> `arch/avr32dd20.c` sets `ADC0.CTRLC = ADC_PRESC_DIV4_gc` for the voltage and
+> for the temperature. The CPU runs at 12 MHz, so CLK_ADC is 3 MHz, a period of
+> 0.33 us. The datasheet of the AVR32DD20/14 and AVR16DD20/14 gives 0.5 us as
+> the minimum (table 38-25, TCLK_ADC), so 2 MHz at most. Accuracy is not
+> specified above that. `ADC_PRESC_DIV8_gc` gives 1.5 MHz, but every result
+> takes twice as long then: 171 us instead of 85 us for the voltage with its 16
+> samples. The boot load test waits for these results, so its time changes too.
+>
+> At a quarter of the CPU clock (levels below `QUARTERSPEED_LEVEL`) CLK_ADC is
+> 0.75 MHz, which is within the limits.
+>
+> Two more values are outside the datasheet's:
+>
+> - The voltage uses the 1.024 V reference. Table 38-24 gives 1.8 V as the
+>   minimum for the specified accuracy.
+> - For the temperature sensor, 33.3.3.8 asks for an initialization delay of at
+>   least 25 us and a sample length of at least 28 us, which is 75 and 84 ADC
+>   clocks at 3 MHz. The firmware uses 32 and 32, about 11 us each.

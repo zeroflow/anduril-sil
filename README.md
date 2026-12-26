@@ -9,9 +9,9 @@ trace every time. Three targets have a suite and a plant model: the Emisar
 D3AA (`hank/emisar-d3aa`, avr32dd20), the FireflyLite X4 Stellar
 (`fireflies/lume-x1/attiny1616`, model 0461) and the Emisar D4K with the
 3-channel driver (`hank/emisar-d4k-3ch`, attiny1634, model 0151). The D4K
-runs differently: its real AVR image runs in the emulator simavr. The X4
-Stellar has both: the host build, and its AVR image in the emulator yasimavr
-(`--backend avr`). The plant closes the loop: the
+runs differently: its real AVR image runs in the emulator simavr. The D3AA
+and the X4 Stellar have both: the host build, and their AVR image in the
+emulator yasimavr (`--backend avr`). The plant closes the loop: the
 LED current the firmware commands drains a simulated cell and heats the
 light, and the firmware reads back the sagging voltage and the rising
 temperature.
@@ -26,8 +26,8 @@ Three parts:
 - **AVR backend.** For attiny1634 targets, `backend/simavr/` puts the
   unmodified AVR image and simavr into one executable with the same command
   line and bus as a host build ("AVR firmware in simavr" below). For
-  attiny1616 targets, `backend/yasimavr/` does the same with yasimavr, next to
-  the host build ("AVR firmware in yasimavr").
+  attiny1616 and avr32dd20 targets, `backend/yasimavr/` does the same with
+  yasimavr, next to the host build ("AVR firmware in yasimavr").
 - **Sim-bus.** One NDJSON frame per line over a Unix socket, in lockstep:
   the simulator grants sim time with `run`, the firmware runs exactly that
   far, reports its output changes with their sim times, and answers `done`.
@@ -39,7 +39,7 @@ Three parts:
 Background: [`docs/initial-idea.md`](docs/initial-idea.md). The changes that
 built this are under `openspec/changes/` (P1 host firmware and `asil`, P2
 plant, P3 suite and CI, P4 attiny1616 and the X4 Stellar, P5 simavr and
-the D4K, P6 yasimavr for the X4 Stellar).
+the D4K, P6 yasimavr for the X4 Stellar, P7 yasimavr for the D3AA).
 
 ## Prerequisites
 
@@ -120,7 +120,8 @@ Fixes prepared for simavr and Anduril PR #148:
 
 ## AVR firmware in yasimavr
 
-simavr has no newer AVR parts. For an attiny1616 target, `--backend avr` runs
+simavr has no newer AVR parts. For an attiny1616 or avr32dd20 target
+(X4 Stellar, D3AA), `--backend avr` runs
 the unmodified AVR image in [yasimavr](https://github.com/clesav/yasimavr)
 instead of the host build:
 
@@ -145,15 +146,34 @@ backend/yasimavr/build.sh --test        # yasimavr's own tests, with our patches
   `make e2e`.
 - `--isr-cycles` on the firmware's command line reports the length of the ADC
   interrupt in CPU cycles.
-- **What was checked** with these programs or the X4's own image, against the
-  datasheet and the instruction set manual: instruction and interrupt timing,
+- **What was checked for the attiny1616** with these programs or the X4's own
+  image, against the datasheet and the instruction set manual: instruction and interrupt timing,
   RTC and PIT, timers on their own clock, EEPROM, ports, ADC rate and
   sample settings, ADC in standby and power-down. Nothing else: yasimavr may
   have more errors in parts that no light has used yet.
+- **The avr32dd20** is not in yasimavr. Our patches 0009 to 0013 add it:
+  clock, EEPROM controller, ADC, DAC, references, signature row and the chip
+  description. The programs `dd-*.c` and the D3AA's own image check clock
+  selection, ADC rate and formats, DAC, both references, EEPROM time and the
+  halt of a load during a write, instruction and interrupt timing, and the
+  description against the device pack. **Not modelled:** PLL, external clocks,
+  flash writes, differential ADC mode, window comparator, and every
+  peripheral that the D3AA does not use. An access to one of these ends the
+  run as a `crash` that names the register and the program counter. Timers,
+  ports and RTC are yasimavr's own: modes that the D3AA does not use are not
+  checked there.
+- On the avr32dd20 a protected clock, reset or EEPROM register must be written
+  within 4 instructions of its unlock (`CCP`), as on the chip. A later write
+  ends the run too; the chip would ignore it.
+- The start of the oscillators after sleep (24 us, and 115 us from power-down)
+  is not modelled, nor is the auto-tune of the 12 MHz oscillator.
+- The D3AA runs the ADC at 3 MHz, above the datasheet's maximum of 2 MHz. The
+  emulator accepts that and stays exact
+  ([draft](docs/upstream/README.md)).
 - ADC codes for `vbat` and `temp` are set to the host model's codes, not
   derived independently.
 - Speed: the plant scenario with 107 s of sim time takes about 13 s. The whole
-  X4 suite takes about 35 s on 16 cores.
+  X4 suite takes about 35 s on 16 cores, the D3AA's 13 s.
 
 The two backends differ on purpose in what they can show. The host build is
 fast and exact in its registers, but charges code no time, except the ADC
@@ -335,8 +355,8 @@ suite/
     suite.toml          # scenarios with their flags, escape table
     scenarios/*.json    # scenario files (format above)
     golden/*.ndjson     # projected traces of the golden scenarios
-  fireflies/lume-x1/attiny1616/   # the same for the X4 Stellar, plus:
-    golden-avr/*.ndjson           # goldens of the AVR image
+    golden-avr/*.ndjson # goldens of the AVR image
+  fireflies/lume-x1/attiny1616/   # the same for the X4 Stellar
   hank/emisar-d4k-3ch/            # the same for the D4K
   known-issues.toml     # expected violations on the lock commit
   replays/*.toml        # bug replays
@@ -350,7 +370,7 @@ How to add:
   ends in a state that 5 s and `1C` do not leave, add it to `[escape]`.
 - **A golden:** set `golden = true` on the entry and run `asil check
   --update-golden`; review the new file under `golden/` and commit it (for
-  the X4 Stellar also with `--backend avr`, for `golden-avr/`). A
+  the D3AA and the X4 Stellar also with `--backend avr`, for `golden-avr/`). A
   golden holds the trace without clock and ADC registers and `sleep`, one
   line per channel per sim time. Scenarios with a plant have no golden.
   After a lock bump, `--update-golden` plus `git diff suite/` is the
@@ -372,7 +392,8 @@ How to add:
 The D3AA suite has two replays: `aux-chatter-canary` (the open aux colour
 chatter, with the hysteresis fix from fork branch
 `fix-aux-voltage-hysteresis`; also the one known issue) and
-`post-off-flash-4154e46` (upstream's post-off flash fix, reversed). The X4
+`post-off-flash-4154e46` (upstream's post-off flash fix, reversed). Both
+replay on both backends. The X4
 Stellar suite has `x1-aux-chatter-canary` (the same bug and known issue on
 0461) and `x1-sleep-voltage` (a voltage measurement that cannot finish while
 the light sleeps; it re-creates in current sources the condition that
@@ -393,7 +414,7 @@ build/asil compare --target fireflies/lume-x1/attiny1616 --out build/cmp
 It runs every scenario of the target's suite on both, without the escape
 sequence. Every channel of the golden projection must have the same values in
 the same order, with a plant only `dbg.state` and `dbg.level`. States shorter
-than `short_us` (X4: 250 us, default 200) are left out. The times may differ
+than `short_us` (X4: 250 us, D3AA: 500 us, default 200) are left out. The times may differ
 by `tolerance_ms` plus `awake_percent` of the time the CPU was awake since the
 last button change (20 ms and 5 %). For `carry_ms` (1000 ms) after a button
 change, the tolerance from right before it still holds if it is larger: what
@@ -441,6 +462,35 @@ The press at 16 s ends the battery readout, which the host build is 176.5 ms
 ahead with. The mode ends only when the click has timed out, and by then the
 host build has begun one more blink.
 
+**The D3AA does not pass yet.** Two causes are open, both for the maintainer:
+
+1. At the first level of the boot load test the light waits for an ADC result
+   that comes at any moment, so this level lasts 538 us on the host build and
+   482 us on the AVR image. `short_us` = 500 lies between and drops it on one
+   side only. This differs in every scenario except `plant-lvp`.
+2. Without noise the host build keeps the fraction of each ADC sample
+   (`xt_adc_whole_steps` in the fork's `avr32dd20.c`), the emulator rounds each
+   to a whole step. In `aux-chatter` the voltage then falls on the other side
+   of a colour threshold.
+
+With whole steps on the host build and `short_us` = 600 in a trial, all twelve
+scenarios are the same, without a listed difference:
+
+| Scenario | Largest difference | Most of the tolerance used |
+|---|---:|---:|
+| `boot` | +3.0 ms | 6 % |
+| `on-off` | +16.2 ms | 24 % |
+| `ramp-hold` | +32.6 ms | 49 % |
+| `ramp-stepped` | +24.0 ms | 35 % |
+| `turbo-2c` | +32.9 ms | 47 % |
+| `battcheck-3c` | +135.4 ms | 34 % |
+| `lockout-4c` | -9.3 ms | 20 % |
+| `aux-config-7c` | +3.0 ms | 6 % |
+| `sleep-voltage` | +17.0 ms | 26 % |
+| `aux-chatter` | -15.5 ms | 9 % |
+| `plant-lvp` | +16.6 ms | 7 % |
+| `plant-thermal` | +19.8 ms | 3 % |
+
 [`docs/hardware-checks/x4-stellar.md`](docs/hardware-checks/x4-stellar.md)
 lists bench predictions to compare with a real X4 Stellar.
 
@@ -455,12 +505,12 @@ yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
 
 - `test`: `make test`, `make test-c`, `make e2e`.
 - `sil`: `asil check` for every entry of the matrix
-  (`hank/emisar-d3aa` on the host build, `fireflies/lume-x1/attiny1616` on
-  both backends, `hank/emisar-d4k-3ch` on its AVR image). The reports are
+  (`hank/emisar-d3aa` and `fireflies/lume-x1/attiny1616` on both backends,
+  `hank/emisar-d4k-3ch` on its AVR image). The reports are
   uploaded as the artifact `sil-<target with / as ->-<backend>` and
   `summary.md` becomes the job summary, also when checks fail.
-- `compare`: `asil compare` for `fireflies/lume-x1/attiny1616`, with report and
-  job summary. A difference beyond the limits fails the workflow.
+- `compare`: `asil compare` for `fireflies/lume-x1/attiny1616` and
+  `hank/emisar-d3aa`, with report and job summary. A difference beyond the limits fails the workflow.
 
 ## Plant
 

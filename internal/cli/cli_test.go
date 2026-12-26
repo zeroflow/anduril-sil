@@ -127,10 +127,9 @@ func TestContract(t *testing.T) {
 	}{
 		{"invalid_argument", []string{"up", "a", "--backend", "qemu"}},
 		{"invalid_argument", []string{"up", "a", "--backend", "avr", "--fw", "/bin/true"}},
-		{"backend_unavailable", []string{"up", "a", "--backend", "avr"}},
+		{"backend_unavailable", []string{"up", "a", "--target", "fake", "--backend", "avr"}},
 		{"backend_unavailable", []string{"up", "a", "--target", "hank/emisar-d4k-3ch", "--backend", "host"}},
-		{"backend_unavailable", []string{"check", "--backend", "avr", "--out", t.TempDir()}},
-		{"backend_unavailable", []string{"compare", "--target", "hank/emisar-d3aa", "--out", t.TempDir()}},
+		{"backend_unavailable", []string{"check", "--target", "hank/emisar-d4k-3ch", "--backend", "host", "--out", t.TempDir()}},
 		{"backend_unavailable", []string{"compare", "--target", "hank/emisar-d4k-3ch", "--out", t.TempDir()}},
 		{"invalid_argument", []string{"compare", "--target", "fireflies/lume-x1/attiny1616"}},
 		{"invalid_argument", []string{"compare", "--out", t.TempDir()}},

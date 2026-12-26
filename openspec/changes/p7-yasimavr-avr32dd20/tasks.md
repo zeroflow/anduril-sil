@@ -35,34 +35,34 @@ its comment.
 ## 4. D3AA suite on the AVR image (sil-suite, golden-traces, bug-replays, D9)
 
 - [x] 4.1 Run process contract tests for the D3AA on AVR: handshake, click scenario, grant size, EEPROM across runs, run ends, instance. Verify that each has the outcome of the X4.
-- [ ] 4.2 Add `[avr]` to the manifest and run the suite with `--backend avr`. Verify that every default invariant passes and that the aux colour chatter is the only known issue. If an invariant needs a longer settle time, measure the state, then stop and ask.
-- [ ] 4.3 Add `ramp-stepped` with clicks mid-tick, and the 16-bit canary on four builds. Verify that the host trace is byte-identical with and without the patch, and that the AVR image visits other levels. If AVR does not show it, stop and ask.
-- [ ] 4.4 Add `sleep-voltage` with the D3AA's thresholds. Verify that the check holds on both backends.
-- [ ] 4.5 Run both replays on both backends. Verify that each passes.
+- [x] 4.2 Add `[avr]` to the manifest and run the suite with `--backend avr`. Verify that every default invariant passes and that the aux colour chatter is the only known issue. If an invariant needs a longer settle time, measure the state, then stop and ask.
+- [x] 4.3 Add `ramp-stepped` with clicks mid-tick, and the 16-bit canary on four builds. Verify that the host trace is byte-identical with and without the patch, and that the AVR image visits other levels. If AVR does not show it, stop and ask.
+- [x] 4.4 Add `sleep-voltage` with the D3AA's thresholds. Verify that the check holds on both backends.
+- [x] 4.5 Run both replays on both backends. Verify that each passes.
 
 ## 5. Comparison and host accuracy (backend-comparison, mcu-runtime, D6 to D8)
 
 Fork work happens on a local branch from `sil-host` in a separate worktree.
 
-- [ ] 5.1 Add `[compare]` with the X4's three time numbers and `short_us` = 190, and run `asil compare` for the D3AA. List every difference with its cause and compare the list with D6. If something new appears, stop and ask.
-- [ ] 5.2 Fork: reset value 0xFF of the split-mode period registers, with a C unit test. Verify that only those two channels change in the D3AA traces and that all X4 traces equal 1.1.
-- [ ] 5.3 Fork: measure the code between two load test measurements on the AVR image, explain it from the disassembly, and charge it by a hook. Verify "Two results per step", that `check-avr` reports identical images, and the four rules of D6.
-- [ ] 5.4 Move the clicks of `lockout-4c` mid-tick and outside the aux fade. Verify that states and levels keep their order, and that a start 0.15 ms and 0.3 ms later leaves the sequence as it is.
+- [x] 5.1 Add `[compare]` with the X4's three time numbers and `short_us` = 190, and run `asil compare` for the D3AA. List every difference with its cause and compare the list with D6. If something new appears, stop and ask.
+- [x] 5.2 Fork: reset value 0xFF of the split-mode period registers, with a C unit test. Verify that only those two channels change in the D3AA traces and that all X4 traces equal 1.1.
+- [x] 5.3 Fork: measure the code between two load test measurements on the AVR image, explain it from the disassembly, and charge it by a hook. Verify "Two results per step", that `check-avr` reports identical images, and the four rules of D6.
+- [x] 5.4 Move the clicks of `lockout-4c` mid-tick and outside the aux fade. Verify that states and levels keep their order, and that a start 0.15 ms and 0.3 ms later leaves the sequence as it is.
 - [ ] 5.5 **[user OK]** Present the causes, the shift per scenario and the decisions of the design's table. After approval move `anduril.lock` to the local fork commit and record the D3AA host goldens, with a table of old and new times in the commit message. Verify that a second `asil check` passes without an update and that X4 and D4K verdicts equal 1.1.
 - [ ] 5.6 Set `short_us` = 500, analyse `aux-chatter`, and enter only the exceptions the user approved. Verify that `asil compare` exits with 0, and note the used share of the tolerance per scenario in the README.
 - [ ] 5.7 Prove that the comparison finds errors. Verify that it fails with the canary patch, with the ADC interrupt time set to 0, and with the lock commit from before this group.
-- [ ] 5.8 Record `golden-avr/`, now that the scenarios are final. Verify that a second run is identical, that a build with a few added `nop` instructions still matches, and that a one-value ramp patch fails naming `reg.dac0_data`.
+- [x] 5.8 Record `golden-avr/`, now that the scenarios are final. Verify that a second run is identical, that a build with a few added `nop` instructions still matches, and that a one-value ramp patch fails naming `reg.dac0_data`.
 
 ## 6. Documents and drafts (D3, D4, D11)
 
-- [ ] 6.1 README: the D3AA's second backend, what is modelled and what is not, the unlock check, the unmodelled start times. Verify that the documented commands run as written.
-- [ ] 6.2 Update the sources in the fork's `arch/host/README.md` and model comments to the AVR32DD20's own datasheet. Verify that `make test-c` passes.
-- [ ] 6.3 Split the chip support into patches 0009 to 0013 and write the drafts in `docs/upstream/`, with `check.py` covering them. Verify that they apply in order to `4b6c7c5`, that each step builds and passes yasimavr's tests, and that no draft holds bench code. Post nothing.
-- [ ] 6.4 Update the phase table and note the ADC clock above 2 MHz as a finding. Verify that no text still says that the D3AA has one backend.
+- [x] 6.1 README: the D3AA's second backend, what is modelled and what is not, the unlock check, the unmodelled start times. Verify that the documented commands run as written.
+- [x] 6.2 Update the sources in the fork's `arch/host/README.md` and model comments to the AVR32DD20's own datasheet. Verify that `make test-c` passes.
+- [x] 6.3 Split the chip support into patches 0009 to 0013 and write the drafts in `docs/upstream/`, with `check.py` covering them. Verify that they apply in order to `4b6c7c5`, that each step builds and passes yasimavr's tests, and that no draft holds bench code. Post nothing.
+- [x] 6.4 Update the phase table and note the ADC clock above 2 MHz as a finding. Verify that no text still says that the D3AA has one backend.
 
 ## 7. CI (sil-ci, D10)
 
-- [ ] 7.1 Add the D3AA's AVR entry to the `sil` matrix and make `compare` a matrix of two. Verify with a YAML lint.
+- [x] 7.1 Add the D3AA's AVR entry to the `sil` matrix and make `compare` a matrix of two. Verify with a YAML lint.
 - [ ] 7.2 Measure emulator build, suite and comparison in a clean container with 4 CPUs. Verify that the D3AA suite on AVR stays below 5 minutes.
 
 ## 8. Integration
