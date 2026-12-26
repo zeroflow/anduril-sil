@@ -5,7 +5,11 @@
 
 TARGET ?= hank/emisar-d3aa
 
-.PHONY: asil fw fw-ubsan test-c test e2e check-avr
+# The name of an e2e test decides its CI job: names that match run in the job
+# e2e-golden (make e2e-golden), all others in the job test (make e2e-rest).
+E2E_GOLDEN = Goldens$$|Compare$$
+
+.PHONY: asil fw fw-ubsan test-c test e2e e2e-golden e2e-rest check-avr
 
 # the asil command line
 asil:
@@ -31,6 +35,13 @@ test:
 # -timeout: on a slow CI runner the set takes longer than go test's default of 10 minutes
 e2e:
 	go test -count=1 -timeout 20m ./e2e/...
+
+# the same in two parts, split by E2E_GOLDEN
+e2e-golden:
+	go test -count=1 -timeout 20m -run '$(E2E_GOLDEN)' ./e2e/...
+
+e2e-rest:
+	go test -count=1 -timeout 20m -skip '$(E2E_GOLDEN)' ./e2e/...
 
 # the AVR hex of TARGET is byte-identical between trunk and the lock commit
 check-avr:

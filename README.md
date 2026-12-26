@@ -74,6 +74,7 @@ the D4K, P6 yasimavr for the X4 Stellar, P7 yasimavr for the D3AA).
 | `make test-c` | The fork's C unit tests (runtime under ASan+UBSan) and the C codec test against `protocol/vectors/frames.tsv`, on the pinned commit. |
 | `make test` | `go vet` and the Go unit tests: codec vectors, the lockstep session and the scenario driver against the fork's fake test firmware. |
 | `make e2e` | End-to-end scenarios against the real D3AA, 0461 and D4K firmware. |
+| `make e2e-golden`, `make e2e-rest` | The same in two parts, as CI runs them: the tests whose names end in `Goldens` or `Compare`, and all others. |
 | `make check-avr` | Build `TARGET` with avr-gcc from the fork's `trunk` branch (upstream) and from the lock commit, and compare the hex files byte for byte. |
 
 The build reads the fork only through `git archive` of the pinned commit:
@@ -497,7 +498,9 @@ install the Atmel DFP, check out the emulator commits from `simavr.lock` and
 yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
 (`.github/actions/setup`).
 
-- `test`: `make test`, `make test-c`, `make e2e`.
+- `test`: `make test`, `make test-c`, `make e2e-rest`.
+- `e2e-golden`: `make e2e-golden`. The name of an e2e test decides its job
+  (`E2E_GOLDEN` in the Makefile), so every test runs in exactly one of the two.
 - `sil`: `asil check` for every entry of the matrix
   (`hank/emisar-d3aa` and `fireflies/lume-x1/attiny1616` on both backends,
   `hank/emisar-d4k-3ch` on its AVR image). The reports are

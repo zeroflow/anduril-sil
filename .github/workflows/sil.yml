@@ -1,4 +1,4 @@
-# SiL bench CI (design D11): unit and end-to-end tests, then the suite of
+# SiL bench CI (design D11): unit and end-to-end tests in two jobs, then the suite of
 # every target and backend in the matrix with its reports as artifact and job
 # summary, and the comparison of the two backends of the D3AA and the X4 Stellar.
 name: sil
@@ -21,8 +21,17 @@ jobs:
         run: make test
       - name: C unit tests and codec vectors
         run: make test-c
-      - name: End-to-end tests
-        run: make e2e
+      - name: End-to-end tests outside the golden and comparison group
+        run: make e2e-rest
+
+  # about half of the e2e time; the Makefile's E2E_GOLDEN splits the two groups
+  e2e-golden:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - name: End-to-end tests of the golden and comparison group
+        run: make e2e-golden
 
   sil:
     runs-on: ubuntu-26.04
