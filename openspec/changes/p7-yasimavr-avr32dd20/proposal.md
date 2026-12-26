@@ -26,10 +26,11 @@ errors (see What Changes).
 - **AVR goldens, replays and known issue for the D3AA,** and two scenarios the
   X4 already has: stepped ramp (with the 16-bit canary) and sleep voltage.
 - **`asil compare` for the D3AA,** in CI, with the time tolerances of P6.
-- **Two host errors corrected,** each after the user's OK:
+- **Three host errors corrected,** each after the user's OK:
   - The boot load test runs twice as fast as on the chip, because the host
     charges no time for the code between two measurements.
   - Two timer registers start at 0 instead of 0xFF.
+  - Without noise the ADC keeps fractions of a step (found by the comparison).
   **All 7 D3AA host goldens are recorded again.**
 - **Upstream drafts** for the chip support. Nothing is posted.
 

@@ -28,7 +28,7 @@ not a listed difference.
 #### Scenario: D3AA on the lock commit
 
 - **WHEN** `asil compare --target hank/emisar-d3aa --out cmp-out` runs on the lock commit
-- **THEN** the exit status is 0, with the same time tolerances as for the X4
+- **THEN** the exit status is 0, with the same time tolerances as for the X4 and no listed difference
 
 ### Requirement: What is compared
 
@@ -37,7 +37,7 @@ scenarios without a plant, and `dbg.state` and `dbg.level` for scenarios with
 one. Each channel SHALL have the same values in the same order on both
 sides. States shorter than a limit SHALL be left out on both sides: 200 us,
 unless the target's manifest sets another. The X4's manifest SHALL set 250 us, the
-D3AA's 500 us.
+D3AA's 600 us.
 
 #### Scenario: Two register writes
 
@@ -55,6 +55,12 @@ D3AA's 500 us.
 
 - **WHEN** one side has a level change that the other does not have
 - **THEN** the comparison fails and names `dbg.level` and the time of that change
+
+#### Scenario: First level of the boot load test
+
+- **GIVEN** a level at boot that lasts 538 us on the D3AA's host build and 482 us on its AVR image, because it begins at any moment of the ADC's rhythm
+- **WHEN** the traces are compared
+- **THEN** this is no difference, and the levels after it, 683 us each, are compared
 
 #### Scenario: State pushed and dropped
 

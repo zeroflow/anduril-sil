@@ -173,29 +173,26 @@ the probe, with `short_us` = 190:
 | Two period registers change to 255 only on the host, in every scenario | reset value 0 in the host model; the datasheet says 0xFF | correct the host |
 | Boot load test: each level lasts one ADC result on the host (341 us), two on AVR (682 us); everything after it is 16 to 18 ms later | the code between two measurements takes longer than one result at 3 MHz, and the host charges none | correct the host, D7 |
 | `lockout-4c`: other aux values after the press at 10.0 s | the press lies on a tick while the aux LEDs fade; the X4 had the same | move the clicks as in P6 |
-| `plant-lvp`: `dbg.state` shows a pushed state for 484 us | code time, zero on the host | `short_us` = 500, D8 |
-| `aux-chatter`: aux values from 0.47 s, and the colour at 141.2 s | probably noise around a threshold, sampled up to one tick apart; not analysed | analyse, then the user |
+| `plant-lvp`: `dbg.state` shows a pushed state for 484 us | code time, zero on the host | `short_us`, D8 |
+| `aux-chatter`: aux values from 0.47 s, and the colour at 141.2 s | host model: fractions of ADC steps (first taken for noise) | third host correction, see the outcome |
 
 `plant-thermal` agreed without a thermal rule: the largest shift was 19.8 ms, at
 71 % of its tolerance. `battcheck-3c` agreed: 135 ms at the end of its readout.
 
-**Outcome (2026-12-26).** The first three differences are gone as planned. Two
-points need the user:
+**Outcome (2026-12-26).** The first three differences are gone as planned. The
+other two had causes that the plan did not know. The user decided both:
 
-- **`aux-chatter` is not noise.** The scenario runs without ADC noise, and its
-  jitter is the same on both sides. Without noise the host keeps the fraction of
-  each sample (`xt_adc_whole_steps` = 0 in the fork's `avr32dd20.c`); the
-  emulator, like a converter, gives whole steps. With whole steps on the host, a
-  trial, every aux channel of `aux-chatter` has the values of the AVR image, no
-  time moves, and no golden channel changes. That is a further host correction,
-  so it is not made and no exception is entered.
-- **`short_us` = 500 does not work.** The first level of the load test starts
-  after a delay, at any moment of the ADC's rhythm, and lasts 538 us on the host
-  and 482 us on AVR. The limit drops it on one side. A number that fits would
-  have to lie between 538 and 682; 600 passes in a trial.
+- **`aux-chatter` was not noise.** The scenario runs without ADC noise, and its
+  jitter is the same on both sides. The host kept the fraction of each sample
+  (`xt_adc_whole_steps` = 0 in the fork's `avr32dd20.c`); a converter, and the
+  emulator, give whole steps. A third host correction sets it to 1, as for the
+  attiny1616. No time moves and no golden changes.
+- **`short_us` = 500 did not work,** it is 600. The first level of the load test
+  starts after a delay, at any moment of the ADC's rhythm, and lasts 538 us on
+  the host and 482 us on AVR. A limit between them drops it on one side only. The
+  next levels, 683 us, still count.
 
-With both, all twelve scenarios are the same without a listed difference. The
-trial also finds the canary (`ramp-stepped`) and a missing interrupt time.
+All twelve scenarios are the same without a listed difference.
 
 ### D7. Code time in the boot load test
 
@@ -215,7 +212,8 @@ and 2048 minus the interrupt gives the same steps.
 ### D8. Limits of the comparison
 
 `tolerance_ms` 20, `awake_percent` 5 and `carry_ms` 1000 as for the X4.
-`short_us` = 500 for the D3AA, because pushed states last up to 484 us there. It
+`short_us` = 600 for the D3AA (planned: 500), because pushed states last up to
+484 us there and the first load test level 538 us on the host, D6. It
 works only after D7: today the host's load test steps last 341 us and would be
 dropped on one side only. No thermal rule is planned, because the probe did not
 need one. Any further exception is the user's decision.
@@ -264,8 +262,8 @@ The plan follows the defaults. A different answer changes the tasks named.
 | Correct the boot load test in the host build; all 7 D3AA host goldens move by up to one tick more | yes | 5.3, 5.5, 5.6 |
 | Correct the timer reset values; one line leaves every D3AA host golden | yes, in the same update | 5.2, 5.5 |
 | Move the clicks of `lockout-4c` | yes, as for the X4 | 5.4 |
-| `short_us` = 500 for the D3AA | yes, after the load test is corrected | 5.6 |
-| `aux-chatter` in the comparison | list the aux channels from the first noise-caused change on, if the analysis confirms that cause | 5.6 |
+| `short_us` for the D3AA | 600; the planned 500 lies inside the first load test level | 5.6 |
+| `aux-chatter` in the comparison | no exception: the cause was the host model, corrected | 5.6 |
 | Add `ramp-stepped` and `sleep-voltage` to the D3AA suite | yes | 4.3, 4.4 |
 | Does a failed D3AA comparison fail CI | yes | 7.1 |
 

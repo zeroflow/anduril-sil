@@ -89,9 +89,11 @@ golden_tolerance_ms = 5
 settle_us = 200
 
 # short_us: states pushed on the way to another last up to 484 us here. The
-# steps of the boot load test (two ADC results, 683 us) must count.
+# first level of the boot load test lasts 538 us on the host build and 482 us on
+# the AVR image, depending on the ADC's phase: left out on both sides. The next
+# ones (two ADC results, 683 us) must count.
 [compare]
 tolerance_ms = 20
 awake_percent = 5
 carry_ms = 1000
-short_us = 500
+short_us = 600

@@ -414,7 +414,7 @@ build/asil compare --target fireflies/lume-x1/attiny1616 --out build/cmp
 It runs every scenario of the target's suite on both, without the escape
 sequence. Every channel of the golden projection must have the same values in
 the same order, with a plant only `dbg.state` and `dbg.level`. States shorter
-than `short_us` (X4: 250 us, D3AA: 500 us, default 200) are left out. The times may differ
+than `short_us` (X4: 250 us, D3AA: 600 us, default 200) are left out. The times may differ
 by `tolerance_ms` plus `awake_percent` of the time the CPU was awake since the
 last button change (20 ms and 5 %). For `carry_ms` (1000 ms) after a button
 change, the tolerance from right before it still holds if it is larger: what
@@ -462,19 +462,7 @@ The press at 16 s ends the battery readout, which the host build is 176.5 ms
 ahead with. The mode ends only when the click has timed out, and by then the
 host build has begun one more blink.
 
-**The D3AA does not pass yet.** Two causes are open, both for the maintainer:
-
-1. At the first level of the boot load test the light waits for an ADC result
-   that comes at any moment, so this level lasts 538 us on the host build and
-   482 us on the AVR image. `short_us` = 500 lies between and drops it on one
-   side only. This differs in every scenario except `plant-lvp`.
-2. Without noise the host build keeps the fraction of each ADC sample
-   (`xt_adc_whole_steps` in the fork's `avr32dd20.c`), the emulator rounds each
-   to a whole step. In `aux-chatter` the voltage then falls on the other side
-   of a colour threshold.
-
-With whole steps on the host build and `short_us` = 600 in a trial, all twelve
-scenarios are the same, without a listed difference:
+Result for the D3AA, without a listed difference:
 
 | Scenario | Largest difference | Most of the tolerance used |
 |---|---:|---:|
@@ -490,6 +478,12 @@ scenarios are the same, without a listed difference:
 | `aux-chatter` | -15.5 ms | 9 % |
 | `plant-lvp` | +16.6 ms | 7 % |
 | `plant-thermal` | +19.8 ms | 3 % |
+
+`short_us` is 600 for the D3AA. States pushed on the way to another last up to
+484 us there. The first level of the boot load test begins at any moment of the
+ADC's rhythm and lasts 538 us on the host build and 482 us on the AVR image, so
+the limit has to leave it out on both sides. The next levels last two ADC
+results, 683 us, and count.
 
 [`docs/hardware-checks/x4-stellar.md`](docs/hardware-checks/x4-stellar.md)
 lists bench predictions to compare with a real X4 Stellar.

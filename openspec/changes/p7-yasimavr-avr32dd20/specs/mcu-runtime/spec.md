@@ -91,3 +91,20 @@ the datasheet gives it.
 
 - **WHEN** the firmware writes 255 to both period registers after a reset
 - **THEN** neither backend reports an output change
+
+### Requirement: Whole ADC steps
+
+Without ADC noise, every sample of a conversion SHALL be the ideal value
+rounded to a whole number of ADC steps, before the samples are summed, on every
+MCU family.
+
+#### Scenario: Sum of 16 samples
+
+- **GIVEN** a D3AA at 3.7 V, where the ideal sample is 3441.86 steps
+- **WHEN** the ADC sums 16 samples without noise
+- **THEN** the result is 55072, 16 times 3442
+
+#### Scenario: Cell voltage near a colour threshold
+
+- **WHEN** the aux chatter scenario of the D3AA runs on both backends
+- **THEN** every aux channel has the same values in the same order
