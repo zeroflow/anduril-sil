@@ -68,8 +68,8 @@ Fork work happens on a local branch from `sil-host` in a separate worktree.
 ## 8. Integration
 
 - [x] 8.1 Run the full gate: `make test`, `make test-c`, `make e2e`, `asil check` for the five entries, `asil compare` for both lights, `openspec validate p7-yasimavr-avr32dd20 --strict`. Verify that all pass and that a second run gives identical verdicts.
-- [ ] 8.2 **[user OK]** Push `sil-host` to gitea and to the public GitHub fork. Verify that the lock commit can be fetched from the lock's URL.
-- [ ] 8.3 **[user OK]** After 8.2, merge into `claude/main` and push it. Verify that all jobs are green and that the CI verdicts equal the local ones.
+- [x] 8.2 **[user OK]** Push `sil-host` to gitea and to the public GitHub fork. Verify that the lock commit can be fetched from the lock's URL.
+- [x] 8.3 **[user OK]** After 8.2, merge into `claude/main` and push it. Verify that all jobs are green and that the CI verdicts equal the local ones.
 
 ## Workflow follow-up
 
