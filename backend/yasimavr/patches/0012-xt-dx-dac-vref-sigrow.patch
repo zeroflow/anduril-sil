@@ -1,0 +1,635 @@
+diff --git a/bindings/src/lib_arch_xt/arch_xt_dac.sip b/bindings/src/lib_arch_xt/arch_xt_dac.sip
+index 47e7a76..7cfb1e7 100644
+--- a/bindings/src/lib_arch_xt/arch_xt_dac.sip
++++ b/bindings/src/lib_arch_xt/arch_xt_dac.sip
+@@ -28,6 +28,7 @@ struct ArchXT_DACConfig {
+ 
+     reg_addr_t reg_base;
+     unsigned int vref_channel;
++    unsigned int data_bits;
+ 
+ };
+ 
+diff --git a/bindings/src/lib_arch_xt/arch_xt_misc_dx.sip b/bindings/src/lib_arch_xt/arch_xt_misc_dx.sip
+new file mode 100644
+index 0000000..33ffe23
+--- /dev/null
++++ b/bindings/src/lib_arch_xt/arch_xt_misc_dx.sip
+@@ -0,0 +1,56 @@
++/*
++ * arch_xt_misc_dx.sip
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++struct ArchXT_VREFDxConfig : public VREFConfig {
++%TypeHeaderCode
++#include "arch_xt_misc_dx.h"
++%End
++
++    reg_addr_t reg_base;
++    unsigned int channel_count;
++
++};
++
++
++class ArchXT_VREFDx : public VREF /NoDefaultCtors/ {
++%TypeHeaderCode
++#include "arch_xt_misc_dx.h"
++%End
++
++public:
++
++    ArchXT_VREFDx(const ArchXT_VREFDxConfig& /KeepReference/);
++
++};
++
++
++class ArchXT_MiscRegCtrlDx : public Peripheral /NoDefaultCtors/ {
++%TypeHeaderCode
++#include "arch_xt_misc_dx.h"
++%End
++
++public:
++
++    ArchXT_MiscRegCtrlDx(const ArchXT_MiscConfig& /KeepReference/);
++
++};
+diff --git a/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip b/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip
+index d673fb3..318c790 100644
+--- a/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip
++++ b/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip
+@@ -47,6 +47,7 @@ YASIMAVR_USING_NAMESPACE
+ %Include arch_xt_dac.sip
+ %Include arch_xt_device.sip
+ %Include arch_xt_misc.sip
++%Include arch_xt_misc_dx.sip
+ %Include arch_xt_nvm.sip
+ %Include arch_xt_nvm_dx.sip
+ %Include arch_xt_port.sip
+diff --git a/lib_arch_xt/Makefile-defs.mk b/lib_arch_xt/Makefile-defs.mk
+index a476d8c..88cfa18 100644
+--- a/lib_arch_xt/Makefile-defs.mk
++++ b/lib_arch_xt/Makefile-defs.mk
+@@ -28,6 +28,7 @@ CPP_SRCS := \
+ 	src/arch_xt_dac.cpp \
+ 	src/arch_xt_device.cpp \
+ 	src/arch_xt_misc.cpp \
++	src/arch_xt_misc_dx.cpp \
+ 	src/arch_xt_nvm.cpp \
+ 	src/arch_xt_nvm_dx.cpp \
+ 	src/arch_xt_port.cpp \
+@@ -50,6 +51,7 @@ OBJS := \
+ 	$(BUILD_DIR)/arch_xt_dac.o \
+ 	$(BUILD_DIR)/arch_xt_device.o \
+ 	$(BUILD_DIR)/arch_xt_misc.o \
++	$(BUILD_DIR)/arch_xt_misc_dx.o \
+ 	$(BUILD_DIR)/arch_xt_nvm.o \
+ 	$(BUILD_DIR)/arch_xt_nvm_dx.o \
+ 	$(BUILD_DIR)/arch_xt_port.o \
+@@ -72,6 +74,7 @@ CPP_DEPS := \
+ 	$(BUILD_DIR)/arch_xt_dac.d \
+ 	$(BUILD_DIR)/arch_xt_device.d \
+ 	$(BUILD_DIR)/arch_xt_misc.d \
++	$(BUILD_DIR)/arch_xt_misc_dx.d \
+ 	$(BUILD_DIR)/arch_xt_nvm.d \
+ 	$(BUILD_DIR)/arch_xt_nvm_dx.d \
+ 	$(BUILD_DIR)/arch_xt_port.d \
+diff --git a/lib_arch_xt/src/arch_xt_dac.cpp b/lib_arch_xt/src/arch_xt_dac.cpp
+index 26faef6..7ea9d88 100644
+--- a/lib_arch_xt/src/arch_xt_dac.cpp
++++ b/lib_arch_xt/src/arch_xt_dac.cpp
+@@ -35,6 +35,10 @@ YASIMAVR_USING_NAMESPACE
+ #define REG_ADDR(reg) \
+     reg_addr_t(m_config.reg_base + offsetof(DAC_t, reg))
+ 
++//Data register of the 10-bit version
++#define DATAL_ADDR reg_addr_t(m_config.reg_base + 2)
++#define DATAH_ADDR reg_addr_t(m_config.reg_base + 3)
++
+ 
+ ArchXT_DAC::ArchXT_DAC(int num, const ArchXT_DACConfig& config)
+ :Peripheral(AVR_IOCTL_DAC(0x30 + num))
+@@ -52,7 +56,12 @@ bool ArchXT_DAC::init(Device& device)
+     bool status = Peripheral::init(device);
+ 
+     add_ioreg(REG_ADDR(CTRLA), DAC_ENABLE_bm | DAC_OUTEN_bm | DAC_RUNSTDBY_bm);
+-    add_ioreg(REG_ADDR(DATA));
++    if (m_config.data_bits > 8) {
++        add_ioreg(DATAL_ADDR, 0xFF << (16 - m_config.data_bits));
++        add_ioreg(DATAH_ADDR);
++    } else {
++        add_ioreg(REG_ADDR(DATA));
++    }
+ 
+     m_vref_signal = dynamic_cast<DataSignal*>(get_signal(AVR_IOCTL_VREF));
+     if (m_vref_signal)
+@@ -92,16 +101,31 @@ void ArchXT_DAC::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data)
+         }
+     }
+ 
++    //With a 16-bit register, the output changes when the high byte is written
++    if (m_config.data_bits > 8 && addr == DATAL_ADDR) return;
++
+     update_output();
+ }
+ 
+ 
++/*
++ * Returns the content of the data register, as a value of 16 bits
++ */
++unsigned int ArchXT_DAC::read_data() const
++{
++    if (m_config.data_bits > 8)
++        return read_ioreg(DATAH_ADDR) << 8 | read_ioreg(DATAL_ADDR);
++    else
++        return READ_IOREG(DATA) << 8;
++}
++
++
+ void ArchXT_DAC::update_output()
+ {
+     double dac_value;
+     if (TEST_IOREG(CTRLA, DAC_ENABLE) && !m_sleeping) {
+         vardata_t vref = m_vref_signal->data(VREF::Signal_IntRefChange, m_config.vref_channel);
+-        dac_value = vref.as_double() * READ_IOREG(DATA) / 256.0;
++        dac_value = vref.as_double() * read_data() / 65536.0;
+     } else {
+         dac_value = 0.0;
+     }
+diff --git a/lib_arch_xt/src/arch_xt_dac.h b/lib_arch_xt/src/arch_xt_dac.h
+index 30df16a..9b78b32 100644
+--- a/lib_arch_xt/src/arch_xt_dac.h
++++ b/lib_arch_xt/src/arch_xt_dac.h
+@@ -41,6 +41,8 @@ struct ArchXT_DACConfig {
+     reg_addr_t reg_base;
+     /// Channel index for the internal voltage reference
+     unsigned int vref_channel;
++    /// Resolution in bits: 8, or 10 with the data left-aligned in a 16-bit register
++    unsigned int data_bits = 8;
+ 
+ };
+ 
+@@ -79,6 +81,7 @@ private:
+     BoundFunctionSignalHook<ArchXT_DAC> m_vref_hook;
+     bool m_sleeping;
+ 
++    unsigned int read_data() const;
+     void update_output();
+     void vref_sig_raised(const signal_data_t& sigdata, int hooktag);
+ 
+diff --git a/lib_arch_xt/src/arch_xt_misc_dx.cpp b/lib_arch_xt/src/arch_xt_misc_dx.cpp
+new file mode 100644
+index 0000000..1ac62e4
+--- /dev/null
++++ b/lib_arch_xt/src/arch_xt_misc_dx.cpp
+@@ -0,0 +1,160 @@
++/*
++ * arch_xt_misc_dx.cpp
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++#include "arch_xt_misc_dx.h"
++#include "arch_xt_device.h"
++#include "arch_xt_dx_utils.h"
++#include <cstring>
++
++YASIMAVR_USING_NAMESPACE
++
++
++//=======================================================================================
++//Voltage references (AVR32DD20/14 AVR16DD20/14 datasheet, 21.5)
++
++static const uint8_t VREF_REFSEL_gm   = 0x07;
++static const uint8_t VREF_ALWAYSON_bm = 0x80;
++
++static const struct {
++    VREF::Source source;
++    double level;
++} REFERENCES[] = {
++    { VREF::Source_Bandgap, 1.024 },
++    { VREF::Source_Bandgap, 2.048 },
++    { VREF::Source_Bandgap, 4.096 },
++    { VREF::Source_Bandgap, 2.5 },
++    { VREF::Source_VCC, 0.0 },              //reserved
++    { VREF::Source_AVCC, 0.0 },             //VDD
++    { VREF::Source_AREF, 0.0 },             //VREFA
++    { VREF::Source_VCC, 0.0 },              //reserved
++};
++
++
++ArchXT_VREFDx::ArchXT_VREFDx(const ArchXT_VREFDxConfig& config)
++:VREF(config, config.channel_count)
++,m_vref_config(config)
++{}
++
++
++bool ArchXT_VREFDx::init(Device& device)
++{
++    bool status = VREF::init(device);
++    for (unsigned int i = 0; i < m_vref_config.channel_count; ++i)
++        add_ioreg(m_vref_config.reg_base + 2 * i);
++    return status;
++}
++
++
++void ArchXT_VREFDx::reset(int)
++{
++    for (unsigned int i = 0; i < m_vref_config.channel_count; ++i)
++        set_reference(i, REFERENCES[0].source, REFERENCES[0].level);
++}
++
++
++void ArchXT_VREFDx::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data)
++{
++    static const char* const REG_NAMES[] = { "VREF.ADC0REF", "VREF.DAC0REF", "VREF.ACREF" };
++    unsigned int channel = (addr - m_vref_config.reg_base) / 2;
++    uint8_t sel = data.value & VREF_REFSEL_gm;
++    if ((data.value & ~(VREF_REFSEL_gm | VREF_ALWAYSON_bm)) || REFERENCES[sel].source == VREF::Source_VCC)
++        crash_unsupported(*device(), REG_NAMES[channel], data.value);
++    else
++        set_reference(channel, REFERENCES[sel].source, REFERENCES[sel].level);
++}
++
++
++//=======================================================================================
++//Signature row (same datasheet, 8.6)
++
++//CPU register, at the same address in the whole XT architecture
++static const reg_addr_t CCP = 0x34;
++
++static const int SIGROW_SIZE = 32;
++static const int DEVICEID_SIZE = 3;
++static const int TEMPSENSE = 0x04;          //2 words
++static const int SERNUM = 0x10;             //16 bytes
++
++
++ArchXT_MiscRegCtrlDx::ArchXT_MiscRegCtrlDx(const ArchXT_MiscConfig& config)
++:Peripheral("MISC")
++,m_config(config)
++,m_sigrow{}
++{}
++
++
++bool ArchXT_MiscRegCtrlDx::init(Device& device)
++{
++    bool status = Peripheral::init(device);
++
++    add_ioreg(CCP);
++    for (unsigned int i = 0; i < m_config.gpior_count; ++i)
++        add_ioreg(m_config.reg_base_gpior + i);
++    add_ioreg(m_config.reg_revid, 0xFF, IORegister::RO);
++
++    for (int i = 0; i < SIGROW_SIZE; ++i) {
++        if (i < DEVICEID_SIZE || (i >= TEMPSENSE && i < TEMPSENSE + 4) || i >= SERNUM)
++            add_ioreg(m_config.reg_base_sigrow + i, 0xFF, IORegister::RO);
++    }
++
++    return status;
++}
++
++
++void ArchXT_MiscRegCtrlDx::reset(int)
++{
++    write_ioreg(m_config.reg_revid, MCU_REVID);
++}
++
++
++bool ArchXT_MiscRegCtrlDx::ctlreq(ctlreq_id_t req, ctlreq_data_t* data)
++{
++    if (req == AVR_CTLREQ_WRITE_SIGROW) {
++        std::memcpy(m_sigrow, data->data.as_ptr<void>(), SIGROW_DATA_SIZE);
++        return true;
++    }
++    return false;
++}
++
++
++uint8_t ArchXT_MiscRegCtrlDx::ioreg_read_handler(reg_addr_t addr, uint8_t value)
++{
++    int ofs = addr - m_config.reg_base_sigrow;
++    if (ofs < 0 || ofs >= SIGROW_SIZE) return value;
++
++    //As any non-volatile memory, it cannot be read during an operation of the NVM
++    //controller, which then halts the CPU
++    NVM_request_t nvm_req = { .kind = 1, .nvm = -1, .addr = 0, .data = 0, .result = 0 };
++    ctlreq_data_t d = { .data = &nvm_req };
++    device()->ctlreq(AVR_IOCTL_NVM, AVR_CTLREQ_NVM_REQUEST, &d);
++
++    return ofs < DEVICEID_SIZE ? (m_config.dev_id >> (8 * ofs)) & 0xFF : m_sigrow[ofs - DEVICEID_SIZE];
++}
++
++
++void ArchXT_MiscRegCtrlDx::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t&)
++{
++    //The Configuration Change Protection has no effect. The register reads as zero.
++    if (addr == CCP)
++        write_ioreg(addr, 0x00);
++}
+diff --git a/lib_arch_xt/src/arch_xt_misc_dx.h b/lib_arch_xt/src/arch_xt_misc_dx.h
+new file mode 100644
+index 0000000..0f8b7ca
+--- /dev/null
++++ b/lib_arch_xt/src/arch_xt_misc_dx.h
+@@ -0,0 +1,110 @@
++/*
++ * arch_xt_misc_dx.h
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++#ifndef __YASIMAVR_XT_MISC_DX_H__
++#define __YASIMAVR_XT_MISC_DX_H__
++
++#include "arch_xt_globals.h"
++#include "arch_xt_misc.h"
++#include "ioctrl_common/sim_vref.h"
++
++YASIMAVR_BEGIN_NAMESPACE
++
++
++//=======================================================================================
++
++/**
++   \brief Configuration structure for ArchXT_VREFDx.
++ */
++struct ArchXT_VREFDxConfig : public VREFConfig {
++
++    /// Base address for the peripheral I/O registers
++    reg_addr_t reg_base;
++    /// Number of channels: 1 for ADC0REF, 2 with DAC0REF, 3 with ACREF
++    unsigned int channel_count;
++
++};
++
++/**
++   \brief Implementation of the voltage reference controller of the AVR DD series.
++
++   Each channel has a register of its own, with the same selection of references.
++
++   __Limitations__:
++   - ALWAYSON has no effect, the references are always stable.
++   - A reserved selection crashes the device.
++ */
++class AVR_ARCHXT_PUBLIC_API ArchXT_VREFDx : public VREF {
++
++public:
++
++    explicit ArchXT_VREFDx(const ArchXT_VREFDxConfig& config);
++
++    virtual bool init(Device&) override;
++    virtual void reset(int flags) override;
++    virtual void ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data) override;
++
++private:
++
++    const ArchXT_VREFDxConfig& m_vref_config;
++
++};
++
++
++//=======================================================================================
++
++/**
++   \brief Implementation of a controller for misc registers of the AVR DD series
++
++   As ArchXT_MiscRegCtrl, but with the signature row of this series: 16-bit calibration
++   values of the temperature sensor, and a longer serial number.
++
++   __CTLREQs supported__ :
++   - AVR_CTLREQ_WRITE_SIGROW : writes data to the signature row, from the byte after the
++     device ID on. The size of the data must be SIGROW_DATA_SIZE.
++ */
++class AVR_ARCHXT_PUBLIC_API ArchXT_MiscRegCtrlDx : public Peripheral {
++
++public:
++
++    static const unsigned int SIGROW_DATA_SIZE = 29;
++
++    explicit ArchXT_MiscRegCtrlDx(const ArchXT_MiscConfig& config);
++
++    virtual bool init(Device& device) override;
++    virtual void reset(int flags) override;
++    virtual bool ctlreq(ctlreq_id_t req, ctlreq_data_t* data) override;
++    virtual uint8_t ioreg_read_handler(reg_addr_t addr, uint8_t value) override;
++    virtual void ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data) override;
++
++private:
++
++    const ArchXT_MiscConfig& m_config;
++    uint8_t m_sigrow[SIGROW_DATA_SIZE];
++
++};
++
++
++YASIMAVR_END_NAMESPACE
++
++#endif //__YASIMAVR_XT_MISC_DX_H__
+diff --git a/py/yasimavr/device_library/builders/_builders_arch_xt.py b/py/yasimavr/device_library/builders/_builders_arch_xt.py
+index baed704..a8027e8 100644
+--- a/py/yasimavr/device_library/builders/_builders_arch_xt.py
++++ b/py/yasimavr/device_library/builders/_builders_arch_xt.py
+@@ -440,6 +440,14 @@ def _get_nvmctrl_dx_builder():
+     cfg_builder = PeripheralConfigBuilder(_archlib.ArchXT_NVMDxConfig)
+     return PeripheralBuilder(_archlib.ArchXT_NVMDx, cfg_builder)
+ 
++def _get_misc_dx_builder():
++    cfg_builder = PeripheralConfigBuilder(_archlib.ArchXT_MiscConfig)
++    return PeripheralBuilder(_archlib.ArchXT_MiscRegCtrlDx, cfg_builder)
++
++def _get_vref_dx_builder():
++    cfg_builder = PeripheralConfigBuilder(_archlib.ArchXT_VREFDxConfig)
++    return PeripheralBuilder(_archlib.ArchXT_VREFDx, cfg_builder)
++
+ def _adc_dx_convertor(cfg, attr, yml_val, per_desc):
+     _generic_adc_convertor(cfg, attr, yml_val, per_desc)
+     if attr == 'channels':
+@@ -456,6 +464,8 @@ def _get_adc_dx_builder():
+     cfg_builder = PeripheralConfigBuilder(_archlib.ArchXT_ADCDxConfig, _adc_dx_convertor)
+     return IndexedPeripheralBuilder(_archlib.ArchXT_ADCDx, cfg_builder)
+ 
++_get_dac_dx_builder = _get_dac_builder
++
+ 
+ #========================================================================================
+ 
+@@ -474,6 +484,7 @@ class XT_DeviceBuilder(DeviceBuilder):
+         'NVMCTRL': _get_nvmctrl_builder,
+         'NVMCTRL_DX': _get_nvmctrl_dx_builder,
+         'MISC': _get_misc_builder,
++        'MISC_DX': _get_misc_dx_builder,
+         'PORT': _get_port_builder,
+         'PORTMUX_mega0': _get_portmux_builder,
+         'PORTMUX_tiny': _get_portmux_builder,
+@@ -482,11 +493,13 @@ class XT_DeviceBuilder(DeviceBuilder):
+         'TCB': _get_tcb_builder,
+         'TCD': _get_tcd_builder,
+         'VREF': _get_vref_builder,
++        'VREF_DX': _get_vref_dx_builder,
+         'ADC': _get_adc_builder,
+         'ADC2': _get_adc2_builder,
+         'ADC_DX': _get_adc_dx_builder,
+         'ACP': _get_acp_builder,
+         'DAC': _get_dac_builder,
++        'DAC_DX': _get_dac_dx_builder,
+         'USART': _get_usart_builder,
+         'SPI': _get_spi_builder,
+         'TWI': _get_twi_builder,
+diff --git a/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml b/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml
+index 1a2c7e4..c0bdb70 100644
+--- a/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml
++++ b/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml
+@@ -107,6 +107,79 @@ NVMCTRL_DX:
+         eeprom_erase_delay: 10000
+         eeprom_erase_write_delay: 10070
+ 
++#========================================================================================
++MISC_DX:
++    registers:
++        - name: GPIOR0
++          address: 0x001C
++
++        - name: GPIOR1
++          address: 0x001D
++
++        - name: GPIOR2
++          address: 0x001E
++
++        - name: GPIOR3
++          address: 0x001F
++
++        - name: REVID
++          address: 0x0F01
++
++        - name: DEVID
++          address: 0x1100
++          readonly: true
++          kind: ARRAY
++          size: 3
++
++        - name: TEMPSENSE0
++          address: 0x1104
++          readonly: true
++          size: 2
++          kind: INT
++
++        - name: TEMPSENSE1
++          address: 0x1106
++          readonly: true
++          size: 2
++          kind: INT
++
++        - name: SERNUM
++          address: 0x1110
++          readonly: true
++          kind: ARRAY
++          size: 16
++
++    config:
++        reg_base_gpior: 0x1C
++        gpior_count: 4
++        reg_base_sigrow: 0x1100
++        reg_revid: 0x0F01
++        dev_id:
++
++#========================================================================================
++VREF_DX:
++    registers:
++        - name: ADC0REF
++          offset: 0x00
++          fields: &vref_fields
++            REFSEL:
++                kind: ENUM
++                LSB: 0
++                MSB: 2
++                values: { 0x00: 1V024, 0x01: 2V048, 0x02: 4V096, 0x03: 2V500, 0x05: VDD, 0x06: VREFA }
++            ALWAYSON: { kind: BIT, pos: 7 }
++
++        - name: DAC0REF
++          offset: 0x02
++          fields: *vref_fields
++
++    config:
++        channel_count: 2
++        #Transfer function of the temperature sensor for a reference of 2.048V, with the
++        #calibration values 1024 and 2048 : T(K) = (2048 - result) * 1024 / 4096
++        temp_cal_25C: 0.427700
++        temp_cal_coef: -0.002
++
+ #========================================================================================
+ ADC_DX:
+     registers:
+@@ -185,3 +258,21 @@ ADC_DX:
+     config:
+         iv_resready: ADC0_RESRDY
+ 
++#========================================================================================
++DAC_DX:
++    registers:
++        - name: CTRLA
++          offset: 0x00
++          fields:
++            ENABLE: { kind: BIT, pos: 0, one: enabled, zero: disabled }
++            OUTEN: { kind: BIT, pos: 6, one: enabled, zero: disabled, supported: no }
++            RUNSTBY: { kind: BIT, pos: 7, one: enabled, zero: disabled }
++
++        - name: DATA
++          offset: 0x02
++          size: 2
++          fields:
++            DATA: { kind: INT, LSB: 6, MSB: 15 }
++
++    config:
++        data_bits: 10

@@ -131,8 +131,8 @@ build of the same target.
 The build SHALL take the MCU from the target's own configuration. The MCU
 SHALL select the backend: the host build with that MCU's device header,
 register model and defines for the avr32dd20 and the attiny1616, the AVR
-emulator for the attiny1634. For the attiny1616 the build SHALL also offer
-the AVR emulator, on request. The build record SHALL name the backend. A
+emulator for the attiny1634. For the attiny1616 and the avr32dd20 the build
+SHALL also offer the AVR emulator, on request. The build record SHALL name the backend. A
 target whose MCU has no backend, or not the requested one, SHALL fail before
 compiling, naming the MCU.
 
@@ -163,8 +163,8 @@ compiling, naming the MCU.
 
 #### Scenario: Backend not available
 
-- **WHEN** the AVR backend is requested for `hank/emisar-d3aa`
-- **THEN** the build fails with a message naming `avr32dd20`, and produces no executable
+- **WHEN** the host backend is requested for `hank/emisar-d4k-3ch`
+- **THEN** the build fails with a message naming `attiny1634`, and produces no executable
 
 #### Scenario: Device header missing
 
@@ -176,3 +176,8 @@ compiling, naming the MCU.
 
 - **WHEN** the 0461 target is built with avr-gcc from upstream `trunk` and from the lock commit
 - **THEN** both `.hex` files are byte-identical
+
+#### Scenario: Both backends of the D3AA
+
+- **WHEN** the build runs for `hank/emisar-d3aa` without a backend and then with the AVR backend
+- **THEN** both executables exist side by side, the first is the host build, and each build record names its backend

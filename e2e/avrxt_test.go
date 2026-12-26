@@ -28,10 +28,22 @@ func xtProgram(t *testing.T, name string, endMs int64, opt scenario.Options) run
 	return exe(t, fwtest.Firmware(t, "yasimavr-test/"+name, false), sc, opt)
 }
 
-// phases returns the time at which PORTB takes each value.
-func phases(r run) map[int]int64 {
+// dd is the prefix of a test program built for the avr32dd20.
+const dd = "avr32dd20/"
+
+// phaseReg is the register that the test programs' PHASE() writes
+// (backend/yasimavr/test/test.h).
+func phaseReg(prog string) string {
+	if strings.HasPrefix(prog, dd) {
+		return "reg.tca0_split_lper"
+	}
+	return "reg.portb_out"
+}
+
+// phases returns the time at which the test program prog began each phase.
+func phases(r run, prog string) map[int]int64 {
 	at := map[int]int64{}
-	ts, vs := times(r, "reg.portb_out")
+	ts, vs := times(r, phaseReg(prog))
 	for i := range ts {
 		at[int(vs[i])] = ts[i]
 	}
@@ -48,10 +60,13 @@ func between(ts []int64, from, to int64) (in []int64) {
 	return in
 }
 
-// "Periodic interrupt", "Shorter period".
-func TestXTPeriodicInterrupt(t *testing.T) {
-	r := xtProgram(t, "pit", 6000, scenario.Options{})
-	at := phases(r)
+// "Periodic interrupt", "Shorter period", "Periodic interrupt on the avr32dd20".
+func TestXTPeriodicInterrupt(t *testing.T)   { periodicInterrupt(t, "pit") }
+func TestXTDDPeriodicInterrupt(t *testing.T) { periodicInterrupt(t, dd+"pit") }
+
+func periodicInterrupt(t *testing.T, prog string) {
+	r := xtProgram(t, prog, 6000, scenario.Options{})
+	at := phases(r, prog)
 	ticks, _ := times(r, "reg.porta_out")
 	if len(at) != 5 {
 		t.Fatalf("phases %v (%d ticks), want 5", at, len(ticks))
@@ -115,6 +130,21 @@ func TestXTTCB(t *testing.T) {
 // "Cycle counts": the numbers of the AVR instruction set manual
 // (DS40002198) for AVRxt with internal SRAM.
 func TestXTCycles(t *testing.T) {
+	_, vs := times(xtProgram(t, "cycles", 20, scenario.Options{}), "reg.tca0_single_perbuf")
+	cycles(t, vs)
+}
+
+func TestXTDDCycles(t *testing.T) {
+	r := xtProgram(t, dd+"cycles", 20, scenario.Options{})
+	var vs []float64
+	for _, c := range ddResults(r) {
+		vs = append(vs, float64(c))
+	}
+	cycles(t, vs)
+}
+
+func cycles(t *testing.T, vs []float64) {
+	t.Helper()
 	want := []struct {
 		name   string
 		cycles int
@@ -122,7 +152,6 @@ func TestXTCycles(t *testing.T) {
 		{"push", 1}, {"pop", 2}, {"st X", 1}, {"st Z+", 1}, {"std", 1}, {"ld", 2}, {"ldd", 2}, {"sts", 2}, {"lds", 3},
 		{"sbi", 1}, {"cbi", 1}, {"rcall", 2}, {"call", 3}, {"icall", 2}, {"ret", 4}, {"reti", 4}, {"lpm", 3},
 	}
-	_, vs := times(xtProgram(t, "cycles", 20, scenario.Options{}), "reg.tca0_single_perbuf")
 	if len(vs) != len(want)+2 {
 		t.Fatalf("%d results, want %d: %v", len(vs), len(want)+2, vs)
 	}
@@ -144,7 +173,7 @@ func TestXTCycles(t *testing.T) {
 // "Conversion rate", and the ADC in sleep: CPU cycles at 10 MHz per result.
 func TestXTADC(t *testing.T) {
 	r := xtProgram(t, "adc", 2000, scenario.Options{})
-	at := phases(r)
+	at := phases(r, "adc")
 	ticks, _ := times(r, "reg.porta_out")
 	if len(at) != 7 {
 		t.Fatalf("phases %v, want 7", at)
@@ -215,8 +244,10 @@ func TestXTRunEnds(t *testing.T) {
 // interrupt (fork, arch/host/mcu/attiny1616.c), here from the AVR image.
 // By the disassembly 104 cycles of code, 2 to store the program counter and
 // 3 for the jmp in the vector table.
-func TestX4InterruptCycles(t *testing.T) {
-	r := exe(t, fwtest.Firmware(t, x4avr, false), presses(9000, 6000, 100), scenario.Options{Args: []string{"--isr-cycles"}})
+func TestX4InterruptCycles(t *testing.T) { interruptCycles(t, x4avr, 109) }
+
+func interruptCycles(t *testing.T, fw string, want float64) {
+	r := exe(t, fwtest.Firmware(t, fw, false), presses(9000, 6000, 100), scenario.Options{Args: []string{"--isr-cycles"}})
 	n := map[float64]int{}
 	for _, l := range series(r.lines, "dbg.adc_isr_cycles") {
 		if l.T > 6500*ms {
@@ -228,14 +259,16 @@ func TestX4InterruptCycles(t *testing.T) {
 		n[r.state(9000 * ms)["dbg.adc_isr_cycles"]] = 1
 	}
 	common := slices.MaxFunc(slices.Collect(maps.Keys(n)), func(a, b float64) int { return n[a] - n[b] })
-	if math.Abs(common-109) > 2 {
-		t.Errorf("the ADC interrupt takes %v cycles, want 109 within 2", common)
+	if math.Abs(common-want) > 2 {
+		t.Errorf("the ADC interrupt takes %v cycles, want %v within 2", common, want)
 	}
 }
 
 // "Same image for the X4", build record.
-func TestX4AVRImage(t *testing.T) {
-	dir := filepath.Dir(fwtest.Firmware(t, x4avr, false))
+func TestX4AVRImage(t *testing.T) { avrImage(t, x4) }
+
+func avrImage(t *testing.T, light string) {
+	dir := filepath.Dir(fwtest.Firmware(t, light+"@avr", false))
 	img := hexImage(t, dir)
 	bin, err := os.ReadFile(filepath.Join(dir, "avr.bin"))
 	if err != nil || len(img) < 8000 || !bytes.Equal(bin, img) {
@@ -246,13 +279,13 @@ func TestX4AVRImage(t *testing.T) {
 		t.Errorf("avr.elf does not hold the image (%v)", err)
 	}
 	rec, _ := os.ReadFile(filepath.Join(dir, "build-record.txt"))
-	for _, want := range []string{"target " + x4, "commit " + lockCommit(t), "backend yasimavr", "yasimavr 4b6c7c5",
+	for _, want := range []string{"target " + light, "commit " + lockCommit(t), "backend yasimavr", "yasimavr 4b6c7c5",
 		"yasimavr-patch 0001-rtc-schedule-counters.patch sha256:", "avr-gcc "} {
 		if !strings.Contains("\n"+string(rec), "\n"+want) {
 			t.Errorf("build record lacks %q:\n%s", want, rec)
 		}
 	}
-	host := filepath.Dir(fwtest.Firmware(t, x4, false))
+	host := filepath.Dir(fwtest.Firmware(t, light, false))
 	if host+"@avr" != dir {
 		t.Errorf("host build in %s, AVR image in %s", host, dir)
 	}
@@ -263,8 +296,8 @@ func TestX4AVRImage(t *testing.T) {
 
 // "Backend not available", "Option without a meaning".
 func TestX4AVRRefused(t *testing.T) {
-	if _, se, err := buildFW(t, target, "--backend", "avr"); err == nil || !strings.Contains(se, "avr32dd20") {
-		t.Errorf("D3AA with avr: %v, %q", err, se)
+	if _, se, err := buildFW(t, d4k, "--backend", "host"); err == nil || !strings.Contains(se, "attiny1634") {
+		t.Errorf("D4K with host: %v, %q", err, se)
 	}
 	if _, se, err := buildFW(t, x4, "--backend", "avr", "--ubsan"); err == nil || !strings.Contains(se, "exists for host builds only") {
 		t.Errorf("--ubsan: %v, %q", err, se)
@@ -273,8 +306,10 @@ func TestX4AVRRefused(t *testing.T) {
 }
 
 // "X4 in the emulator": run, grant size, two equal runs.
-func TestX4AVRClick(t *testing.T) {
-	fw := fwtest.Firmware(t, x4avr, false)
+func TestX4AVRClick(t *testing.T) { avrClick(t, x4avr) }
+
+func avrClick(t *testing.T, light string) {
+	fw := fwtest.Firmware(t, light, false)
 	sc := presses(12000, 6000, 100, 1900, 100)
 	r := exe(t, fw, sc, scenario.Options{})
 	if r.end.Reason != "bye" || r.end.Status != 0 {
@@ -294,8 +329,10 @@ func TestX4AVRClick(t *testing.T) {
 }
 
 // "Configuration survives", as for the D4K.
-func TestX4AVREEPROM(t *testing.T) {
-	fw := fwtest.Firmware(t, x4avr, false)
+func TestX4AVREEPROM(t *testing.T) { avrEEPROM(t, x4avr) }
+
+func avrEEPROM(t *testing.T, light string) {
+	fw := fwtest.Firmware(t, light, false)
 	ee := filepath.Join(t.TempDir(), "ee")
 	momentary := func(r run) bool {
 		return slices.ContainsFunc(r.lines, func(l scenario.Line) bool { return l.S == "momentary_state" })
@@ -317,12 +354,21 @@ func TestX4AVREEPROM(t *testing.T) {
 // report the firmware's readings, so both backends run a build that copies
 // them to an unused timer register.
 func TestX4Readings(t *testing.T) {
-	src := filepath.Join(filepath.Dir(fwtest.Firmware(t, x4, false)), "src", "fsm", "adc.c")
+	readings(t, x4, "TCA0.SINGLE.CMP2BUF = (uint16_t)temperature << 8 | voltage;", func(s map[string]float64) (v, c float64) {
+		both := int(s["reg.tca0_single_cmp2buf"])
+		return float64(both & 255), float64(both >> 8)
+	}, []float64{2.8, 2.9, 3.3, 3.7, 4.2})
+}
+
+// readings compares what both backends of a light read. The statement stores
+// the firmware's voltage and temperature in registers, get reads them there.
+func readings(t *testing.T, light, stmt string, get func(map[string]float64) (v, c float64), volts []float64) {
+	src := filepath.Join(filepath.Dir(fwtest.Firmware(t, light, false)), "src", "fsm", "adc.c")
 	text, err := os.ReadFile(src)
 	if err != nil {
 		t.Fatal(err)
 	}
-	const cp = "+    TCA0.SINGLE.CMP2BUF = (uint16_t)temperature << 8 | voltage;\n"
+	cp := "+    " + stmt + "\n"
 	patch := "--- a/fsm/adc.c\n+++ b/fsm/adc.c\n"
 	for i, l := range lines(string(text)) {
 		// after the statement that stores the reading
@@ -337,19 +383,18 @@ func TestX4Readings(t *testing.T) {
 	if n := strings.Count(patch, cp); n != 2 {
 		t.Fatalf("%d places that store a reading in %s, want 2", n, src)
 	}
-	fw := bothPatched(t, patch)
+	fw := bothPatched(t, light, patch)
 	read := func(b string, vbat, temp float64) (v, c float64) {
 		sc := presses(20000, 1500, 60) // lit at a low level
 		sc.Initial[0].V, sc.Initial[1].V = vbat, temp
 		s := exe(t, fw[b], sc, scenario.Options{}).state(20000 * ms)
-		both := int(s["reg.tca0_single_cmp2buf"])
-		v, c = float64(both&255), float64(both>>8)
+		v, c = get(s)
 		if b == "avr" && (v != s["dbg.voltage"] || c != s["dbg.temperature"]) {
 			t.Errorf("the firmware has %v and %v, dbg.* say %v and %v", v, c, s["dbg.voltage"], s["dbg.temperature"])
 		}
 		return v, c
 	}
-	for _, v := range []float64{2.8, 2.9, 3.3, 3.7, 4.2} {
+	for _, v := range volts {
 		h, _ := read("host", v, 25)
 		a, _ := read("avr", v, 25)
 		t.Logf("%.1f V: host %v, avr %v (steps of 20 mV)", v, h, a)
@@ -389,7 +434,7 @@ func TestX4ADCCodes(t *testing.T) {
 	if strings.Count(patch, "@@ -") != 1 {
 		t.Fatalf("not one place that smooths the reading in %s", src)
 	}
-	fw := bothPatched(t, patch)
+	fw := bothPatched(t, x4, patch)
 	for _, v := range []float64{2.9, 3.61, 3.65, 3.69, 3.7, 3.71, 4.15} {
 		code := map[string]float64{}
 		for b, bin := range fw {
@@ -404,16 +449,16 @@ func TestX4ADCCodes(t *testing.T) {
 	}
 }
 
-// the X4 with a patch, on both backends
-func bothPatched(t *testing.T, patch string) map[string]string {
+// a light with a patch, on both backends
+func bothPatched(t *testing.T, light, patch string) map[string]string {
 	t.Helper()
-	file := filepath.Join(t.TempDir(), "x4.patch")
+	file := filepath.Join(t.TempDir(), "light.patch")
 	if err := os.WriteFile(file, []byte(patch), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	fw := map[string]string{}
 	for _, b := range []string{"host", "avr"} {
-		bin, se, err := buildFW(t, x4, "--backend", b, "--patch", file)
+		bin, se, err := buildFW(t, light, "--backend", b, "--patch", file)
 		if err != nil {
 			t.Fatalf("%v: %s", err, se)
 		}
@@ -425,7 +470,9 @@ func bothPatched(t *testing.T, patch string) map[string]string {
 
 // asil-cli "Backend selection"; asil-instance "Change the backend"; the
 // instance of "X4 in the emulator".
-func TestX4Backends(t *testing.T) {
+func TestX4Backends(t *testing.T) { backends(t, x4) }
+
+func backends(t *testing.T, light string) {
 	isolateAsil(t)
 	file := filepath.Join(t.TempDir(), "click.json")
 	if err := os.WriteFile(file, []byte(`{"initial":[{"ch":"vbat","v":3.7},{"ch":"temp","v":25},{"ch":"button","v":0}],
@@ -439,21 +486,21 @@ func TestX4Backends(t *testing.T) {
 		backend string
 		args    []string
 	}{
-		{"host", []string{"--target", x4}},
-		{"avr", []string{"--target", x4, "--backend", "avr"}},
+		{"host", []string{"--target", light}},
+		{"avr", []string{"--target", light, "--backend", "avr"}},
 		{"avr", []string{"--target", d4k}},
 	} {
 		if v := runWith(0, c.args...); v["backend"] != c.backend {
 			t.Errorf("run %v: backend %v, want %s", c.args, v["backend"], c.backend)
 		}
 	}
-	if c := errOf(runWith(1, "--target", target, "--backend", "avr")); c != "backend_unavailable" {
-		t.Errorf("D3AA with avr: %s", c)
+	if c := errOf(runWith(1, "--target", d4k, "--backend", "host")); c != "backend_unavailable" {
+		t.Errorf("D4K with host: %s", c)
 	}
 
 	// 10H on the host build leaves the Simple UI; 5C from off starts
 	// momentary mode only in the Advanced UI, here on the AVR image
-	up := Up(t, "a", "--manual", "--target", x4, "--plant", "none")
+	up := Up(t, "a", "--manual", "--target", light, "--plant", "none")
 	if up["backend"] != "host" {
 		t.Errorf("up: %v", up)
 	}
@@ -461,7 +508,7 @@ func TestX4Backends(t *testing.T) {
 		Asil(t, 0, append(c, "-i", "a")...)
 	}
 	Down(t, "a")
-	up = Up(t, "a", "--manual", "--target", x4, "--plant", "none", "--backend", "avr")
+	up = Up(t, "a", "--manual", "--target", light, "--plant", "none", "--backend", "avr")
 	w := StartWatch(t, "a")
 	for _, c := range [][]string{{"step", "2s"}, {"press", "5C"}, {"step", "2s"}} {
 		Asil(t, 0, append(c, "-i", "a")...)

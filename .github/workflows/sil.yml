@@ -1,6 +1,6 @@
 # SiL bench CI (design D11): unit and end-to-end tests, then the suite of
 # every target and backend in the matrix with its reports as artifact and job
-# summary, and the comparison of the two backends of the X4 Stellar.
+# summary, and the comparison of the two backends of the D3AA and the X4 Stellar.
 name: sil
 
 on:
@@ -31,6 +31,7 @@ jobs:
       matrix:
         include:
           - { target: hank/emisar-d3aa, backend: host }
+          - { target: hank/emisar-d3aa, backend: avr }
           - { target: fireflies/lume-x1/attiny1616, backend: host }
           - { target: fireflies/lume-x1/attiny1616, backend: avr }
           - { target: hank/emisar-d4k-3ch, backend: avr }
@@ -67,11 +68,22 @@ jobs:
   # is the fast host build close enough to the real AVR image?
   compare:
     runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [hank/emisar-d3aa, fireflies/lume-x1/attiny1616]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+      - name: Artifact name
+        id: name
+        env:
+          TARGET: ${{ matrix.target }}
+        run: echo "artifact=compare-${TARGET//\//-}" >> "$GITHUB_OUTPUT"
       - name: asil compare
-        run: go run ./cmd/asil compare --target fireflies/lume-x1/attiny1616 --out compare-out
+        env:
+          TARGET: ${{ matrix.target }}
+        run: go run ./cmd/asil compare --target "$TARGET" --out compare-out
       - name: Job summary
         if: always()
         run: |
@@ -84,6 +96,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: compare-fireflies-lume-x1-attiny1616
+          name: ${{ steps.name.outputs.artifact }}
           path: compare-out/
           if-no-files-found: warn

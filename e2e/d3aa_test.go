@@ -70,7 +70,10 @@ const (
 // level goes to zero) both standby entries come one 16 ms tick later. Since
 // the host build charges the ADC interrupt (fork 12e2d00, 9 % of the delays
 // before the first temperature measurement), the blink comes 6.8 ms later,
-// after 72 ms of delays; the ticks after boot start that much later too.
+// after 72 ms of delays; the ticks after boot start that much later too. Since
+// it charges the code time in the boot load test (fork aae2bd5), the test
+// lasts 16 ms longer and the standby after boot comes one tick later, as on
+// the AVR image (4672.9 ms).
 func TestD3AAClick(t *testing.T) {
 	r := play(t, "d3aa-click.json", "d3aa-click", false, scenario.Options{})
 	if r.end.Reason != "bye" || r.end.Status != 0 || r.end.T != 20000*ms {
@@ -84,7 +87,7 @@ func TestD3AAClick(t *testing.T) {
 		t.Errorf("DAC is 0 during the boot blink")
 	}
 	// power-down standby after boot
-	near(t, "standby after boot", r.first("sleep", 0, 8000*ms, func(v float64) bool { return v == 3 }), 4657*ms, 5*ms)
+	near(t, "standby after boot", r.first("sleep", 0, 8000*ms, func(v float64) bool { return v == 3 }), 4672*ms, 5*ms)
 
 	// click 1 -> level 50, HDR and boost on
 	near(t, "level 50", r.first("reg.dac0_data", 8000*ms, 10000*ms, func(v float64) bool { return v == level50 }),

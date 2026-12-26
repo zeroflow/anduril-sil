@@ -1,7 +1,8 @@
 # SiL suite of the Emisar D3AA (design D8). Every scenario gets the default
 # invariants (level_zero, sleep_off, power_off, never_stuck); golden = true
-# compares the projected trace with golden/<name>.ndjson (non-plant
-# scenarios only); chatter = true adds the aux colour chatter check.
+# compares the projected trace with golden/<name>.ndjson, for an AVR run with
+# golden-avr/<name>.ndjson (non-plant scenarios only); chatter = true adds the
+# aux colour chatter check, sleep_voltage = true the one for voltage steps.
 target = "hank/emisar-d3aa"
 
 [[scenario]]
@@ -16,6 +17,16 @@ golden = true
 name = "ramp-hold"
 golden = true
 
+# 10H leaves the Simple UI. 1C on, 3C to the stepped ramp (this light starts
+# with the smooth one), 1C off, then hold from off through the steps.
+# The times are chosen on two grids. The firmware handles the button on its
+# 15.625 ms tick: every press and release lies 7 to 8.7 ms from a multiple of
+# it, so a start some 0.1 ms later moves nothing by a tick. After 1C off the
+# aux LEDs fade in; the hold starts at 16.82 s, after the fade.
+[[scenario]]
+name = "ramp-stepped"
+golden = true
+
 [[scenario]]
 name = "turbo-2c"
 golden = true
@@ -24,6 +35,9 @@ golden = true
 name = "battcheck-3c"
 golden = true
 
+# 4C into lockout, a hold (momentary light), 4C out. Times as in ramp-stepped:
+# mid-tick, and the hold starts at 10.305 s, 0.18 s after the fade of the aux
+# LEDs that follows 4C has ended on both backends.
 [[scenario]]
 name = "lockout-4c"
 golden = true
@@ -31,6 +45,17 @@ golden = true
 [[scenario]]
 name = "aux-config-7c"
 golden = true
+
+# Lockout (factory aux: blinking + voltage colour) while vbat steps from 4.0
+# to 3.5 to 3.0 V, 30 s apart: each step crosses a colour threshold, and the
+# colour must follow within 10 s. The firmware measures in standby here, every
+# 2 s with a low-pass of 1/8. Not the X4's 3.6 and 3.2 V: at 3.6 V the filter
+# of the D3AA comes to rest on the threshold at 3.7 V (184 to 185 in units of
+# 20 mV), and from there 3.2 V takes 10.2 s to the next colour. 3.5 V rests in
+# the middle of its colour.
+[[scenario]]
+name = "sleep-voltage"
+sleep_voltage = true
 
 # Lockout (factory aux: blinking + voltage colour), true vbat 3.659 V plus
 # seeded gaussian jitter (20 mV, new value every 1 s, seed 1), 190 s.
@@ -54,3 +79,21 @@ name = "plant-thermal"
 [escape]
 default = "1C"
 states = { lockout_state = "4C" }
+
+# For runs on the AVR image (--backend avr) instead of the host build: code
+# takes time there, so goldens (golden-avr/) compare per channel with this
+# time tolerance, and checks ignore states that last at most settle_us. The
+# reasons are those of the D4K's manifest.
+[avr]
+golden_tolerance_ms = 5
+settle_us = 200
+
+# short_us: states pushed on the way to another last up to 484 us here. The
+# first level of the boot load test lasts 538 us on the host build and 482 us on
+# the AVR image, depending on the ADC's phase: left out on both sides. The next
+# ones (two ADC results, 683 us) must count.
+[compare]
+tolerance_ms = 20
+awake_percent = 5
+carry_ms = 1000
+short_us = 600

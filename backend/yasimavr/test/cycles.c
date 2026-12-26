@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* Cycles of single instructions, measured with TCB0 at the CPU clock, and
- * of an interrupt. Each result is a write to TCA0.PERBUF: number << 8 |
- * cycles, in the order of the names in e2e/avrxt_test.go. */
-#include <avr/interrupt.h>
-#include <avr/io.h>
+ * of an interrupt. Each result is a number and the cycles, in the order of
+ * the names in e2e/avrxt_test.go. */
+#include "test.h"
 
 static volatile uint8_t cell;
 const uint8_t rom[2] __attribute__((progmem)) = {1, 2};
 static uint8_t num;
 
-static void result(uint8_t t) { TCA0.SINGLE.PERBUF = (uint16_t)++num << 8 | t; __builtin_avr_delay_cycles(200); }
+static void result(uint8_t t) { num++; RESULT(num, t); __builtin_avr_delay_cycles(200); }
 
 /* BEFORE and AFTER are outside the measured time; the two reads of the timer
  * are one LDS apart, which the first, empty measurement gives */
@@ -26,15 +25,15 @@ static void result(uint8_t t) { TCA0.SINGLE.PERBUF = (uint16_t)++num << 8 | t; _
 #define DROP "pop r0\n\tpop r0"
 
 static volatile uint8_t isr_t;
-ISR(PORTB_PORT_vect, ISR_NAKED)
+ISR(IRQ_VECT, ISR_NAKED)
 {
     asm volatile("lds r0, %0\n\tsts %1, r0\n\tldi r18, 1\n\tsts %2, r18\n\treti"
-        :: "n"(_SFR_MEM_ADDR(TCB0.CNT)), "m"(isr_t), "n"(_SFR_MEM_ADDR(PORTB.INTFLAGS)));
+        :: "n"(_SFR_MEM_ADDR(TCB0.CNT)), "m"(isr_t), "n"(_SFR_MEM_ADDR(IRQ_PORT.INTFLAGS)));
 }
 
 int __attribute__((noinline, OS_main)) main(void)
 {
-    _PROTECTED_WRITE(CLKCTRL.MCLKCTRLB, CLKCTRL_PDIV_2X_gc | CLKCTRL_PEN_bm);
+    CLOCK();
     TCB0.CCMP = 0xffff;
     TCB0.CTRLA = 1;
     TIME("", "", "");
@@ -59,9 +58,9 @@ int __attribute__((noinline, OS_main)) main(void)
     /* a pin interrupt that waits for the sei: 3 cycles of the lds, 1 of the
      * sei, then the entry. The chip runs one more instruction after a sei,
      * yasimavr does not. */
-    PORTB.DIRSET = 1;
-    PORTB.PIN0CTRL = PORT_ISC_RISING_gc;
-    PORTB.OUTSET = 1;
+    IRQ_PORT.DIRSET = 1;
+    IRQ_PORT.PIN0CTRL = PORT_ISC_RISING_gc;
+    IRQ_PORT.OUTSET = 1;
     __builtin_avr_delay_cycles(100);
     uint8_t a;
     asm volatile("lds %0, %1\n\tsei\n\tnop\n\tnop\n\tcli" : "=r"(a) : "n"(_SFR_MEM_ADDR(TCB0.CNT)) : "r0", "r18", "memory");

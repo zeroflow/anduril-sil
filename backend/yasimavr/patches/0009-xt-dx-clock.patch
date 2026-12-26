@@ -1,0 +1,483 @@
+diff --git a/bindings/src/lib_arch_xt/arch_xt_clock_dx.sip b/bindings/src/lib_arch_xt/arch_xt_clock_dx.sip
+new file mode 100644
+index 0000000..cefdd54
+--- /dev/null
++++ b/bindings/src/lib_arch_xt/arch_xt_clock_dx.sip
+@@ -0,0 +1,36 @@
++/*
++ * arch_xt_clock_dx.sip
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++class ArchXT_ClkCtrlDx : public Peripheral /NoDefaultCtors/ {
++%TypeHeaderCode
++#include "arch_xt_clock_dx.h"
++%End
++
++public:
++
++    static const sim_id_t ClkSrc_OSCHF;
++    static const sim_id_t ClkSrc_ULP32K;
++
++    ArchXT_ClkCtrlDx(reg_addr_t);
++
++};
+diff --git a/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip b/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip
+index 2bdc4ff..2c0a17a 100644
+--- a/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip
++++ b/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip
+@@ -42,6 +42,7 @@ YASIMAVR_USING_NAMESPACE
+ %Include arch_xt_adc.sip
+ %Include arch_xt_adc2.sip
+ %Include arch_xt_clock.sip
++%Include arch_xt_clock_dx.sip
+ %Include arch_xt_dac.sip
+ %Include arch_xt_device.sip
+ %Include arch_xt_misc.sip
+diff --git a/lib_arch_xt/Makefile-defs.mk b/lib_arch_xt/Makefile-defs.mk
+index 8983052..2f0cca0 100644
+--- a/lib_arch_xt/Makefile-defs.mk
++++ b/lib_arch_xt/Makefile-defs.mk
+@@ -23,6 +23,7 @@ CPP_SRCS := \
+ 	src/arch_xt_adc.cpp \
+ 	src/arch_xt_adc2.cpp \
+ 	src/arch_xt_clock.cpp \
++	src/arch_xt_clock_dx.cpp \
+ 	src/arch_xt_dac.cpp \
+ 	src/arch_xt_device.cpp \
+ 	src/arch_xt_misc.cpp \
+@@ -42,6 +43,7 @@ OBJS := \
+ 	$(BUILD_DIR)/arch_xt_adc.o \
+ 	$(BUILD_DIR)/arch_xt_adc2.o \
+ 	$(BUILD_DIR)/arch_xt_clock.o \
++	$(BUILD_DIR)/arch_xt_clock_dx.o \
+ 	$(BUILD_DIR)/arch_xt_dac.o \
+ 	$(BUILD_DIR)/arch_xt_device.o \
+ 	$(BUILD_DIR)/arch_xt_misc.o \
+@@ -61,6 +63,7 @@ CPP_DEPS := \
+ 	$(BUILD_DIR)/arch_xt_adc.d \
+ 	$(BUILD_DIR)/arch_xt_adc2.d \
+ 	$(BUILD_DIR)/arch_xt_clock.d \
++	$(BUILD_DIR)/arch_xt_clock_dx.d \
+ 	$(BUILD_DIR)/arch_xt_dac.d \
+ 	$(BUILD_DIR)/arch_xt_device.d \
+ 	$(BUILD_DIR)/arch_xt_misc.d \
+diff --git a/lib_arch_xt/src/arch_xt_clock_dx.cpp b/lib_arch_xt/src/arch_xt_clock_dx.cpp
+new file mode 100644
+index 0000000..970314f
+--- /dev/null
++++ b/lib_arch_xt/src/arch_xt_clock_dx.cpp
+@@ -0,0 +1,156 @@
++/*
++ * arch_xt_clock_dx.cpp
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++#include "arch_xt_clock_dx.h"
++#include "arch_xt_device.h"
++#include "arch_xt_dx_utils.h"
++
++YASIMAVR_USING_NAMESPACE
++
++
++//=======================================================================================
++//Register offsets and bits (AVR32DD20/14 AVR16DD20/14 datasheet, 12.5)
++
++enum Register {
++    MCLKCTRLA    = 0x00,
++    MCLKCTRLB    = 0x01,
++    MCLKCTRLC    = 0x02,
++    MCLKINTCTRL  = 0x03,
++    MCLKINTFLAGS = 0x04,
++    MCLKSTATUS   = 0x05,
++    OSCHFCTRLA   = 0x08,
++    OSCHFTUNE    = 0x09,
++    PLLCTRLA     = 0x10,
++    OSC32KCTRLA  = 0x18,
++    XOSC32KCTRLA = 0x1C,
++    XOSCHFCTRLA  = 0x20,
++};
++
++static const uint8_t CLKSEL_OSCHF   = 0x00;
++static const uint8_t CLKSEL_OSC32K  = 0x01;
++static const uint8_t PEN_bm         = 0x01;
++static const uint8_t STATUS_OSCHFS  = 0x02;
++static const uint8_t STATUS_OSC32KS = 0x04;
++static const uint8_t RUNSTDBY_bm    = 0x80;
++static const uint8_t FRQSEL_4M      = 0x0C;
++
++//Frequency of OSCHF in MHz for each value of FRQSEL and prescaler factor for each value
++//of PDIV. Zero for the reserved values.
++static const unsigned int OSCHF_MHZ[16] = { 1, 2, 3, 4, 0, 8, 12, 16, 20, 24 };
++static const unsigned int PDIV_FACTOR[16] = { 2, 4, 8, 16, 32, 64, 0, 0, 6, 10, 12, 24, 48 };
++
++static const struct {
++    Register reg;
++    const char* name;
++    uint8_t supported;          //bits that can be set
++} REGISTERS[] = {
++    { MCLKCTRLA,    "CLKCTRL.MCLKCTRLA",    0x0F },
++    { MCLKCTRLB,    "CLKCTRL.MCLKCTRLB",    0x1F },
++    { MCLKCTRLC,    "CLKCTRL.MCLKCTRLC",    0x00 },
++    { MCLKINTCTRL,  "CLKCTRL.MCLKINTCTRL",  0x00 },
++    { MCLKINTFLAGS, "CLKCTRL.MCLKINTFLAGS", 0x01 },
++    { OSCHFCTRLA,   "CLKCTRL.OSCHFCTRLA",   0xBD },
++    { OSCHFTUNE,    "CLKCTRL.OSCHFTUNE",    0x00 },
++    { PLLCTRLA,     "CLKCTRL.PLLCTRLA",     0x00 },
++    { OSC32KCTRLA,  "CLKCTRL.OSC32KCTRLA",  RUNSTDBY_bm },
++    { XOSC32KCTRLA, "CLKCTRL.XOSC32KCTRLA", 0x00 },
++    { XOSCHFCTRLA,  "CLKCTRL.XOSCHFCTRLA",  0x00 },
++};
++
++
++ArchXT_ClkCtrlDx::ArchXT_ClkCtrlDx(reg_addr_t reg_base)
++:Peripheral(AVR_IOCTL_CLOCK)
++,m_reg_base(reg_base)
++{}
++
++
++bool ArchXT_ClkCtrlDx::init(Device& device)
++{
++    bool status = Peripheral::init(device);
++
++    for (auto& r : REGISTERS)
++        add_ioreg(m_reg_base + r.reg);
++    add_ioreg(m_reg_base + MCLKSTATUS, 0xFF, IORegister::RO);
++
++    CycleManager& cm = *device.cycle_manager();
++    cm.add_clock_source(ClkSrc_OSCHF);
++    cm.add_clock_source(ClkSrc_ULP32K);
++    cm.configure_clock_source(ClkSrc_ULP32K, 32768.0);
++
++    return status;
++}
++
++
++void ArchXT_ClkCtrlDx::reset(int)
++{
++    //The fuse OSCCFG selects the clock source after a reset. OSCHF then runs at 4 MHz.
++    ctlreq_data_t req = { .index = ArchXT_Core::NVM_Fuses };
++    device()->ctlreq(AVR_IOCTL_CORE, AVR_CTLREQ_CORE_NVM, &req);
++    uint8_t osccfg = (*req.data.as_ptr<NonVolatileMemory>())[2] & 0x07;
++
++    write_ioreg(m_reg_base + MCLKCTRLA, osccfg == CLKSEL_OSC32K ? CLKSEL_OSC32K : CLKSEL_OSCHF);
++    write_ioreg(m_reg_base + OSCHFCTRLA, FRQSEL_4M);
++    write_ioreg(m_reg_base + MCLKSTATUS, STATUS_OSCHFS | STATUS_OSC32KS);
++
++    update_clocks();
++}
++
++
++void ArchXT_ClkCtrlDx::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data)
++{
++    for (auto& r : REGISTERS) {
++        if (addr != reg_addr_t(m_reg_base + r.reg)) continue;
++
++        bool valid = !(data.value & ~r.supported);
++        if (r.reg == MCLKCTRLA)
++            valid = valid && data.value <= CLKSEL_OSC32K;
++        else if (r.reg == MCLKCTRLB)
++            valid = valid && PDIV_FACTOR[(data.value >> 1) & 0x0F];
++        else if (r.reg == OSCHFCTRLA)
++            valid = valid && OSCHF_MHZ[(data.value >> 2) & 0x0F];
++        else if (r.reg == MCLKINTFLAGS)
++            write_ioreg(addr, 0x00);
++
++        if (valid)
++            update_clocks();
++        else
++            crash_unsupported(*device(), r.name, data.value);
++        return;
++    }
++}
++
++
++void ArchXT_ClkCtrlDx::update_clocks()
++{
++    CycleManager& cm = *device()->cycle_manager();
++
++    uint8_t oschf = read_ioreg(m_reg_base + OSCHFCTRLA);
++    cm.configure_clock_source(ClkSrc_OSCHF, OSCHF_MHZ[(oschf >> 2) & 0x0F] * 1e6);
++
++    sim_id_t source = read_ioreg(m_reg_base + MCLKCTRLA) == CLKSEL_OSC32K ? ClkSrc_ULP32K : ClkSrc_OSCHF;
++    uint8_t ctrlb = read_ioreg(m_reg_base + MCLKCTRLB);
++    unsigned long factor = (ctrlb & PEN_bm) ? PDIV_FACTOR[(ctrlb >> 1) & 0x0F] : 1;
++    cm.configure_clock_domain(CycleManager::ReferenceDomain, source, factor);
++
++    logger().dbg("Main clock: src=%s, div=%lu", source.str().c_str(), factor);
++}
+diff --git a/lib_arch_xt/src/arch_xt_clock_dx.h b/lib_arch_xt/src/arch_xt_clock_dx.h
+new file mode 100644
+index 0000000..b72677f
+--- /dev/null
++++ b/lib_arch_xt/src/arch_xt_clock_dx.h
+@@ -0,0 +1,73 @@
++/*
++ * arch_xt_clock_dx.h
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++#ifndef __YASIMAVR_XT_CLK_DX_H__
++#define __YASIMAVR_XT_CLK_DX_H__
++
++#include "arch_xt_globals.h"
++#include "core/sim_peripheral.h"
++
++YASIMAVR_BEGIN_NAMESPACE
++
++
++//=======================================================================================
++
++/**
++   \brief Implementation of a clock controller for the AVR DD series.
++
++   The main clock comes from the internal oscillators OSCHF (1 to 24 MHz) or OSC32K,
++   followed by the prescaler.
++
++   __Limitations__:
++   - The write-protection by CCP mechanism for I/O registers is not supported.
++   - External clocks, the PLL, the clock output, the clock failure detection and the
++     manual tuning are not supported. Selecting them crashes the device.
++   - The oscillators are exact and always stable: auto-tuning, start-up times and
++     RUNSTDBY have no effect.
++ */
++class AVR_ARCHXT_PUBLIC_API ArchXT_ClkCtrlDx : public Peripheral {
++
++public:
++
++    static constexpr sim_id_t ClkSrc_OSCHF = "OSCHF";
++    ///Named as in the other XT series, because the RTC refers to it
++    static constexpr sim_id_t ClkSrc_ULP32K = "ULP32K";
++
++    explicit ArchXT_ClkCtrlDx(reg_addr_t reg_base);
++
++    virtual bool init(Device&) override;
++    virtual void reset(int flags) override;
++    virtual void ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data) override;
++
++private:
++
++    const reg_addr_t m_reg_base;
++
++    void update_clocks();
++
++};
++
++
++YASIMAVR_END_NAMESPACE
++
++#endif //__YASIMAVR_XT_CLK_DX_H__
+diff --git a/lib_arch_xt/src/arch_xt_dx_utils.h b/lib_arch_xt/src/arch_xt_dx_utils.h
+new file mode 100644
+index 0000000..044154b
+--- /dev/null
++++ b/lib_arch_xt/src/arch_xt_dx_utils.h
+@@ -0,0 +1,51 @@
++/*
++ * arch_xt_dx_utils.h
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++#ifndef __YASIMAVR_XT_DX_UTILS_H__
++#define __YASIMAVR_XT_DX_UTILS_H__
++
++#include "arch_xt_globals.h"
++#include "core/sim_device.h"
++#include <cstdio>
++
++YASIMAVR_BEGIN_NAMESPACE
++
++
++//=======================================================================================
++
++/**
++   The models of the AVR Dx series do not ignore what they do not support: a register
++   value that selects an unsupported or reserved feature crashes the device, with the
++   name of the register in the message.
++ */
++inline void crash_unsupported(Device& device, const char* reg_name, unsigned int value)
++{
++    char text[80];
++    std::snprintf(text, sizeof(text), "%s: unsupported value 0x%02x", reg_name, value);
++    device.crash(CRASH_BAD_CTL_IO, text);
++}
++
++
++YASIMAVR_END_NAMESPACE
++
++#endif //__YASIMAVR_XT_DX_UTILS_H__
+diff --git a/py/yasimavr/device_library/builders/_builders_arch_xt.py b/py/yasimavr/device_library/builders/_builders_arch_xt.py
+index 1fe3568..8f4af8d 100644
+--- a/py/yasimavr/device_library/builders/_builders_arch_xt.py
++++ b/py/yasimavr/device_library/builders/_builders_arch_xt.py
+@@ -430,6 +430,13 @@ class XT_BaseDevice(_archlib.ArchXT_Device):
+         super().__init__(builder.get_device_config())
+ 
+ 
++#========================================================================================
++#Peripherals of the AVR DD series
++
++def _get_clkctrl_dx_builder():
++    return PeripheralBuilder(_archlib.ArchXT_ClkCtrlDx, base_config_builder)
++
++
+ #========================================================================================
+ 
+ class XT_DeviceBuilder(DeviceBuilder):
+@@ -442,6 +449,7 @@ class XT_DeviceBuilder(DeviceBuilder):
+         'CPUINT': _get_cpuint_builder,
+         'SLPCTRL': _get_slpctrl_builder,
+         'CLKCTRL': _get_clkctrl_builder,
++        'CLKCTRL_DX': _get_clkctrl_dx_builder,
+         'RSTCTRL': _get_rstctrl_builder,
+         'NVMCTRL': _get_nvmctrl_builder,
+         'MISC': _get_misc_builder,
+diff --git a/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml b/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml
+new file mode 100644
+index 0000000..33e6f01
+--- /dev/null
++++ b/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml
+@@ -0,0 +1,71 @@
++# YAML configuration file for the peripherals that are specific to the AVR DD series
++#
++# Copyright 2026 the yasim-avr contributors
++#
++#
++# This file is part of yasim-avr.
++#
++# yasim-avr is free software: you can redistribute it and/or modify
++# it under the terms of the GNU General Public License as published by
++# the Free Software Foundation, either version 3 of the License, or
++# (at your option) any later version.
++#
++# yasim-avr is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++# GNU General Public License for more details.
++#
++# You should have received a copy of the GNU General Public License
++
++---
++CLKCTRL_DX:
++    registers:
++        - name: MCLKCTRLA
++          offset: 0x00
++          fields:
++            CLKSEL:
++                kind: ENUM
++                LSB: 0
++                MSB: 3
++                values: [ OSCHF, OSC32K, XOSC32K, EXTCLK ]
++            CLKOUT: { kind: BIT, pos: 7, one: enabled, zero: disabled, supported: no }
++
++        - name: MCLKCTRLB
++          offset: 0x01
++          fields:
++            PEN: { kind: BIT, pos: 0, one: enabled, zero: disabled }
++            PDIV:
++                kind: ENUM
++                LSB: 1
++                MSB: 4
++                values: { 0x00: DIV2, 0x01: DIV4, 0x02: DIV8, 0x03: DIV16, 0x04: DIV32, 0x05: DIV64,
++                          0x08: DIV6, 0x09: DIV10, 0x0A: DIV12, 0x0B: DIV24, 0x0C: DIV48 }
++
++        - name: MCLKSTATUS
++          offset: 0x05
++          readonly: yes
++          fields:
++            SOSC: { kind: BIT, pos: 0 }
++            OSCHFS: { kind: BIT, pos: 1, one: stable, zero: unstable }
++            OSC32KS: { kind: BIT, pos: 2, one: stable, zero: unstable }
++
++        - name: OSCHFCTRLA
++          offset: 0x08
++          fields:
++            AUTOTUNE: { kind: BIT, pos: 0 }
++            FRQSEL:
++                kind: ENUM
++                LSB: 2
++                MSB: 5
++                values: { 0x00: 1M, 0x01: 2M, 0x02: 3M, 0x03: 4M, 0x05: 8M, 0x06: 12M, 0x07: 16M,
++                          0x08: 20M, 0x09: 24M }
++            RUNSTDBY: { kind: BIT, pos: 7 }
++
++        - name: OSCHFTUNE
++          offset: 0x09
++          supported: no
++
++        - name: PLLCTRLA
++          offset: 0x10
++          supported: no
++

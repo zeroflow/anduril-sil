@@ -155,8 +155,13 @@ AVR image. A backend the target does not have SHALL fail with
 
 #### Scenario: Backend missing
 
-- **WHEN** `asil run` runs with `--target hank/emisar-d3aa --backend avr`
+- **WHEN** `asil run` runs with `--target hank/emisar-d4k-3ch --backend host`
 - **THEN** the exit status is 1, `error.code` is `backend_unavailable`, and nothing is built
+
+#### Scenario: Default for the D3AA
+
+- **WHEN** `asil run` runs a scenario for `hank/emisar-d3aa` without `--backend`, and again with `--backend avr`
+- **THEN** the first run uses the host build and the second the AVR image
 
 ### Requirement: Compare command flags
 

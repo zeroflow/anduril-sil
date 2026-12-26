@@ -28,8 +28,9 @@ test:
 	go test -count=1 $$(go list ./... | grep -v /e2e)
 
 # end-to-end scenarios against the real firmware
+# -timeout: on a slow CI runner the set takes longer than go test's default of 10 minutes
 e2e:
-	go test -count=1 ./e2e/...
+	go test -count=1 -timeout 20m ./e2e/...
 
 # the AVR hex of TARGET is byte-identical between trunk and the lock commit
 check-avr:

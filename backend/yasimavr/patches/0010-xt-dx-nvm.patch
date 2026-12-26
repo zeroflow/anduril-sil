@@ -1,0 +1,545 @@
+diff --git a/bindings/src/lib_arch_xt/arch_xt_nvm_dx.sip b/bindings/src/lib_arch_xt/arch_xt_nvm_dx.sip
+new file mode 100644
+index 0000000..741a677
+--- /dev/null
++++ b/bindings/src/lib_arch_xt/arch_xt_nvm_dx.sip
+@@ -0,0 +1,47 @@
++/*
++ * arch_xt_nvm_dx.sip
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++struct ArchXT_NVMDxConfig {
++%TypeHeaderCode
++#include "arch_xt_nvm_dx.h"
++%End
++
++    reg_addr_t reg_base;
++    unsigned int eeprom_write_delay;
++    unsigned int eeprom_erase_delay;
++    unsigned int eeprom_erase_write_delay;
++    int_vect_t iv_eeready;
++
++};
++
++
++class ArchXT_NVMDx : public Peripheral /NoDefaultCtors/ {
++%TypeHeaderCode
++#include "arch_xt_nvm_dx.h"
++%End
++
++public:
++
++    ArchXT_NVMDx(const ArchXT_NVMDxConfig& /KeepReference/);
++
++};
+diff --git a/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip b/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip
+index 2c0a17a..4950d84 100644
+--- a/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip
++++ b/bindings/src/lib_arch_xt/yasimavr-arch-xt.sip
+@@ -47,6 +47,7 @@ YASIMAVR_USING_NAMESPACE
+ %Include arch_xt_device.sip
+ %Include arch_xt_misc.sip
+ %Include arch_xt_nvm.sip
++%Include arch_xt_nvm_dx.sip
+ %Include arch_xt_port.sip
+ %Include arch_xt_rtc.sip
+ %Include arch_xt_spi.sip
+diff --git a/lib_arch_xt/Makefile-defs.mk b/lib_arch_xt/Makefile-defs.mk
+index 2f0cca0..2c5112b 100644
+--- a/lib_arch_xt/Makefile-defs.mk
++++ b/lib_arch_xt/Makefile-defs.mk
+@@ -28,6 +28,7 @@ CPP_SRCS := \
+ 	src/arch_xt_device.cpp \
+ 	src/arch_xt_misc.cpp \
+ 	src/arch_xt_nvm.cpp \
++	src/arch_xt_nvm_dx.cpp \
+ 	src/arch_xt_port.cpp \
+ 	src/arch_xt_rtc.cpp \
+ 	src/arch_xt_spi.cpp \
+@@ -48,6 +49,7 @@ OBJS := \
+ 	$(BUILD_DIR)/arch_xt_device.o \
+ 	$(BUILD_DIR)/arch_xt_misc.o \
+ 	$(BUILD_DIR)/arch_xt_nvm.o \
++	$(BUILD_DIR)/arch_xt_nvm_dx.o \
+ 	$(BUILD_DIR)/arch_xt_port.o \
+ 	$(BUILD_DIR)/arch_xt_rtc.o \
+ 	$(BUILD_DIR)/arch_xt_spi.o \
+@@ -68,6 +70,7 @@ CPP_DEPS := \
+ 	$(BUILD_DIR)/arch_xt_device.d \
+ 	$(BUILD_DIR)/arch_xt_misc.d \
+ 	$(BUILD_DIR)/arch_xt_nvm.d \
++	$(BUILD_DIR)/arch_xt_nvm_dx.d \
+ 	$(BUILD_DIR)/arch_xt_port.d \
+ 	$(BUILD_DIR)/arch_xt_rtc.d \
+ 	$(BUILD_DIR)/arch_xt_spi.d \
+diff --git a/lib_arch_xt/src/arch_xt_device.cpp b/lib_arch_xt/src/arch_xt_device.cpp
+index aef8086..e65da2d 100644
+--- a/lib_arch_xt/src/arch_xt_device.cpp
++++ b/lib_arch_xt/src/arch_xt_device.cpp
+@@ -52,6 +52,16 @@ uint8_t ArchXT_Core::cpu_read_data(mem_addr_t data_addr)
+     }
+     //Read in the EEPROM area
+     else if (data_addr >= cfg.eepromstart_ds && data_addr <= cfg.eepromend_ds) {
++        //Inform the NVM controller, which may have to halt the CPU
++        NVM_request_t nvm_req = {
++            .kind = 1,
++            .nvm = NVM_EEPROM,
++            .addr = data_addr - cfg.eepromstart_ds,
++            .data = 0,
++            .result = 0,
++        };
++        ctlreq_data_t d = { .data = &nvm_req };
++        m_device->ctlreq(AVR_IOCTL_NVM, AVR_CTLREQ_NVM_REQUEST, &d);
+         value = m_eeprom[data_addr - cfg.eepromstart_ds];
+     }
+     //Read in the Flash area
+diff --git a/lib_arch_xt/src/arch_xt_nvm_dx.cpp b/lib_arch_xt/src/arch_xt_nvm_dx.cpp
+new file mode 100644
+index 0000000..0c236a8
+--- /dev/null
++++ b/lib_arch_xt/src/arch_xt_nvm_dx.cpp
+@@ -0,0 +1,242 @@
++/*
++ * arch_xt_nvm_dx.cpp
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++#include "arch_xt_nvm_dx.h"
++#include "arch_xt_device.h"
++#include "arch_xt_dx_utils.h"
++
++YASIMAVR_USING_NAMESPACE
++
++
++//=======================================================================================
++//Register offsets, bits and commands (AVR32DD20/14 AVR16DD20/14 datasheet, 11.5)
++
++enum Register {
++    CTRLA    = 0x00,
++    CTRLB    = 0x01,
++    STATUS   = 0x02,
++    INTCTRL  = 0x03,
++    INTFLAGS = 0x04,
++};
++
++enum Command {
++    CMD_NOCMD  = 0x00,
++    CMD_NOOP   = 0x01,
++    CMD_EEWR   = 0x12,
++    CMD_EEERWR = 0x13,
++    CMD_EEBER  = 0x18,
++};
++
++static const uint8_t CTRLB_SUPPORTED     = 0xB0;    //FLMAP, FLMAPLOCK
++static const uint8_t CTRLB_RESET         = 0x30;
++static const uint8_t STATUS_EEBUSY       = 0x02;
++static const uint8_t STATUS_ERROR_gm     = 0x70;
++static const uint8_t STATUS_CMDCOLLISION = 0x30;
++
++static constexpr sim_id_t Clk_NVM = "CLKNVM";
++
++
++ArchXT_NVMDx::ArchXT_NVMDx(const ArchXT_NVMDxConfig& config)
++:Peripheral(AVR_IOCTL_NVM)
++,m_config(config)
++,m_eeprom(nullptr)
++,m_timer(*this, &ArchXT_NVMDx::timer_next)
++,m_ee_intflag(false)
++,m_busy(false)
++,m_halting(false)
++,m_pending(false)
++,m_pending_addr(0)
++,m_pending_data(0)
++{}
++
++
++bool ArchXT_NVMDx::init(Device& device)
++{
++    bool status = Peripheral::init(device);
++
++    add_ioreg(m_config.reg_base + CTRLA);
++    add_ioreg(m_config.reg_base + CTRLB);
++    add_ioreg(m_config.reg_base + STATUS);
++    add_ioreg(m_config.reg_base + INTCTRL, 0x01);
++    add_ioreg(m_config.reg_base + INTFLAGS, 0x01, IORegister::Strobe);
++
++    status &= m_ee_intflag.init(device,
++                                regbit_t(m_config.reg_base + INTCTRL, 0),
++                                regbit_t(m_config.reg_base + INTFLAGS, 0),
++                                m_config.iv_eeready);
++
++    ctlreq_data_t req = { .index = ArchXT_Core::NVM_EEPROM };
++    if (!device.ctlreq(AVR_IOCTL_CORE, AVR_CTLREQ_CORE_NVM, &req))
++        return false;
++    m_eeprom = req.data.as_ptr<NonVolatileMemory>();
++
++    //The operations have their own clock of 1 MHz: a change of the CPU clock does not
++    //affect them.
++    CycleManager& cm = *device.cycle_manager();
++    cm.add_clock_source(Clk_NVM);
++    cm.configure_clock_source(Clk_NVM, 1e6);
++    cm.add_clock_domain(Clk_NVM);
++    cm.configure_clock_domain(Clk_NVM, Clk_NVM, 1);
++    m_timer.init(cm, Clk_NVM);
++
++    return status;
++}
++
++
++void ArchXT_NVMDx::reset(int)
++{
++    m_timer.cancel();
++    m_pending = false;
++    set_halt(false);
++    set_busy(false);
++    write_ioreg(m_config.reg_base + CTRLB, CTRLB_RESET);
++}
++
++
++bool ArchXT_NVMDx::ctlreq(ctlreq_id_t req, ctlreq_data_t* data)
++{
++    if (req != AVR_CTLREQ_NVM_REQUEST) return false;
++
++    NVM_request_t* nvm_req = data->data.as_ptr<NVM_request_t>();
++
++    //A load is completed by the core, but not before the end of the current operation
++    if (nvm_req->kind) {
++        if (m_busy) set_halt(true);
++        return true;
++    }
++
++    uint8_t cmd = read_ioreg(m_config.reg_base + CTRLA);
++    if (nvm_req->nvm != ArchXT_Core::NVM_EEPROM || cmd <= CMD_NOOP) {
++        logger().err("NVMCTRL.CTRLA: store to NVM block %d, address 0x%04x, with command 0x%02x",
++                     nvm_req->nvm, nvm_req->addr, cmd);
++        device()->crash(CRASH_ACCESS_REFUSED, "NVMCTRL.CTRLA: no command for this store");
++        nvm_req->result = -1;
++        return true;
++    }
++
++    if (m_busy) {
++        m_pending = true;
++        m_pending_addr = nvm_req->addr;
++        m_pending_data = nvm_req->data;
++        set_halt(true);
++    } else {
++        store(nvm_req->addr, nvm_req->data);
++    }
++    nvm_req->result = 1;
++    return true;
++}
++
++
++void ArchXT_NVMDx::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data)
++{
++    reg_addr_t reg_ofs = addr - m_config.reg_base;
++
++    if (reg_ofs == CTRLA) {
++        uint8_t cmd = data.value;
++        if (cmd != CMD_NOCMD && cmd != CMD_NOOP && cmd != CMD_EEWR && cmd != CMD_EEERWR && cmd != CMD_EEBER) {
++            crash_unsupported(*device(), "NVMCTRL.CTRLA", cmd);
++        }
++        else if (cmd > CMD_NOOP && m_busy) {
++            //The datasheet: a new command during an operation is an error
++            write_ioreg(addr, data.old);
++            write_ioreg(m_config.reg_base + STATUS, STATUS_EEBUSY | STATUS_CMDCOLLISION);
++        }
++        else if (cmd > CMD_NOOP && data.old > CMD_NOOP && cmd != data.old) {
++            //A change of the command must go through NOCMD or NOOP. What happens
++            //otherwise is not specified.
++            crash_unsupported(*device(), "NVMCTRL.CTRLA (without NOCMD before it)", cmd);
++        }
++    }
++
++    else if (reg_ofs == CTRLB) {
++        if (data.value & ~CTRLB_SUPPORTED)
++            crash_unsupported(*device(), "NVMCTRL.CTRLB", data.value);
++    }
++
++    else if (reg_ofs == STATUS) {
++        //The busy flags are read-only, the error code can only be cleared
++        write_ioreg(addr, data.old & (data.value | ~STATUS_ERROR_gm));
++    }
++}
++
++
++void ArchXT_NVMDx::store(mem_addr_t addr, uint8_t data)
++{
++    unsigned int delay;
++    uint8_t value;
++    switch (read_ioreg(m_config.reg_base + CTRLA)) {
++        case CMD_EEWR:
++            value = (*m_eeprom)[addr] & data;
++            delay = m_config.eeprom_write_delay;
++            break;
++        case CMD_EEBER:
++            value = 0xFF;
++            delay = m_config.eeprom_erase_delay;
++            break;
++        default: //CMD_EEERWR
++            value = data;
++            delay = m_config.eeprom_erase_write_delay;
++    }
++
++    //The memory changes at once. The CPU cannot tell, since it halts when it reads
++    //before the end of the operation.
++    m_eeprom->write(value, addr);
++    logger().dbg("EEPROM address 0x%04x set to 0x%02x", addr, value);
++
++    set_busy(true);
++    m_timer.delay(delay);
++}
++
++
++void ArchXT_NVMDx::set_busy(bool busy)
++{
++    m_busy = busy;
++    uint8_t status = read_ioreg(m_config.reg_base + STATUS) & STATUS_ERROR_gm;
++    write_ioreg(m_config.reg_base + STATUS, status | (busy ? STATUS_EEBUSY : 0));
++    if (busy)
++        m_ee_intflag.clear_flag();
++    else
++        m_ee_intflag.set_flag();
++    //LPM must ask before it reads
++    device()->core().set_direct_LPM_enabled(!busy);
++}
++
++
++void ArchXT_NVMDx::set_halt(bool halt)
++{
++    if (halt == m_halting) return;
++    m_halting = halt;
++    ctlreq_data_t d = { .data = halt ? 1U : 0U };
++    device()->ctlreq(AVR_IOCTL_CORE, AVR_CTLREQ_CORE_HALT, &d);
++}
++
++
++void ArchXT_NVMDx::timer_next()
++{
++    set_busy(false);
++    set_halt(false);
++    if (m_pending) {
++        m_pending = false;
++        store(m_pending_addr, m_pending_data);
++    }
++}
+diff --git a/lib_arch_xt/src/arch_xt_nvm_dx.h b/lib_arch_xt/src/arch_xt_nvm_dx.h
+new file mode 100644
+index 0000000..8ebae4c
+--- /dev/null
++++ b/lib_arch_xt/src/arch_xt_nvm_dx.h
+@@ -0,0 +1,108 @@
++/*
++ * arch_xt_nvm_dx.h
++ *
++ *  Copyright 2026 the yasim-avr contributors
++
++    This file is part of yasim-avr.
++
++    yasim-avr is free software: you can redistribute it and/or modify
++    it under the terms of the GNU General Public License as published by
++    the Free Software Foundation, either version 3 of the License, or
++    (at your option) any later version.
++
++    yasim-avr is distributed in the hope that it will be useful,
++    but WITHOUT ANY WARRANTY; without even the implied warranty of
++    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++    GNU General Public License for more details.
++
++    You should have received a copy of the GNU General Public License
++    along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++ */
++
++//=======================================================================================
++
++#ifndef __YASIMAVR_XT_NVM_DX_H__
++#define __YASIMAVR_XT_NVM_DX_H__
++
++#include "arch_xt_globals.h"
++#include "core/sim_cycle_timer.h"
++#include "core/sim_interrupt.h"
++#include "core/sim_memory.h"
++#include "core/sim_peripheral.h"
++
++YASIMAVR_BEGIN_NAMESPACE
++
++
++//=======================================================================================
++
++/**
++   \brief Configuration structure for ArchXT_NVMDx.
++ */
++struct ArchXT_NVMDxConfig {
++
++    /// Base address for the peripheral I/O registers
++    reg_addr_t reg_base;
++    /// EEPROM byte write operation delay in usecs
++    unsigned int eeprom_write_delay;
++    /// EEPROM byte erase operation delay in usecs
++    unsigned int eeprom_erase_delay;
++    /// EEPROM byte erase and write operation delay in usecs
++    unsigned int eeprom_erase_write_delay;
++    /// Interrupt vector index for EEREADY
++    int_vect_t iv_eeready;
++
++};
++
++/**
++   \brief Implementation of a NVM controller for the AVR DD series
++
++   A command enables an operation, which each store to the EEPROM then carries out on
++   one byte while the CPU goes on. Accessing a non-volatile memory during that time
++   halts the CPU until the operation is complete.
++
++   __Limitations__ :
++   - The Configuration Change Protection for SPM registers has no effect
++   - Only the erase, the write and the erase&write of an EEPROM byte are supported.
++     Selecting any other command or a write protection, or storing to a non-volatile
++     memory without a suitable command crashes the device.
++   - The registers ADDR and DATA are not implemented
++
++   __CTLREQs supported__ :
++   - AVR_CTLREQ_NVM_REQUEST : Used internally when the CPU accesses a data space address
++     mapped to a NVM block.
++ */
++class AVR_ARCHXT_PUBLIC_API ArchXT_NVMDx : public Peripheral {
++
++public:
++
++    explicit ArchXT_NVMDx(const ArchXT_NVMDxConfig& config);
++
++    virtual bool init(Device& device) override;
++    virtual void reset(int flags) override;
++    virtual bool ctlreq(ctlreq_id_t req, ctlreq_data_t* data) override;
++    virtual void ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data) override;
++
++private:
++
++    const ArchXT_NVMDxConfig& m_config;
++    NonVolatileMemory* m_eeprom;
++    BoundFunctionCycleTimer<ArchXT_NVMDx> m_timer;
++    InterruptFlag m_ee_intflag;
++    bool m_busy;
++    bool m_halting;
++    //Store that waits for the end of the current operation
++    bool m_pending;
++    mem_addr_t m_pending_addr;
++    uint8_t m_pending_data;
++
++    void store(mem_addr_t addr, uint8_t data);
++    void set_busy(bool busy);
++    void set_halt(bool halt);
++    void timer_next();
++
++};
++
++
++YASIMAVR_END_NAMESPACE
++
++#endif //__YASIMAVR_XT_NVM_DX_H__
+diff --git a/py/yasimavr/device_library/builders/_builders_arch_xt.py b/py/yasimavr/device_library/builders/_builders_arch_xt.py
+index 8f4af8d..e9e0ea7 100644
+--- a/py/yasimavr/device_library/builders/_builders_arch_xt.py
++++ b/py/yasimavr/device_library/builders/_builders_arch_xt.py
+@@ -436,6 +436,10 @@ class XT_BaseDevice(_archlib.ArchXT_Device):
+ def _get_clkctrl_dx_builder():
+     return PeripheralBuilder(_archlib.ArchXT_ClkCtrlDx, base_config_builder)
+ 
++def _get_nvmctrl_dx_builder():
++    cfg_builder = PeripheralConfigBuilder(_archlib.ArchXT_NVMDxConfig)
++    return PeripheralBuilder(_archlib.ArchXT_NVMDx, cfg_builder)
++
+ 
+ #========================================================================================
+ 
+@@ -452,6 +456,7 @@ class XT_DeviceBuilder(DeviceBuilder):
+         'CLKCTRL_DX': _get_clkctrl_dx_builder,
+         'RSTCTRL': _get_rstctrl_builder,
+         'NVMCTRL': _get_nvmctrl_builder,
++        'NVMCTRL_DX': _get_nvmctrl_dx_builder,
+         'MISC': _get_misc_builder,
+         'PORT': _get_port_builder,
+         'PORTMUX_mega0': _get_portmux_builder,
+diff --git a/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml b/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml
+index 33e6f01..7b4eb78 100644
+--- a/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml
++++ b/py/yasimavr/device_library/configs/XT/ArchXT_dx.yml
+@@ -69,3 +69,41 @@ CLKCTRL_DX:
+           offset: 0x10
+           supported: no
+ 
++#========================================================================================
++NVMCTRL_DX:
++    registers:
++        - name: CTRLA
++          offset: 0x00
++          fields:
++            CMD:
++                kind: ENUM
++                LSB: 0
++                MSB: 6
++                values: { 0x00: NOCMD, 0x01: NOOP, 0x02: FLWR, 0x08: FLPER, 0x12: EEWR, 0x13: EEERWR,
++                          0x18: EEBER, 0x20: CHER, 0x30: EECHER }
++
++        - name: CTRLB
++          offset: 0x01
++
++        - name: STATUS
++          offset: 0x02
++          fields:
++            FBUSY: { kind: BIT, pos: 0, readonly: yes, one: busy, zero: idle }
++            EEBUSY: { kind: BIT, pos: 1, readonly: yes, one: busy, zero: idle }
++            ERROR: { kind: INT, LSB: 4, MSB: 6 }
++
++        - name: INTCTRL
++          offset: 0x03
++          fields:
++            EEREADY: { kind: BIT, pos: 0, one: enable, zero: disable }
++
++        - name: INTFLAGS
++          offset: 0x04
++          fields:
++            EEREADY: { kind: BIT, pos: 0 }
++
++    config:
++        eeprom_write_delay: 70
++        eeprom_erase_delay: 10000
++        eeprom_erase_write_delay: 10070
++
