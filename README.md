@@ -120,16 +120,20 @@ build/asil down d4k
   of these chips agree within 5 ms ("Comparing the two emulators of the
   D4K"), but nothing here was measured on a real chip.
 - **simavr gaps**, known and left as they are. The D4K and the D4S do not depend
-  on them; the tests in `e2e/avrclassic_test.go` list them and fail when one is gone:
+  on the first four; the tests in `e2e/avrclassic_test.go` list them and fail when one is gone:
   timer 1 raises no overflow interrupt in the D4K's mode; a pin with a pull-up
   that nothing drives reads low; a pin change while its interrupt is off sets
   no flag; after a wake-up the instruction behind SLEEP runs before the
   interrupt (`e2e/attiny85_test.go` shows this one on the attiny85, too).
-- **Three corrections are on for the attiny85 only:** the conversion after a change
-  of the ADC reference takes 25 ADC clocks, free-running conversions keep to the
-  prescaler, and clock changes take no time off the watchdog. The attiny1634's
-  datasheet asks for the same. The first changes no trace of the D4K, which never
-  changes the reference; the other two change all twelve and one golden.
+  The D4K does depend on the next two, which move its times by up to a few
+  milliseconds: an interrupt whose flag is already set does not come when the firmware
+  enables it, as it does each time the light goes on (`ovfflag.c`); and on the attiny1634
+  the ADC and the watchdog lose time to the CPU (`adcrate.c`, `clkmany.c`).
+- **Two corrections are on for the attiny85 only:** free-running conversions keep to
+  the prescaler, and clock changes take no time off the watchdog. The attiny1634's
+  datasheet asks for the same, but there they change all twelve traces of the D4K and
+  one golden. Both chips take 25 ADC clocks for the conversion after a change of the
+  ADC reference.
 - **The attiny85 (D4S)** measures the battery without a divider: the 1.1 V bandgap
   against VCC. `boards.def` says so with `vcc-DROP`, the drop of the diode in
   front of the chip: 0.20 V, the firmware's own constant, not measured on a light.

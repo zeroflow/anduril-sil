@@ -1,0 +1,62 @@
+In free-running mode each conversion started when simavr got round to it, up
+to an instruction after the end of the one before, and the delays added up:
+8 cycles in 1000 conversions. On the chip the prescaler runs on while ADEN is
+set, and every conversion starts on its edge (ATtiny25/45/85 datasheet, 17.5).
+Take the delay off again, for the cores that set exact_rate. The ATtiny1634's
+datasheet says the same, but its core is left as it is here.
+
+--- a/simavr/cores/sim_tinyx5.h
++++ b/simavr/cores/sim_tinyx5.h
+@@ -126,6 +126,7 @@
+ 				[6] = ADC_VREF_V256, [7] = ADC_VREF_V256,
+ 		},
+ 		.ref_change_long = 1,
++		.exact_rate = 1,
+ 
+ 		.adlar = AVR_IO_REGBIT(ADMUX, ADLAR),
+ 		.r_adcsra = ADCSRA,
+--- a/simavr/sim/avr_adc.c
++++ b/simavr/sim/avr_adc.c
+@@ -39,8 +39,11 @@
+ 		// if the interrupts are not used, still raised the UDRE and TXC flag
+ 		avr_raise_interrupt(avr, &p->adc);
+ 		avr_regbit_clear(avr, p->adsc);
+-		if( p->adts_mode == avr_adts_free_running )
++		if( p->adts_mode == avr_adts_free_running ) {
++			p->late = p->exact_rate ? avr->cycle - when : 0;
+ 			avr_raise_irq(p->io.irq + ADC_IRQ_IN_TRIGGER, 1);
++			p->late = 0;
++		}
+ 	}
+ 	return 0;
+ }
+@@ -152,7 +155,8 @@
+ 
+         /* Schedule the interrupt in 11 ADC cycles. */
+ 
+-        avr_cycle_timer_register(avr, p->current_prescale * 11,
++        avr_cycle_timer_register(avr, p->current_prescale * 11 -
++                                 (p->exact_rate ? avr->cycle - when : 0),
+                                  avr_adc_int_raise, p);
+         return 0;
+ }
+@@ -312,7 +316,7 @@
+ 		div = (1 << div);
+                 p->current_prescale = div;
+ 		div *= (p->first ? 14 : 2);	// first conversion is longer
+-                avr_cycle_timer_register(avr, div, avr_adc_convert, p);
++                avr_cycle_timer_register(avr, div - p->late, avr_adc_convert, p);
+                 p->current_extras.bipolar =
+                         p->bin.reg && avr_regbit_get(avr, p->bin);
+                 p->current_extras.negate =
+--- a/simavr/sim/avr_adc.h
++++ b/simavr/sim/avr_adc.h
+@@ -110,6 +110,8 @@
+ 	avr_regbit_t	ref[3];		// reference voltages bits
+ 	uint16_t	ref_values[8];  // ADC_VREF_*
+ 	uint8_t		ref_change_long; // a conversion after a change of ref[] is like the first
++	uint8_t		exact_rate;	// free-running conversions keep to the prescaler
++	uint32_t	late;		// cycles since the end of the last conversion
+ 
+ 	avr_regbit_t 	adlar;		// left/right adjustment bit
+ 

@@ -86,6 +86,50 @@ func periodicInterrupt(t *testing.T, prog string) {
 	}
 }
 
+// "Write brings an interrupt forward": timerq.c. 100 clocks are 10 us at 10 MHz
+// and 8.3 us at 12 MHz; the write and the handler take up to 4 us more.
+func TestXTTimerQueue(t *testing.T)   { timerQueue(t, "timerq") }
+func TestXTDDTimerQueue(t *testing.T) { timerQueue(t, dd+"timerq") }
+
+func timerQueue(t *testing.T, prog string) {
+	ts, _ := times(xtProgram(t, prog, 200, scenario.Options{}), "reg.porta_out")
+	if len(ts) < 20 {
+		t.Fatalf("timerq.c: %d changes of PORTA in 200 ms, want at least 20", len(ts))
+	}
+	for i := 1; i < len(ts); i += 2 {
+		if d := ts[i] - ts[i-1]; d < 8 || d > 14 {
+			t.Fatalf("timerq.c: the interrupt comes %d us after the write, want 8 to 14", d)
+		}
+	}
+}
+
+// "Clock change with several timers": clktimer.c. TCB0's interrupt comes 60000 CPU
+// clocks after the clock went up: 6 ms at 10 MHz, 5 ms at 12 MHz.
+func TestXTTimerAcrossClockChange(t *testing.T)   { timerAcrossClockChange(t, "clktimer", 6000) }
+func TestXTDDTimerAcrossClockChange(t *testing.T) { timerAcrossClockChange(t, dd+"clktimer", 5000) }
+
+func timerAcrossClockChange(t *testing.T, prog string, want int64) {
+	ts, vs := times(xtProgram(t, prog, 1000, scenario.Options{}), "reg.porta_out")
+	n, up, last := 0, int64(-1), 0
+	for i, v := range vs {
+		changed := int(v) ^ last
+		last = int(v)
+		if changed&2 != 0 && up >= 0 {
+			// the slow clock holds for some instructions after PORTA0's change
+			if d := ts[i] - up; d < want || d > want+40 {
+				t.Fatalf("clktimer.c: TCB0's interrupt at %d us comes %d us after the clock went up, want %d", ts[i], d, want)
+			}
+			n, up = n+1, -1
+		}
+		if changed&1 != 0 {
+			up = ts[i]
+		}
+	}
+	if n < 25 {
+		t.Errorf("clktimer.c: the clock went up %d times in 1 s, want at least 25", n)
+	}
+}
+
 func TestXTRTC(t *testing.T) {
 	r := xtProgram(t, "rtc", 2100, scenario.Options{})
 	ts, vs := times(r, "reg.porta_out")
