@@ -455,6 +455,13 @@ says the same about WDIE as the ATtiny1634's (11.9.2: it is cleared only with
 WDE set), so the test was wrong. simavr gets three drafts more: watchdog, EEPROM
 time and TCNT0.
 
+Each step from 0014 to 0025 was built and yasimavr's 158 tests run on it: all
+pass, apart from one failure of `test_cli_gdb` after 0016. Repeated 60 times each
+with 0001 to 0013, up to 0016 and up to 0025, that test's shutdown took 6 to 7 s
+instead of 0.1 s in 4 to 6 of each 60 runs, in all three alike; the test gives up
+at 10 s, and in a first round after 0016 it did so in 4 of 40 runs. It comes from
+a part of yasimavr that the bench does not use, noted in the drafts.
+
 ## Open decisions for the user
 
 The plan follows the defaults. A different answer changes the tasks named.

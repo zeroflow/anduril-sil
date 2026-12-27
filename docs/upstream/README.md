@@ -272,7 +272,7 @@ A mode, command or bit without a model ends the run and names the register.
 
 Written for the D4K. **Nothing here has been posted.** Twelve patches on top of
 0001 to 0013, in this order; each step builds, and yasimavr's own 158 tests pass
-after each. 0014, 0015 and 0025 change `lib_core`; the traces of the ATtiny1616
+after each (apart from `test_cli_gdb`, see "Seen, not fixed" below). 0014, 0015 and 0025 change `lib_core`; the traces of the ATtiny1616
 and the AVR32DD20 are the same with and without 0014 and 0015. 0025 changes what
 an ATtiny1616 program does after an EEPROM write followed by a clock change.
 "Datasheet" is the ATtiny1634's (Atmel-8303H), "manual" the AVR instruction set
@@ -421,6 +421,12 @@ python3 docs/upstream/yasimavr/check.py - - ELF1634     # needs cycles wdt adc a
   quarter. Read and seen in a debugger; no program of ours shows it.
 - `out SREG` that sets the I bit has no delay of one instruction.
 - TCNT0 reads up to one clock wrong right at its top and bottom.
+- `test_cli_gdb` fails now and then: the kill command is answered only after
+  6 to 13 s, and the test waits 10. We saw it with our first 13 patches as well.
+  `AsyncSimLoop::run()` checks for a transaction, releases the lock and then
+  starts its catch-up sleep; a notification in between is lost, and it sleeps on
+  to the end. The cause is read, not proven. This bench does not use
+  `AsyncSimLoop`.
 
 ## Anduril: battery check can end at once after 3C from off
 

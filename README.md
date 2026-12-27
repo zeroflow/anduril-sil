@@ -496,8 +496,8 @@ Result for the X4 Stellar on the lock commit:
 | `ramp-stepped` | +40.1 ms | 60 % |
 | `turbo-2c` | +32.9 ms | 49 % |
 | `battcheck-3c` (known difference) | +176.5 ms | 44 % |
-| `lockout-4c` | +24.8 ms | 38 % |
-| `aux-config-7c` | +32.1 ms | 48 % |
+| `lockout-4c` | +24.5 ms | 37 % |
+| `aux-config-7c` | +10.6 ms | 8 % |
 | `sleep-voltage` | +17.1 ms | 26 % |
 | `aux-chatter` | -14.7 ms | 9 % |
 | `plant-lvp` | -14.9 ms | 22 % |

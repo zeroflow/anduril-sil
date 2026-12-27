@@ -39,7 +39,7 @@ explicit approval.
 - [x] 5.1 Compare all 12 scenarios with simavr as it is. List every difference with its first time. Verify that the watchdog period explains the first difference of every scenario with sleep; note all others.
 - [x] 5.2 Patch simavr's watchdog, compare again and measure the used share of the limits. **Stop and ask:** present the limits of D5 with the numbers.
 - [x] 5.3 Settle each remaining difference by D5's order, with a test program, and correct the wrong emulator. Verify that each has a cause and a source; note which ones the programs of group 3 had missed (K7). If a case has no source, stop and ask.
-- [ ] 5.4 **[user OK]** Present a table of old and new times per D4K golden. After approval record them. Verify that a second `asil check` passes without an update, and that X4 and D3AA verdicts equal 1.1. (The table is in the design, D6. One X4 golden changes too, by patch 0025.)
+- [x] 5.4 **[user OK]** Present a table of old and new times per D4K golden. After approval record them. Verify that a second `asil check` passes without an update, and that X4 and D3AA verdicts equal 1.1. (The table is in the design, D6. One X4 golden changes too, by patch 0025.)
 - [x] 5.5 Prove that the comparison finds errors. Verify that it fails without the watchdog patch, without the ADC correction, and with interrupt entry set to 0 in one emulator. **Known gap, accepted by the user:** at `short_us` 400 it does not notice when simavr's TCNT0 patch is missing. `TestAVRTCNT0Write` covers that: verify that it fails for simavr without the patch and passes with it.
 
 ## 6. Battery check race (backend-comparison, D7)
@@ -51,15 +51,15 @@ explicit approval.
 ## 7. Basis for the decision (D8)
 
 - [x] 7.1 Fill the criteria K1 to K7 and the cost table with measured numbers, in the design. Verify that each row names the command or run it comes from.
-- [ ] 7.2 **Stop and ask:** present the three outcomes of D8 with a recommendation. Record the user's decision in the design. Verify that nothing of simavr was removed.
+- [ ] 7.2 **Stop and ask:** present the three outcomes of D8 with a recommendation. Record the user's decision in the design. Verify that nothing of simavr was removed. (Prepared 2026-12-27, D8: recommendation (a). The decision is open.)
 - [ ] 7.3 If the user chooses yasimavr as the default: switch `avr` for the D4K, and present and record its goldens as in 5.4. Verify that `asil check` passes without `--backend`. If not, note that this task does not apply.
 
 ## 8. CI and documents (sil-ci, D11, D12)
 
-- [ ] 8.1 Add the D4K to the `compare` matrix, and name the new e2e tests by the rule of the split jobs. Verify with a YAML lint and that each test runs in exactly one of `make e2e-golden` and `make e2e-rest`.
+- [x] 8.1 Add the D4K to the `compare` matrix, and name the new e2e tests by the rule of the split jobs. Verify with a YAML lint and that each test runs in exactly one of `make e2e-golden` and `make e2e-rest`.
 - [x] 8.2 Measure emulator build, suite and comparison in a clean container with 4 CPUs. Verify that the D4K comparison stays below 5 minutes.
-- [ ] 8.3 README: both emulators of the D4K, what is modelled, what is open. Update the phase table with the attiny85 change. Verify that the documented commands run as written.
-- [ ] 8.4 Split the work into patches from 0014 on and write the drafts for yasimavr and simavr, with `check.py` covering them. Verify that they apply in order, that each step builds and passes yasimavr's tests, and that no draft holds bench code. Post nothing.
+- [x] 8.3 README: both emulators of the D4K, what is modelled, what is open. Update the phase table with the attiny85 change. Verify that the documented commands run as written.
+- [x] 8.4 Split the work into patches from 0014 on and write the drafts for yasimavr and simavr, with `check.py` covering them. Verify that they apply in order, that each step builds and passes yasimavr's tests, and that no draft holds bench code. Post nothing.
 
 ## 9. Integration
 
