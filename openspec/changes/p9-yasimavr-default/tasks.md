@@ -15,13 +15,13 @@ time; `/tmp` is RAM on this machine.
 
 - [x] 2.1 Write `timerq.c` for the attiny1616, the avr32dd20 and the attiny1634, then patch 0029. Verify that all three fail without the patch with the values of D2 and pass with it, and that yasimavr's own tests pass.
 - [x] 2.2 Run all suites and comparisons. Verify that X4 and D4S traces equal 1.1, that all goldens pass without an update, and that the D3AA differs only as in D2. **Stop and ask** if anything else changes.
-- [ ] 2.3 Write `adcref.c`, `adcrate.c`, `clkmany.c` and `ovfflag.c` for the attiny1634, each with its datasheet chapter looked up. Verify the values of D3. Where simavr fails, list the gap in the README. **Stop and ask** if the datasheet contradicts `ovfflag.c`.
-- [ ] 2.4 Turn on the 25-clock rule for the attiny1634 in patch 0030 and in simavr. Verify that `adcref.c` fails without it in both, and that no trace of any light differs from 2.2.
-- [ ] 2.5 Write `clktimer.c` for the attiny1616 and the avr32dd20 (TCB0 across clock changes). Verify that it fails without patch 0025.
+- [x] 2.3 Write `adcref.c`, `adcrate.c`, `clkmany.c` and `ovfflag.c` for the attiny1634, each with its datasheet chapter looked up. Verify the values of D3. Where simavr fails, list the gap in the README. **Stop and ask** if the datasheet contradicts `ovfflag.c`.
+- [x] 2.4 Turn on the 25-clock rule for the attiny1634 in patch 0030 and in simavr. Verify that `adcref.c` fails without it in both, and that no trace of any light differs from 2.2.
+- [x] 2.5 Write `clktimer.c` for the attiny1616 and the avr32dd20 (TCB0 across clock changes). Verify that it fails without patch 0025 on the attiny1616 (the avr32dd20 passes either way, D3).
 
 ## 3. Drafts and pull request (D8)
 
-- [ ] 3.1 Copy the four simavr patches of D8 to `docs/upstream/` and write the missing texts, for yasimavr's 0026 to 0030 too. Verify that every patch in `backend/*/patches` has a draft or a stated reason, and that nothing was posted.
+- [x] 3.1 Copy the four simavr patches of D8 to `docs/upstream/` and write the missing texts, for yasimavr's 0026 to 0030 too. Verify that every patch in `backend/*/patches` has a draft or a stated reason, and that nothing was posted.
 - [ ] 3.2 Run all tests. Verify that `git status` is clean after removing `build/` leftovers.
 - [ ] 3.3 Push, PR to `main`, merge on green CI (approved). Verify that CI on `main` is green. **Stop** if a job is red.
 

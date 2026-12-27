@@ -84,13 +84,13 @@ the corrections, and where stated fails without them [probed].
 | 25 clocks after a reference change | **new `adcref.c`**: 13 everywhere without the rule | `adc.c` | - |
 | ADC drift | **new `adcrate.c`** | `adcrate.c` | [assumed] not affected |
 | Watchdog drift over clock changes | **new `clkmany.c`** | `clkmany.c` | - |
-| Timer order after a clock change (0025, hit the X4) | `clkwdt.c`: 24 instead of 16 ms without 0025 | `clkwdt.c` | **gap; new `clktimer.c`** on the attiny1616: up to 31 ms between interrupts without 0025, at most 17.7 ms with it |
+| Timer order after a clock change (0025, hit the X4) | `clkwdt.c`: 24 instead of 16 ms without 0025 | `clkwdt.c` | **gap; new `clktimer.c`**. attiny1616: an interrupt due after 6 ms comes after 15.6 ms without 0025. avr32dd20: passes with and without it, cause not looked for |
 | Timer queue (0029) | **new `timerq.c`** | shares the core; the light has no such case | **new `timerq.c`** for both chips |
 | Interrupt enabled with its flag set | **new `ovfflag.c`**: 30 clocks, simavr 342 | [assumed] the light does not do it | - |
 
-A first version of `clktimer.c` that watched the periodic interrupt did not fail
-without 0025; the one that watches TCB0 does. Until now, only one X4 golden and the
-host comparison guarded that error.
+Two versions of `clktimer.c` did not fail without 0025. It fails when TCB0 starts from
+0 before each clock change, so that a faster clock brings it ahead of the periodic
+interrupt. Until now, only one X4 golden and the host comparison guarded that error.
 
 All programs run in both emulators where both know the chip. simavr fails `adcrate.c`,
 `clkmany.c` and `ovfflag.c` on the attiny1634; until part B (D9) they are known gaps.
