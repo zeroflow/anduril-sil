@@ -1,0 +1,14 @@
+diff --git a/lib_core/src/core/sim_cycle_timer.cpp b/lib_core/src/core/sim_cycle_timer.cpp
+index 28f7368..e852e7c 100644
+--- a/lib_core/src/core/sim_cycle_timer.cpp
++++ b/lib_core/src/core/sim_cycle_timer.cpp
+@@ -625,6 +625,9 @@ void CycleManager::process_timers()
+         m_processed_when = t->m_when;
+         t->next(m_processed_when);
+ 
++        //The callback is over: from now on, delay() and cancel() must move the timer in the queue
++        t->m_state &= ~STATE_PROCESSING;
++
+         //return the timer to the queue if it had been rescheduled
+         if (t->m_state & STATE_SCHEDULED)
+             add_to_queue(*t);

@@ -86,6 +86,57 @@ func periodicInterrupt(t *testing.T, prog string) {
 	}
 }
 
+// "Write brings an interrupt forward": timerq.c. 100 clocks are 10 us at 10 MHz
+// and 8.3 us at 12 MHz; the write and the handler take up to 4 us more.
+func TestXTTimerQueue(t *testing.T)   { timerQueue(t, "timerq") }
+func TestXTDDTimerQueue(t *testing.T) { timerQueue(t, dd+"timerq") }
+
+func timerQueue(t *testing.T, prog string) {
+	ts, _ := times(xtProgram(t, prog, 200, scenario.Options{}), "reg.porta_out")
+	if len(ts) < 20 {
+		t.Fatalf("timerq.c: %d changes of PORTA in 200 ms, want at least 20", len(ts))
+	}
+	for i := 1; i < len(ts); i += 2 {
+		if d := ts[i] - ts[i-1]; d < 8 || d > 14 {
+			t.Fatalf("timerq.c: the interrupt comes %d us after the write, want 8 to 14", d)
+		}
+	}
+}
+
+// "Clock change with several timers": clktimer.c. TCB0's interrupts are 40000 CPU
+// clocks apart, however the clock changed in between.
+func TestXTTimerAcrossClockChange(t *testing.T)   { timerAcrossClockChange(t, "clktimer", 10) }
+func TestXTDDTimerAcrossClockChange(t *testing.T) { timerAcrossClockChange(t, dd+"clktimer", 12) }
+
+func timerAcrossClockChange(t *testing.T, prog string, mhz float64) {
+	ts, vs := times(xtProgram(t, prog, 1500, scenario.Options{}), "reg.porta_out")
+	slow, last, clocks, n := false, 0, 0.0, 0
+	for i, v := range vs {
+		if i > 0 {
+			f := mhz
+			if slow {
+				f /= 8
+			}
+			clocks += float64(ts[i]-ts[i-1]) * f
+		}
+		changed := int(v) ^ last
+		last = int(v)
+		if changed&2 != 0 {
+			// the change follows the periodic interrupt by some 50 clocks, which count as fast or slow
+			if n++; n > 1 && math.Abs(clocks-40000) > 600 {
+				t.Fatalf("clktimer.c: interrupt %d of TCB0 at %d us comes %.0f CPU clocks after the one before, want 40000", n, ts[i], clocks)
+			}
+			clocks = 0
+		}
+		if changed&1 != 0 {
+			slow = !slow
+		}
+	}
+	if n < 100 {
+		t.Errorf("clktimer.c: %d interrupts of TCB0 in 1.5 s", n)
+	}
+}
+
 func TestXTRTC(t *testing.T) {
 	r := xtProgram(t, "rtc", 2100, scenario.Options{})
 	ts, vs := times(r, "reg.porta_out")

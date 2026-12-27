@@ -56,7 +56,7 @@ It runs late if the timer ahead of it is due later. The core is shared by all ch
 | Program on the attiny1634, clocks to the interrupt | 21 to 172, depending on the phase | always 21 |
 | X4 traces | - | 12 of 12 byte-identical |
 | D4S traces | - | 10 of 10 byte-identical |
-| D4K traces | - | all change, see D5 |
+| D4K traces | - | 11 of 12 change, see D5 |
 | **D3AA traces** | - | **9 of 12 change**: 1 us in eight scenarios, up to 1.8 ms in `aux-chatter` (no golden) |
 | yasimavr's own tests | - | 158 pass |
 
@@ -197,6 +197,53 @@ They are the user's to post. Four simavr patches (`watchdog-wdce-period`,
 | Interrupt enabled with its flag set | datasheet 4.7: the flag is "remembered until the interrupt is enabled" (looked up in Atmel-8303H) | one patch, about 27 lines in `avr_timer.c` |
 | ADC drift on the attiny1634 | 19.5: the prescaler "keeps running for as long as the ADEN bit is set" | one line; the attiny85 has it |
 | Watchdog drift on the attiny1634 | 8.4: the watchdog has an oscillator of its own | one setting; the attiny85 has it |
+
+The first one as it ran for D4 [probed]:
+
+```diff
+--- a/simavr/sim/avr_timer.c	2026-12-27 22:35:32.176605086 +0100
++++ b/simavr/sim/avr_timer.c	2026-12-27 22:35:39.465271796 +0100
+@@ -911,6 +911,30 @@
+ 	.ioctl = avr_timer_ioctl,
+ };
+ 
++/*
++ * An interrupt flag that was set while its enable bit was clear is remembered:
++ * the interrupt comes as soon as the bit is set.
++ */
++static void
++avr_timer_write_enable(
++		struct avr_t * avr,
++		avr_io_addr_t addr,
++		uint8_t v,
++		void * param)
++{
++	avr_timer_t * p = (avr_timer_t *)param;
++	avr_int_vector_t * vec[2 + AVR_TIMER_COMP_COUNT] = { &p->overflow, &p->icr };
++
++	for (int i = 0; i < AVR_TIMER_COMP_COUNT; i++)
++		vec[2 + i] = &p->comp[i].interrupt;
++	avr_core_watch_write(avr, addr, v);
++	for (int i = 0; i < 2 + AVR_TIMER_COMP_COUNT; i++)
++		if (vec[i]->vector && vec[i]->enable.reg == addr &&
++				avr_regbit_get(avr, vec[i]->enable) &&
++				avr_regbit_get(avr, vec[i]->raised))
++			avr_raise_interrupt(avr, vec[i]);
++}
++
+ void
+ avr_timer_init(
+ 		avr_t * avr,
+@@ -966,6 +990,8 @@
+ 	// this assumes all the "pending" interrupt bits are in the same
+ 	// register. Might not be true on all devices ?
+ 	avr_register_io_write(avr, p->overflow.raised.reg, avr_timer_write_pending, p);
++	if (p->overflow.enable.reg)
++		avr_register_io_write(avr, p->overflow.enable.reg, avr_timer_write_enable, p);
+ 
+ 	/*
+ 	 * Even if the timer is 16 bits, we don't care to have watches on the
+```
 
 They change only simavr's traces. While simavr holds the goldens they would break
 `battcheck-3c`, so they come together with the new goldens. The 25-clock rule
