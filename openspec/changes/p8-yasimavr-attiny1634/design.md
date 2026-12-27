@@ -162,25 +162,75 @@ running in Table 19-1. Both emulators use 13 until someone measures it.
 Both emulators follow the same datasheet, so agreement does not prove the
 datasheet right. It does rule out most coding errors in the emulators.
 
-**State of the cross-check: open, three points for the user**
+**Decided by the user (2026-12-27)**
 
-1. *A write of 0 to TCNT0 in phase-correct mode* (`set_hw_levels()` does it at
-   each level change). yasimavr raises the overflow with the next timer clock,
-   simavr one full period (510 clocks) later. The datasheet defines BOTTOM as
-   "becomes 0x00" (Table 11-1) and sets TOV0 "each time the counter reaches
-   BOTTOM" (11.7.4), which favours yasimavr. It does not mention CPU writes
-   here, as it does for the compare match (11.5.2). In yasimavr the interrupt also delays
-   the store of `actual_level` by up to 247 us, more than the settle time of
-   200 us: `level_zero` fails in `battcheck-3c`.
-2. *A press that falls on a tick.* With simavr's watchdog corrected, 10 of 12
-   scenarios still differ. All times before the third press agree within
-   1.4 ms, but the tick at 8.368 s sees the ramp at level 65 in simavr and 64 in
-   yasimavr. One stall of 0 to 990 cycles at 8.066 s moves simavr to 64 in 76 of
-   100 runs, so neither value is an error. Raising the overflow in simavr as in
-   point 1 leaves 9 of 12 different.
-3. *simavr's goldens with the watchdog corrected.* States keep their order.
-   Levels do in 7 of 8 goldens; in `battcheck-3c` one 107 us level pulse at
-   20.606 s is no longer recorded. The unfiltered traces both have it.
+1. *A write of 0 to TCNT0 in phase-correct mode.* yasimavr's reading holds, and
+   simavr gets a patch. The datasheet defines BOTTOM as "becomes 0x00" (Table
+   11-1) and sets TOV0 "each time the counter reaches BOTTOM" (11.7.4). It does
+   not mention CPU writes here, as it does for the compare match (11.5.2), and
+   nothing more explicit was found. **Not confirmed on a real chip.** With the
+   patch, `tcnt0.c` gives the same times in both: TOV0 seen after 16 clocks,
+   counting up or down, and the next one 506 later; before, simavr took 524.
+   The level check of the D4K gets 300 us: 247 us measured plus 53 us.
+2. *Presses on a tick* move between two ticks.
+3. *The lost 107 us level pulse* in `battcheck-3c` is accepted.
+
+**Moved edges.** 43 button edges in 10 scenarios lay within 0.4 ms of a 16 ms
+tick in at least one emulator, all others at least 2 ms away. Each moved by
++8 ms, so a click gets 8 ms longer or its pause does; no click count changes.
+
+| Edges, old -> new (ms) | Scenarios |
+|---|---|
+| 8240 -> 8248 | all ten but `ramp-hold`, `aux-chatter` (there 3240 -> 3248) |
+| 8720 -> 8728, 8960 -> 8968 | `aux-config-7c`, `battcheck-3c`, `ramp-stepped`, `turbo-2c`, `plant-lvp`, `plant-thermal` |
+| 9440 -> 9448 | the same without `aux-config-7c` |
+| 12060 -> 12068 | `battcheck-3c`, `plant-thermal` |
+| 13240 -> 13248 | `lockout-4c`, `turbo-2c`, `plant-lvp` |
+| 15000 -> 15008, 15240 -> 15248 | `turbo-2c`, `plant-lvp` |
+| 14560 -> 14568 | `ramp-hold` |
+| 12940, 13420, 13660, 23900, each + 8 | `ramp-stepped` |
+| 13740 -> 13748 | `plant-thermal` |
+| 20300 -> 20308 | `battcheck-3c` |
+| 75000 -> 75008 | `plant-lvp` |
+
+**State of the cross-check: open again, four causes.** With points 1 and 2 done,
+9 of 12 scenarios still differ. Trial changes outside the repository removed the
+causes one after the other:
+
+| Added | Scenarios that differ |
+|---|---|
+| points 1 and 2 | 9 |
+| A. third press 16 ms earlier | 3: `ramp-stepped`, `battcheck-3c`, `aux-config-7c` |
+| B. simavr keeps EEPE set for 3.4 ms | 3, `aux-config-7c` 15 ms apart instead of 264 |
+| C. yasimavr sorts its timer queue after a clock change | 2: `ramp-stepped`, `battcheck-3c` |
+| D. `short_us` 400 instead of 200 | 0 |
+
+- **A. A ramp step on the tick that sees the press.** The third press, 8.360 s,
+  is not on a tick but midway between two, so point 2 does not cover it. The
+  tick at 8.368 s sees it, and a step of the smooth ramp falls on that tick:
+  0.1 ms before it in simavr (level 65), 0.9 ms after it in yasimavr (64). The
+  step times drift by up to 0.9 ms in 300 ms because an interrupt costs a
+  quarter of the time when it falls into the short stretch at full clock.
+  Interrupt and instruction counts are the same. `battcheck-3c` has the same at
+  12.180 s, `aux-chatter` at 3.360 s. With the press at 8.344 s, both emulators
+  reach level 63 in 100 of 100 runs with a stall of 0 to 990 cycles and in 33
+  of 33 start times; at 8.360 s simavr gives 65 in 13 and 64 in 87 stall runs.
+- **B. simavr clears EEPE at once** (datasheet 5.3.1, Table 5-1: 3.4 ms).
+  Saving the settings after 7C writes 79 bytes: 0.4 ms in simavr, 265 ms in
+  yasimavr. `eeprom.c` lists it as a known gap.
+- **C. yasimavr's timer queue is out of order after a clock change.**
+  `CycleManager::update_clocks()` gives the timers of other clock domains new
+  times but leaves the queue as it was, and only the front is looked at. After
+  the save, the watchdog tick due at 9.728 s comes at 9.767 s, and two more are
+  lost. This is the core library and none of the faults 7 to 9 (**stop rule of
+  D9**). The trial also changes the X4: three traces (`aux-config-7c`,
+  `lockout-4c`, `ramp-stepped`) and one golden, which moves by 31 ms after its
+  settings are saved. All D3AA traces stay as they are. yasimavr's own tests
+  and our test programs did not show this fault: it counts for K7.
+- **D. The filter for short states cuts through a group of real ones.** After a
+  level change the firmware waits for an overflow of timer 0, up to 255 us, plus
+  interrupts. Such states last 60 to about 400 us in both emulators, and where
+  one lasts 199 us in one and 201 in the other, only one is left out.
 
 ### D6. Correcting simavr's watchdog changes D4K goldens
 
