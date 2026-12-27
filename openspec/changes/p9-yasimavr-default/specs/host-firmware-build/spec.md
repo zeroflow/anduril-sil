@@ -1,15 +1,14 @@
 # Spec Delta
 
-## ADDED Requirements
+## MODIFIED Requirements
 
-### Requirement: Backends chosen by the MCU
+### Requirement: MCU family chosen per target
 
 The build SHALL take the MCU from the target's own configuration. The MCU SHALL
-select the backends: the host build with that MCU's device header, register model and
-defines for the avr32dd20 and the attiny1616, and the AVR image in yasimavr for these
-two on request and for the attiny1634 and the attiny85 always. The build record SHALL
-name the backend and the emulator. A target whose MCU has no backend, or not the
-requested one, SHALL fail before compiling, naming the MCU.
+select the backends, the default first: the host build and yasimavr for the avr32dd20
+and the attiny1616, yasimavr and simavr for the attiny1634 and the attiny85. The build
+record SHALL name the backend. A target whose MCU has no backend, or not the requested
+one, SHALL fail before compiling, naming the MCU.
 
 #### Scenario: Build the 0461 target
 
@@ -57,15 +56,12 @@ requested one, SHALL fail before compiling, naming the MCU.
 - **WHEN** the build runs for `hank/emisar-d3aa` without a backend and then with the AVR backend
 - **THEN** both executables exist side by side, the first is the host build, and each build record names its backend
 
-#### Scenario: Removed emulator
+#### Scenario: Both emulators of the D4K
 
-- **WHEN** the build runs for `hank/emisar-d4k-3ch` with the backend `simavr`
-- **THEN** it fails with a message naming the backends of that target, and produces no executable
+- **WHEN** the build runs for `hank/emisar-d4k-3ch` without a backend and then with `simavr`
+- **THEN** both executables exist side by side, the first uses yasimavr, and each build record names its emulator
 
-## REMOVED Requirements
+#### Scenario: Both emulators of the D4S
 
-### Requirement: MCU family chosen per target
-
-**Reason**: Two scenarios build two emulators of one target.
-
-**Migration**: "Backends chosen by the MCU" replaces it with the other scenarios unchanged.
+- **WHEN** the build runs for `hank/emisar-d4s` without a backend and then with `simavr`
+- **THEN** both executables exist side by side with the same image hash, the first uses yasimavr, and each build record names its emulator
