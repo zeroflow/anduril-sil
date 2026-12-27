@@ -720,8 +720,8 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(fw)) })
 	be := "avr"
-	if tgt == d4k {
-		be = "simavr" // the default of the D4K
+	if tgt == d4k || tgt == d4s {
+		be = "simavr" // the default of both
 	}
 	s, err := suite.Load(root, tgt, be, backends)
 	if err != nil {
@@ -756,6 +756,12 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 // whole tick (15 ms) and needs new goldens.
 func TestD4KGoldens(t *testing.T) {
 	avrGoldens(t, d4k, []string{"simavr", "yasimavr"}, ",505,", ",504,", "pwm.main2",
+		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "ramp-stepped", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
+}
+
+// The D4S's clicks were moved to at least 4 ms from a tick.
+func TestD4SGoldens(t *testing.T) {
+	avrGoldens(t, d4s, []string{"simavr", "yasimavr"}, ",62,65,68,", ",62,66,68,", "reg.ocr0a",
 		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "ramp-stepped", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
 }
 
