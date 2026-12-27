@@ -65,6 +65,7 @@ explicit approval.
 
 - [x] 9.1 Run the full gate: `make test`, `make test-c`, `make e2e`, `asil check` for the five entries and the D4K in yasimavr, `asil compare` for three lights, `openspec validate p8-yasimavr-attiny1634 --strict`. Verify that all pass and that a second run gives identical verdicts.
 - [ ] 9.2 **[user OK]** Merge into `claude/main` and push it. Verify that all jobs are green and that the CI verdicts equal the local ones.
+  **Blocked, 2026-12-27:** run 52105319058 of the feature branch has 9 of 10 jobs green, with the local verdicts. `test` is red: the helper `Asil()` in `e2e/asil_test.go` ends every call after 3 minutes, and `TestD4KSuiteYasimavr` needs longer on GitHub's runner. The suite itself passes on 2 slow CPUs when it may finish. Not changed, because that is a decision about a test limit.
 
 ## Workflow follow-up
 
