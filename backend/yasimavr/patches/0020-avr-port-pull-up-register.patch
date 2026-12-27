@@ -1,0 +1,128 @@
+diff --git a/bindings/src/lib_arch_avr/arch_avr_port.sip b/bindings/src/lib_arch_avr/arch_avr_port.sip
+index a134984..42a808f 100644
+--- a/bindings/src/lib_arch_avr/arch_avr_port.sip
++++ b/bindings/src/lib_arch_avr/arch_avr_port.sip
+@@ -30,6 +30,7 @@ struct ArchAVR_PortConfig {
+     reg_addr_t reg_port;
+     reg_addr_t reg_pin;
+     reg_addr_t reg_dir;
++    reg_addr_t reg_pue;
+ };
+ 
+ 
+diff --git a/lib_arch_avr/src/arch_avr_port.cpp b/lib_arch_avr/src/arch_avr_port.cpp
+index b49c4ab..0599371 100644
+--- a/lib_arch_avr/src/arch_avr_port.cpp
++++ b/lib_arch_avr/src/arch_avr_port.cpp
+@@ -36,6 +36,7 @@ ArchAVR_Port::ArchAVR_Port(const ArchAVR_PortConfig& config)
+ ,m_config(config)
+ ,m_portr_value(0)
+ ,m_ddr_value(0)
++,m_puer_value(0)
+ {}
+ 
+ /*
+@@ -49,6 +50,8 @@ bool ArchAVR_Port::init(Device& device)
+     add_ioreg(m_config.reg_port, bm);
+     add_ioreg(m_config.reg_pin, bm);
+     add_ioreg(m_config.reg_dir, bm);
++    if (m_config.reg_pue.valid())
++        add_ioreg(m_config.reg_pue, bm);
+ 
+     return status;
+ }
+@@ -61,42 +64,49 @@ void ArchAVR_Port::reset(int flags)
+     Port::reset(flags);
+     m_portr_value = 0;
+     m_ddr_value = 0;
++    m_puer_value = 0;
+ }
+ 
+ void ArchAVR_Port::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data)
+ {
+     if (addr == m_config.reg_port) {
+-        update_pin_states(data.value, m_ddr_value);
++        update_pin_states(data.value, m_ddr_value, m_puer_value);
+         m_portr_value = data.value;
+     }
+     else if (addr == m_config.reg_dir) {
+-        update_pin_states(m_portr_value, data.value);
++        update_pin_states(m_portr_value, data.value, m_puer_value);
+         m_ddr_value = data.value;
+     }
++    else if (m_config.reg_pue.valid() && addr == m_config.reg_pue) {
++        update_pin_states(m_portr_value, m_ddr_value, data.value);
++        m_puer_value = data.value;
++    }
+     //Writing a 1 to PINR toggles the pin state
+     else if (addr == m_config.reg_pin) {
+         uint8_t port_value = read_ioreg(m_config.reg_port) ^ (data.value & pin_mask());
+         write_ioreg(m_config.reg_port, port_value);
+-        update_pin_states(port_value, m_ddr_value);
+-        m_portr_value = data.value;
++        update_pin_states(port_value, m_ddr_value, m_puer_value);
++        m_portr_value = port_value;
+     }
+ }
+ 
+-void ArchAVR_Port::update_pin_states(uint8_t portr, uint8_t ddr)
++void ArchAVR_Port::update_pin_states(uint8_t portr, uint8_t ddr, uint8_t puer)
+ {
+-    //Filters the pins to update to only those for which portr or ddr has actually changed
+-    uint8_t pinmask = ((portr ^ m_portr_value) | (ddr ^ m_ddr_value)) & pin_mask();
++    //Filters the pins to update to only those for which a register has actually changed
++    uint8_t pinmask = ((portr ^ m_portr_value) | (ddr ^ m_ddr_value) | (puer ^ m_puer_value)) & pin_mask();
++    uint8_t pull_up = m_config.reg_pue.valid() ? puer : (portr & ~ddr);
+     Pin::controls_t controls;
+     for (int i = 0; i < 8; ++i) {
+         if (pinmask & 1) {
+             controls.dir = ddr & 1;
+             controls.drive = portr & 1;
+-            controls.pull_up = (portr & ~ddr) & 1;
++            controls.pull_up = pull_up & 1;
+             set_pin_internal_state(i, controls);
+         }
+         pinmask >>= 1;
+         portr >>= 1;
+         ddr >>= 1;
++        pull_up >>= 1;
+     }
+ }
+ 
+diff --git a/lib_arch_avr/src/arch_avr_port.h b/lib_arch_avr/src/arch_avr_port.h
+index 51d40b0..83e7ef9 100644
+--- a/lib_arch_avr/src/arch_avr_port.h
++++ b/lib_arch_avr/src/arch_avr_port.h
+@@ -44,6 +44,9 @@ struct ArchAVR_PortConfig {
+     reg_addr_t reg_pin;
+     /// Address of the DIR register
+     reg_addr_t reg_dir;
++    /// Address of the pull-up enable register, for the devices that have one.
++    /// Without it, the PORT register enables the pull-ups of the input pins.
++    reg_addr_t reg_pue;
+ 
+ };
+ 
+@@ -69,8 +72,9 @@ private:
+     const ArchAVR_PortConfig& m_config;
+     uint8_t m_portr_value;
+     uint8_t m_ddr_value;
++    uint8_t m_puer_value;
+ 
+-    void update_pin_states(uint8_t new_portr, uint8_t new_ddr);
++    void update_pin_states(uint8_t new_portr, uint8_t new_ddr, uint8_t new_puer);
+ 
+ };
+ 
+diff --git a/py/yasimavr/device_library/builders/_builders_arch_avr.py b/py/yasimavr/device_library/builders/_builders_arch_avr.py
+index c84d774..c408df9 100644
+--- a/py/yasimavr/device_library/builders/_builders_arch_avr.py
++++ b/py/yasimavr/device_library/builders/_builders_arch_avr.py
+@@ -152,6 +152,7 @@ def _get_port_config(per_desc):
+     cfg.reg_port = per_desc.reg_address('PORT')
+     cfg.reg_pin = per_desc.reg_address('PIN')
+     cfg.reg_dir = per_desc.reg_address('DDR')
++    cfg.reg_pue = per_desc.reg_address('PUE', _corelib.INVALID_REGISTER)
+     return cfg
+ 
+ 

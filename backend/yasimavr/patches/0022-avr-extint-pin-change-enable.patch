@@ -1,0 +1,60 @@
+diff --git a/lib_arch_avr/src/arch_avr_extint.cpp b/lib_arch_avr/src/arch_avr_extint.cpp
+index ce6b357..ac9e923 100644
+--- a/lib_arch_avr/src/arch_avr_extint.cpp
++++ b/lib_arch_avr/src/arch_avr_extint.cpp
+@@ -132,12 +132,28 @@ void ArchAVR_ExtInt::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& d
+             }
+         }
+     }
+-    //For Pin Change interrupt flag, no particular condition to check for clearing
+-    else if (addr == m_config.rb_pcint_flag) {
+-        for (unsigned int i = 0; i < m_config.pc_ints.size(); ++i) {
+-            if (BITSET(data.value, i))
+-                cancel_interrupt(m_config.pc_ints[i].vector);
+-        }
++    //For Pin Change interrupt flag, no particular condition to check for clearing.
++    //Some devices have both kinds of flags in one register.
++    if (addr == m_config.rb_pcint_flag) {
++        uint8_t flags = m_config.rb_pcint_flag.extract(data.old & ~data.value);
++        write_ioreg(m_config.rb_pcint_flag, flags);
++        update_pcint();
++    }
++    if (addr == m_config.rb_pcint_ctrl)
++        update_pcint();
++}
++
++
++/*
++ * A Pin Change interrupt is pending while its flag and its enable bit are set
++ */
++void ArchAVR_ExtInt::update_pcint()
++{
++    for (unsigned int i = 0; i < m_config.pc_ints.size(); ++i) {
++        if (test_ioreg(m_config.rb_pcint_ctrl.bit(i)) && test_ioreg(m_config.rb_pcint_flag.bit(i)))
++            raise_interrupt(m_config.pc_ints[i].vector);
++        else
++            cancel_interrupt(m_config.pc_ints[i].vector);
+     }
+ }
+ 
+@@ -196,7 +212,7 @@ void ArchAVR_ExtInt::pin_signal_raised(const signal_data_t& sigdata, int hooktag
+         if (enabled && (pin_level ^ old_level)) {
+             uint8_t v = (old_level ? 2 : 0) | (pin_level ? 1 : 0);
+             set_ioreg(m_config.rb_pcint_flag.bit(bank));
+-            raise_interrupt(m_config.pc_ints[bank].vector);
++            update_pcint();
+             m_signal.raise(Signal_PinChange, v, pin_num);
+         }
+ 
+diff --git a/lib_arch_avr/src/arch_avr_extint.h b/lib_arch_avr/src/arch_avr_extint.h
+index 29e266d..8e40b38 100644
+--- a/lib_arch_avr/src/arch_avr_extint.h
++++ b/lib_arch_avr/src/arch_avr_extint.h
+@@ -123,6 +123,7 @@ private:
+ 
+     void pin_signal_raised(const signal_data_t& sigdata, int hooktag);
+ 
++    void update_pcint();
+     uint8_t get_extint_mode(uint8_t pin) const;
+ 
+ };
