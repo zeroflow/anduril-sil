@@ -63,7 +63,7 @@ explicit approval.
 
 ## 9. Integration
 
-- [ ] 9.1 Run the full gate: `make test`, `make test-c`, `make e2e`, `asil check` for the five entries and the D4K in yasimavr, `asil compare` for three lights, `openspec validate p8-yasimavr-attiny1634 --strict`. Verify that all pass and that a second run gives identical verdicts.
+- [x] 9.1 Run the full gate: `make test`, `make test-c`, `make e2e`, `asil check` for the five entries and the D4K in yasimavr, `asil compare` for three lights, `openspec validate p8-yasimavr-attiny1634 --strict`. Verify that all pass and that a second run gives identical verdicts.
 - [ ] 9.2 **[user OK]** Merge into `claude/main` and push it. Verify that all jobs are green and that the CI verdicts equal the local ones.
 
 ## Workflow follow-up
