@@ -139,6 +139,25 @@ func TestTiny85TickAcrossClockChange(t *testing.T) {
 	})
 }
 
+// Neither the watchdog (6.2.4, 8.4) nor the ADC (17.5) loses time to the CPU:
+// after 30 periods of 16 ms with clock changes, and 1000 conversions of 1664
+// cycles, only the interrupt's own delay is left.
+func TestTiny85NoDrift(t *testing.T) {
+	on85(t, func(t *testing.T, prog func(string, *scenario.Scenario, scenario.Options) run) {
+		for _, c := range []struct {
+			prog   string
+			n      int
+			period int64
+		}{{"clkmany", 30, 16000}, {"adcrate", 10, 20800}} {
+			ts, _ := edges(prog(c.prog, presses(550, 0), scenario.Options{}), "reg.portb", 4)
+			if len(ts) <= c.n {
+				t.Fatalf("%s.c: %d interrupts", c.prog, len(ts))
+			}
+			near(t, c.prog+".c", ts[c.n]-ts[0], int64(c.n)*c.period, 12)
+		}
+	})
+}
+
 // "Conversion rate", "Reference changed", "Channel changed" (17.5, table 17-1,
 // 17.13.1). One ADC clock is 16 us. Table 17-1 gives 13.5 clocks for auto
 // triggered conversions, the text of 17.5 gives 13: both emulators use 13, and

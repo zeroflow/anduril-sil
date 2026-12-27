@@ -23,6 +23,7 @@ struct chip {
     uint8_t sm_bit;                         /* of SM0 in MCUCR */
     uint8_t clkpce;                         /* CLKPR has an unlock bit of its own */
     unsigned ee_size;
+    uint8_t exact_wdt;                      /* clock changes take no time off the watchdog, see set_prescale() */
 };
 
 /* ADCSRA without ADSC and ADIF, which the converter itself changes */
@@ -52,7 +53,7 @@ static const struct chip chips[] = {
     { .name = "attiny1634", LIST(tiny1634_regs), .wide = tiny1634_wide,
       .eecr = 0x3c, .wdt = 0x50, .clkpr = 0x53, .mcusr = 0x55, .mcucr = 0x56, .sm_bit = 5, .ee_size = 256 },
     { .name = "attiny85", LIST(tiny85_regs), .wide = tiny85_wide,
-      .eecr = 0x3c, .wdt = 0x41, .clkpr = 0x46, .mcusr = 0x54, .mcucr = 0x55, .sm_bit = 3, .clkpce = 1, .ee_size = 512 },
+      .eecr = 0x3c, .wdt = 0x41, .clkpr = 0x46, .mcusr = 0x54, .mcucr = 0x55, .sm_bit = 3, .clkpce = 1, .ee_size = 512, .exact_wdt = 1 },
 };
 
 static inline const struct chip *chip_find(const char *name)

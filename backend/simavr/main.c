@@ -348,7 +348,15 @@ static void set_prescale(int n)
     for (avr_cycle_timer_slot_p t = avr->cycle_timers.timer; t; t = t->next) {
         if (t->param != wdt || t->when <= avr->cycle) continue;
         avr_cycle_timer_t fn = t->timer;
-        avr_cycle_count_t left = (t->when - avr->cycle) << old >> n;
+        /* what the shift cuts off is kept for the next change: up to 3 cycles
+         * each time, 2 us per tick in the firmware's delays */
+        static avr_cycle_count_t rest;
+        avr_cycle_count_t left = (t->when - avr->cycle) << old;
+        if (mcu->exact_wdt) {
+            left += rest;
+            rest = left & ((1 << n) - 1);
+        }
+        left >>= n;
         avr_cycle_timer_register(avr, left ? left : 1, fn, wdt);
         break;
     }
