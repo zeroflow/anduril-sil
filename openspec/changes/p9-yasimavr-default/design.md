@@ -263,6 +263,10 @@ Real runs, in seconds:
 | `compare` D4K, D4S | 73 to 189 | 143, 201 | the same |
 | `compare` X4, D3AA | 53 to 158 | 145, 124 | the same |
 
+Part A's own runs (PR #11) had no yasimavr cache, because the patches changed: `test` 810
+to 908, `sil` D4S in yasimavr 156 to 288, `compare` D4K 153 to 205. Warm times with
+part A are not measured yet. The D4S entry comes close to the limit when cold.
+
 The D4K suite in yasimavr becomes the D4K's `sil` entry and leaves `test`. The limit is
 5 minutes per target; above it: stop and ask.
 
