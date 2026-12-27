@@ -48,10 +48,11 @@ func runFake(t *testing.T, opt Options) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	fw := fwtest.FakeFW(t) // may build, or wait for another package's build: not on the clock
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	var buf bytes.Buffer
-	end, err := Run(ctx, fwtest.FakeFW(t), sc, &buf, opt)
+	end, err := Run(ctx, fw, sc, &buf, opt)
 	if err != nil {
 		t.Fatalf("Run: %v (stderr %q)", err, end.Stderr)
 	}
@@ -156,11 +157,12 @@ func TestRunWithPlant(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	fw := fwtest.FakeFW(t)
 	play := func() []byte {
 		var buf bytes.Buffer
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		end, err := Run(ctx, fwtest.FakeFW(t), sc, &buf, Options{Plant: fakePlant()})
+		end, err := Run(ctx, fw, sc, &buf, Options{Plant: fakePlant()})
 		if err != nil || end.Reason != "bye" {
 			t.Fatalf("Run = %+v, %v", end, err)
 		}

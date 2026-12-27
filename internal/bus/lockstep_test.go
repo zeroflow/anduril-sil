@@ -20,10 +20,11 @@ import (
 
 func startFake(t *testing.T, opt Options) *Session {
 	t.Helper()
+	fw := fwtest.FakeFW(t) // may build, or wait for another package's build: not on the clock
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	t.Cleanup(cancel)
 	s := NewSession(opt)
-	if err := s.Start(ctx, exec.Command(fwtest.FakeFW(t), "--wall-limit", "10")); err != nil {
+	if err := s.Start(ctx, exec.Command(fw, "--wall-limit", "10")); err != nil {
 		t.Fatalf("Start: %v", err)
 	}
 	return s
@@ -140,10 +141,11 @@ func TestInputAtGrantBoundary(t *testing.T) {
 }
 
 func TestProtoMismatch(t *testing.T) {
+	fw := fwtest.FakeFW(t)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	s := NewSession(Options{Proto: 2})
-	err := s.Start(ctx, exec.Command(fwtest.FakeFW(t)))
+	err := s.Start(ctx, exec.Command(fw))
 	var pe *PeerError
 	if !errors.As(err, &pe) || !pe.Sent || pe.Msg != "proto mismatch: sim 2, firmware 1" {
 		t.Fatalf("Start = %v, want a sent err naming both versions", err)
