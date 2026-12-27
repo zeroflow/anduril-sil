@@ -130,7 +130,7 @@ other lights' results.
 ### D4. Both emulators behind one switch
 
 - `--backend` also takes `simavr` and `yasimavr`. `avr` stays, as the target's
-  default emulator. For the D4K that is simavr until the user decides.
+  default emulator. For the D4K that is simavr (decided in D8).
 - `asil compare` hard-wires `host` and `avr` in messages, report fields and paths
   [read]. The comparison itself is symmetric. It gets two backend names;
   report fields are keyed by name, so the X4 and D3AA reports stay as they are.
@@ -388,9 +388,12 @@ default and simavr stays only for the comparison; (c) remove simavr.
 **Recommendation: (a), and ask again after the attiny85 change.** Before the
 measurements the leaning was (b), if K1 to K6 held. K6 does not: as the default, yasimavr
 costs 51 s per run and gives the same verdicts. K7 speaks against (c). The
-comparison costs 22 s. **The decision is the user's and still open (7.2).** Until
-then `avr` means simavr for the D4K, and nothing of simavr is removed. A removal is a
-change of its own in any case.
+comparison costs 22 s.
+
+**Decided by the user, 2026-12-27: (a).** Both emulators stay, and `avr` means
+simavr for the D4K. The question comes up again after the attiny85 change. Task 7.3
+does not apply, and nothing of simavr was removed. A removal would be a change of
+its own.
 
 ### D9. Feasibility gate
 
@@ -480,7 +483,7 @@ The plan follows the defaults. A different answer changes the tasks named.
 | Limits between two emulators | 5 ms plus 1 % awake | 5.2 |
 | Does a failed D4K comparison fail CI | yes | 8.1 |
 | First attiny85 light | `hank/emisar-d4s` | next change |
-| Keep, demote or drop simavr | after group 7 | 7.2 |
+| Keep, demote or drop simavr | decided 2026-12-27: keep both, simavr is the default (D8) | 7.2, 7.3 |
 
 ## Risks / Trade-offs
 

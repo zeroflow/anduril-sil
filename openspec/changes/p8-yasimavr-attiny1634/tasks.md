@@ -51,8 +51,8 @@ explicit approval.
 ## 7. Basis for the decision (D8)
 
 - [x] 7.1 Fill the criteria K1 to K7 and the cost table with measured numbers, in the design. Verify that each row names the command or run it comes from.
-- [ ] 7.2 **Stop and ask:** present the three outcomes of D8 with a recommendation. Record the user's decision in the design. Verify that nothing of simavr was removed. (Prepared 2026-12-27, D8: recommendation (a). The decision is open.)
-- [ ] 7.3 If the user chooses yasimavr as the default: switch `avr` for the D4K, and present and record its goldens as in 5.4. Verify that `asil check` passes without `--backend`. If not, note that this task does not apply.
+- [x] 7.2 **Stop and ask:** present the three outcomes of D8 with a recommendation. Record the user's decision in the design. Verify that nothing of simavr was removed. (Decided 2026-12-27: keep both, simavr stays the default.)
+- [x] 7.3 If the user chooses yasimavr as the default: switch `avr` for the D4K, and present and record its goldens as in 5.4. Verify that `asil check` passes without `--backend`. If not, note that this task does not apply. (Does not apply: simavr stays the default.)
 
 ## 8. CI and documents (sil-ci, D11, D12)
 

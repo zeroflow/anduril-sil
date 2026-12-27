@@ -24,7 +24,7 @@ A throwaway probe while planning showed that the comparison pays off at once:
   watchdog, ADC, clock, port, interrupt and instruction models of the older
   generation. Only what the D4K uses; everything else ends the run.
 - **`--backend simavr` and `--backend yasimavr` for the D4K.** `avr` stays
-  simavr until the user decides.
+  simavr; the user confirmed that on 2026-12-27.
 - **`asil compare` takes any two backends of a target.** For the D4K it
   compares the two emulators, with tighter limits than host against AVR.
 - **The same test programs on both emulators,** each with the datasheet's value.
@@ -36,7 +36,8 @@ A throwaway probe while planning showed that the comparison pays off at once:
   change.
 - **3C from off in the Simple UI** measured on both emulators over a range of
   click timings.
-- **A decision report** against fixed criteria. The decision is the user's.
+- **A decision report** against fixed criteria. The user decided
+  on 2026-12-27 to keep both emulators.
 - **Upstream drafts** for yasimavr and simavr. Nothing is posted.
 
 ## Capabilities
