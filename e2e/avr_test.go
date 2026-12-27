@@ -79,7 +79,14 @@ func advanced(then ...int64) []int64 {
 func avrProgram(t *testing.T, name string, endMs int64) run {
 	t.Helper()
 	sc := &scenario.Scenario{Initial: []scenario.Input{{Ch: "button", V: 0}}, EndMs: endMs}
-	return exe(t, fwtest.Firmware(t, "test/"+name, false), sc, scenario.Options{})
+	return exe(t, fwtest.Firmware(t, classicFw(t, name), false), sc, scenario.Options{})
+}
+
+// inEmulators runs a test of avrProgram once per emulator of the attiny1634.
+func inEmulators(t *testing.T, f func(t *testing.T)) {
+	for _, n := range []string{"simavr", "yasimavr"} {
+		t.Run(n, f)
+	}
 }
 
 // changes of one bit or value
@@ -91,7 +98,9 @@ func times(r run, ch string) (ts []int64, vs []float64) {
 }
 
 // "Quarter speed", "Watchdog independent of the prescaler".
-func TestAVRClock(t *testing.T) {
+func TestAVRClock(t *testing.T) { inEmulators(t, avrClock) }
+
+func avrClock(t *testing.T) {
 	r := avrProgram(t, "clock", 300)
 	ts, _ := times(r, "reg.portb")
 	if len(ts) != 4 {
@@ -112,7 +121,9 @@ func TestAVRClock(t *testing.T) {
 }
 
 // "Phase-correct PWM interrupt": 510 clocks at 8 MHz are 63.75 us.
-func TestAVRPhaseCorrectPWM(t *testing.T) {
+func TestAVRPhaseCorrectPWM(t *testing.T) { inEmulators(t, avrPhaseCorrectPWM) }
+
+func avrPhaseCorrectPWM(t *testing.T) {
 	ts, _ := times(avrProgram(t, "pwm", 100), "reg.porta")
 	n := len(ts) - 1
 	if n < 1000 {
@@ -124,7 +135,9 @@ func TestAVRPhaseCorrectPWM(t *testing.T) {
 }
 
 // A free-running conversion takes 13 ADC clocks: 1664 CPU clocks at 1/128.
-func TestAVRADCRate(t *testing.T) {
+func TestAVRADCRate(t *testing.T) { inEmulators(t, avrADCRate) }
+
+func avrADCRate(t *testing.T) {
 	ts, _ := times(avrProgram(t, "adc", 100), "reg.porta")
 	n := len(ts) - 1
 	if n < 400 {
@@ -136,7 +149,9 @@ func TestAVRADCRate(t *testing.T) {
 }
 
 // "Short strobe", "Two-byte value".
-func TestAVRWrites(t *testing.T) {
+func TestAVRWrites(t *testing.T) { inEmulators(t, avrWrites) }
+
+func avrWrites(t *testing.T) {
 	r := avrProgram(t, "writes", 10)
 	ts, vs := times(r, "reg.porta")
 	if len(vs) != 20 {
@@ -161,7 +176,9 @@ func TestAVRWrites(t *testing.T) {
 }
 
 // "Firmware reboots", and the ends of crashed and stuck code.
-func TestAVRRunEnds(t *testing.T) {
+func TestAVRRunEnds(t *testing.T) { inEmulators(t, avrRunEnds) }
+
+func avrRunEnds(t *testing.T) {
 	for _, c := range []struct {
 		prog, reason string
 		status       int
@@ -719,15 +736,15 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 }
 
 // golden-traces: a changed ramp value is found, a build that only runs a
-// little later is not. The D4K may start 0.3 ms later. So may the X4 in the
-// scenarios whose clicks lie between the firmware's ticks (lockout-4c and
-// ramp-stepped were moved there). In battcheck-3c, aux-config-7c and turbo-2c
-// the press at 8.36 s comes about 0.1 ms after a tick, so there it is 50
-// cycles; a change that delays the start by more moves the next changes by a
+// little later is not. The D4K may start 0.3 ms later in every
+// scenario, since its clicks lie between the firmware's ticks. So may the X4 in
+// lockout-4c and ramp-stepped, whose clicks were moved there. In its
+// battcheck-3c, aux-config-7c and turbo-2c the press at 8.36 s comes about
+// 0.1 ms after a tick, so there it is 50 cycles; a change that delays the start by more moves the next changes by a
 // whole tick (15 ms) and needs new goldens.
 func TestD4KGoldens(t *testing.T) {
 	avrGoldens(t, d4k, []string{"simavr", "yasimavr"}, ",505,", ",504,", "pwm.main2",
-		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "battcheck-3c"}})
+		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "ramp-stepped", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
 }
 
 func TestX4AVRGoldens(t *testing.T) {

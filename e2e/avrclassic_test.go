@@ -3,6 +3,7 @@
 package e2e
 
 import (
+	"context"
 	"math"
 	"os"
 	"os/exec"
@@ -13,8 +14,11 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zeroflow/anduril-sil/internal/compare"
 	"github.com/zeroflow/anduril-sil/internal/fwtest"
+	"github.com/zeroflow/anduril-sil/internal/plant"
 	"github.com/zeroflow/anduril-sil/internal/scenario"
+	"github.com/zeroflow/anduril-sil/internal/suite"
 )
 
 // The attiny1634 in both emulators (change p8-yasimavr-attiny1634): the test
@@ -342,6 +346,82 @@ func TestD4KSuiteYasimavr(t *testing.T) {
 	c, _ := v["counts"].(obj)
 	if c["failed"] != 0.0 || c["known"] != 1.0 || c["passed"].(float64) < 40 {
 		t.Errorf("verdict %v, want no failure and one known issue", c)
+	}
+}
+
+// "Same readings in both emulators": equal voltages, temperatures within 1 C.
+func TestD4KSameReadings(t *testing.T) {
+	read := func(fw string) (volts, temps []float64) {
+		for _, v := range []float64{2.9, 3.3, 3.7, 4.2} {
+			sc := presses(4000, 0)
+			sc.Initial[0].V = v
+			volts = append(volts, exe(t, fw, sc, scenario.Options{}).state(4000 * ms)["dbg.voltage"])
+		}
+		sc := presses(40000, 1500, 60) // lit at a low level
+		sc.Events = append(sc.Events, scenario.Event{TMs: 20000, Ch: "temp", V: 60})
+		r := exe(t, fw, sc, scenario.Options{})
+		return volts, []float64{r.state(20000 * ms)["dbg.temperature"], r.state(40000 * ms)["dbg.temperature"]}
+	}
+	va, ta := read(fwtest.Firmware(t, d4k, false))
+	vb, tb := read(fwtest.Firmware(t, d4ky, false))
+	t.Logf("simavr %v %v, yasimavr %v %v", va, ta, vb, tb)
+	if !slices.Equal(va, vb) || slices.Contains(va, 0) {
+		t.Errorf("dbg.voltage %v in simavr, %v in yasimavr", va, vb)
+	}
+	for i := range ta {
+		if math.Abs(ta[i]-tb[i]) > 1 {
+			t.Errorf("dbg.temperature %v in simavr, %v in yasimavr", ta, tb)
+		}
+	}
+}
+
+// backend-comparison "D4K on the lock commit", and that the comparison finds a
+// change on one side: the 16-bit canary, and an ADC interrupt that takes 200
+// cycles longer. What it finds in the emulators themselves is in the README
+// ("Comparing the two emulators of the D4K").
+func TestD4KCompare(t *testing.T) {
+	root := fwtest.RepoRoot(t)
+	sides := []string{"simavr", "yasimavr"}
+	s, err := suite.Load(root, d4k, "simavr", sides)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain := map[string]string{"simavr": fwtest.Firmware(t, d4k, false), "yasimavr": fwtest.Firmware(t, d4ky, false)}
+	run := func(yasimavr, only string) *compare.Report {
+		r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Backends: [2]string{"simavr", "yasimavr"},
+			Firmware: map[string]string{"simavr": plain["simavr"], "yasimavr": yasimavr}, Library: plant.Library{Root: root}, Only: only})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r
+	}
+	if r := run(plain["yasimavr"], ""); len(r.Failures()) > 0 || len(r.Scenarios) != 12 || len(s.Manifest.Compare.Differences) > 0 {
+		t.Errorf("the lock commit fails the comparison:\n%s", compare.Summary(r))
+	}
+
+	patched := func(patch string) string {
+		bin, se, err := buildFW(t, d4k, "--backend", "yasimavr", "--patch", patch)
+		if err != nil {
+			t.Fatalf("%v: %s", err, se)
+		}
+		return bin
+	}
+	slow := filepath.Join(t.TempDir(), "slow.patch")
+	if err := os.WriteFile(slow, []byte("--- a/fsm/adc.c\n+++ b/fsm/adc.c\n@@ -42,1 +42,2 @@\n-ISR(ADC_vect) {\n+ISR(ADC_vect) {\n+    __builtin_avr_delay_cycles(200);\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	slowFw := patched(slow)
+	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(slowFw)) })
+	for _, c := range []struct{ what, fw, scen string }{
+		{"with the canary", patched(filepath.Join(root, "suite", "patches", "int16-canary.patch")), "ramp-stepped"},
+		{"with a longer ADC interrupt", slowFw, "battcheck-3c"},
+	} {
+		r := run(c.fw, c.scen)
+		if len(r.Failures()) == 0 {
+			t.Errorf("%s %s passes the comparison", c.scen, c.what)
+			continue
+		}
+		t.Logf("%s %s: %s", c.scen, c.what, r.Scenarios[0].Differences[0].Msg)
 	}
 }
 
