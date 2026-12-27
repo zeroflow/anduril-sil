@@ -9,7 +9,7 @@ time; `/tmp` is RAM on this machine.
 
 ## 1. Reference (D2)
 
-- [ ] 1.1 Save verdicts and traces of `asil check` for all lights and backends, and all four `asil compare` reports, under `build/`. Verify that a second run is identical.
+- [x] 1.1 Save verdicts and traces of `asil check` for all lights and backends, and all four `asil compare` reports, under `build/`. Verify that a second run is identical.
 
 ## 2. Corrections and programs (avr-emulator-backend, D2, D3)
 
@@ -22,7 +22,7 @@ time; `/tmp` is RAM on this machine.
 ## 3. Drafts and pull request (D8)
 
 - [x] 3.1 Copy the four simavr patches of D8 to `docs/upstream/` and write the missing texts, for yasimavr's 0026 to 0030 too. Verify that every patch in `backend/*/patches` has a draft or a stated reason, and that nothing was posted.
-- [ ] 3.2 Run all tests. Verify that `git status` is clean after removing `build/` leftovers.
+- [x] 3.2 Run all tests. Verify that `git status` is clean after removing `build/` leftovers.
 - [ ] 3.3 Push, PR to `main`, merge on green CI (approved). Verify that CI on `main` is green. **Stop** if a job is red.
 
 ## 4. Decision on part B
