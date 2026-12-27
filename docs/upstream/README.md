@@ -7,7 +7,8 @@ Checked against simavr `56ceb63` and PR #148 head `fbbc309`, with the D4K
 firmware from `anduril.lock`: each patch applies, and the PR's 18 tests pass
 with stock simavr, with the ADC and the PWM patch alone and with both, each time
 with and without the PR patch. The three later simavr patches (TCNT0, watchdog,
-EEPROM) each apply alone too, but the PR's tests were not run with them. In the spike, `ramp_floor` failed once with
+EEPROM) each apply alone too, but the PR's tests were not run with them. Nor were
+they run with the four for the watchdog of the ATtiny25/45/85 and the ADC. In the spike, `ramp_floor` failed once with
 the PWM patch. That did not happen again. The test reads the PWM registers
 once near the ramp floor, where the dithered output is 0 for part of the
 time, so its result depends on the exact cycle.
@@ -75,6 +76,64 @@ without CCP.
 
 `backend/attiny1634/test/eeprom.c` shows it. Saving Anduril's settings (79 bytes)
 takes 265 ms with the patch and 0.4 ms without.
+
+## simavr: ATtiny25/45/85, a new watchdog period waits for the old one
+
+`simavr-watchdog-wdce-period.patch`
+
+> `avr_watchdog_write()` reads the old period from the register after it has
+> written the new one there. It sees no change and leaves the timer alone, so the
+> next interrupt still comes at the end of the old period (ATtiny25/45/85 datasheet,
+> 8.4.1 and table 8-3). The patch reads the old period first.
+
+`backend/attiny85/test/wdt.c` shows it.
+
+## simavr: ATtiny25/45/85, WDE is not set together with WDCE
+
+`simavr-watchdog-wdce-write.patch`
+
+> A write of WDCE and WDE together sets only WDCE. On the chip it also sets WDE,
+> which needs no unlocking, and WDIE as written (8.4.1.1 and 8.5.2). Firmware that
+> starts a watchdog reset with this one write is never reset.
+
+`backend/attiny85/test/wde.c` and `reset.c` show it.
+
+## simavr: the ADC conversion after a change of the reference is too short
+
+`simavr-adc-reference-change.patch`
+
+> "When these bits are changed, the next conversion will take 25 ADC clock cycles"
+> (ATtiny1634 datasheet 19.13.1; ATtiny25/45/85 the same in 17.13.1). simavr takes
+> 13. The patch adds a setting per core and sets it for the ATtiny25/45/85 and the
+> ATtiny1634. Other chips are not checked.
+
+`backend/attiny85/test/adc.c` and `backend/attiny1634/test/adcref.c` show it.
+
+## simavr: free-running conversions fall behind the ADC prescaler
+
+`simavr-adc-running-prescaler.patch` (applies on top of the one before)
+
+> Each free-running conversion starts when simavr gets round to it, up to an
+> instruction after the end of the one before, and the delays add up. On the chip
+> the prescaler runs on while ADEN is set (ATtiny1634 datasheet 19.5,
+> ATtiny25/45/85 17.5). The patch takes the delay off again, as a setting per core.
+
+`backend/attiny85/test/adcrate.c` and `backend/attiny1634/test/adcrate.c` show it.
+
+## simavr: an interrupt flag set before its enable bit is forgotten
+
+No patch here yet.
+
+> `avr_raise_interrupt()` marks an interrupt as pending only if its enable bit is
+> set at that moment. If the firmware enables it later, with the flag still set,
+> nothing happens until the flag is raised again. "If an interrupt condition occurs
+> while the corresponding interrupt enable bit is cleared, the Interrupt Flag will be
+> set and remembered until the interrupt is enabled, or the flag is cleared by
+> software" (ATtiny1634 datasheet, 4.7). Firmware that switches TOIE0 on with TOV0 set
+> waits up to a full timer period.
+
+`backend/attiny1634/test/ovfflag.c` shows it for timer 0: the handler starts up to 40
+clocks after the write on the chip, and after more than 300 in simavr.
 
 ## Anduril PR #148: voltage, temperature and speed
 
@@ -427,6 +486,52 @@ python3 docs/upstream/yasimavr/check.py - - ELF1634     # needs cycles wdt adc a
   starts its catch-up sleep; a notification in between is lost, and it sleeps on
   to the end. The cause is read, not proven. This bench does not use
   `AsyncSimLoop`.
+
+## yasimavr: the ATtiny85, and a timer queue error
+
+Five more on top of 0001 to 0025. **Nothing here has been posted.** 0029 is the
+important one: it changes `lib_core` and concerns every chip. yasimavr's own 158
+tests pass with all of them together; `check.py` does not cover them, the tests
+named here do (`e2e/`).
+
+### ADC reference change
+
+`yasimavr/0026-avr-adc-reference-change.patch`, `yasimavr/0030-attiny1634-adc-reference-change.patch`
+
+> The conversion after a change of the reference bits takes 25 ADC clocks, not 13
+> (ATtiny1634 datasheet 19.13.1, ATtiny25/45/85 17.13.1). The first patch adds the
+> setting `ref_change_first`, off by default; the second turns it on for the
+> ATtiny1634. Not checked for other chips.
+
+### Unlock bit of CLKPR
+
+`yasimavr/0027-avr-clock-prescaler-unlock.patch`
+
+> The write that sets CLKPCE changed the clock. The patch adds the bit as an optional
+> field: it opens the register for 4 cycles and leaves the prescaler alone
+> (ATtiny25/45/85 datasheet 6.5.2).
+
+### ATtiny85
+
+`yasimavr/0028-attiny85.patch`
+
+> Memories, fuses, pins, vectors, register addresses and the builder. Timer 1, USI,
+> comparator and self-programming have no model and are left out.
+
+### A timer keeps its place in the queue when it is moved
+
+`yasimavr/0029-core-timer-state-after-callback.patch`
+
+> `CycleManager::process_timers()` sets `STATE_PROCESSING` before a timer's callback
+> and leaves it set when the timer is scheduled again. `delay()` and `cancel()` do not
+> touch the queue in that state. So after its first event, a timer that the
+> firmware moves by a register write gets its new due time but stays at its old place,
+> and only the front of the queue is looked at. On an ATtiny1616 with two TCBs, a
+> write to TCB0.CNT that makes its interrupt due after 100 clocks shows it after
+> 39,000 clocks. The patch clears the state after the callback.
+
+This is a core error and concerns every chip. `backend/yasimavr/test/timerq.c` and
+`backend/attiny1634/test/timerq.c` show it.
 
 ## Anduril: battery check can end at once after 3C from off
 
