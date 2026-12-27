@@ -288,14 +288,50 @@ func (s *slowSession) RunUntil(until int64) ([]bus.Out, error) {
 	return s.Session.RunUntil(until)
 }
 
+// reachSession closes reached when the firmware has run up to sim time at.
+type reachSession struct {
+	Session
+	at      int64
+	reached chan struct{}
+	once    sync.Once
+}
+
+func (s *reachSession) RunUntil(until int64) ([]bus.Out, error) {
+	outs, err := s.Session.RunUntil(until)
+	if err == nil && until >= s.at {
+		s.once.Do(func() { close(s.reached) })
+	}
+	return outs, err
+}
+
+// waitReached waits until the driver has granted s.at and finished that tick.
+// Advance returns when the driver has taken the last tick, not when it has
+// processed it, and a tick yields to waiting requests: a sync sent right after
+// Advance can end the last tick before its grant. So the sync goes out only
+// when no grant is left to yield. The timeout only bounds a failing test.
+func (h *harness) waitReached(t *testing.T, s *reachSession) {
+	t.Helper()
+	timeout := clock.NewReal().NewTimer(10 * time.Second)
+	defer timeout.Stop()
+	select {
+	case <-s.reached:
+		h.sync(t)
+	case <-timeout.C():
+		h.sync(t) // also ends a tick that is stuck in its grant loop
+		st := h.d.Status()
+		t.Fatalf("the driver did not reach %d us: t %d lag %d skipped %d", s.at, st.T, st.LagUs, st.SkippedUs)
+	}
+}
+
 // 3.4: real time on the injected clock.
 func TestDriverRealtime(t *testing.T) {
 	t.Run("speed 10", func(t *testing.T) {
 		clk := clock.NewManual()
-		h := start(t, DriverConfig{Instance: "a", Speed: 10, Clock: clk})
+		sess := &reachSession{Session: bus.NewSession(bus.Options{}), at: 10_000 * ms, reached: make(chan struct{})}
+		h := start(t, DriverConfig{Instance: "a", Speed: 10, Clock: clk, NewSession: func() Session { return sess }})
 		clk.BlockUntil(1)
 		clk.Advance(time.Second)
-		h.sync(t)
+		h.waitReached(t, sess)
 		st := h.d.Status()
 		if st.T != 10_000*ms || st.LagUs != 0 || st.SkippedUs != 0 {
 			t.Errorf("after 1 s at speed 10: t %d lag %d skipped %d", st.T, st.LagUs, st.SkippedUs)

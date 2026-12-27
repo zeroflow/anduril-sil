@@ -63,11 +63,11 @@ func (s *lightSession) RunUntil(until int64) ([]bus.Out, error) {
 }
 func (s *lightSession) Stop() (bus.End, error) { return bus.End{Reason: "bye", T: s.now}, nil }
 
-func startPlant(t *testing.T, onAt int64, manual bool, clk clock.Clock) (*harness, *[]int64, *[]string) {
+func startPlant(t *testing.T, onAt int64) (*harness, *[]int64, *[]string) {
 	t.Helper()
 	var grants []int64
 	var sets []string
-	h := start(t, DriverConfig{Instance: "a", Manual: manual, Clock: clk, Plant: testPlant(),
+	h := start(t, DriverConfig{Instance: "a", Manual: true, Plant: testPlant(),
 		Command: func() *exec.Cmd { return exec.Command("true") },
 		NewSession: func() Session {
 			return &lightSession{onAt: onAt, grants: &grants, sets: &sets}
@@ -78,7 +78,7 @@ func startPlant(t *testing.T, onAt int64, manual bool, clk clock.Clock) (*harnes
 // 3.1: the boot inputs come from the plant; ambient and the debug values
 // come with them.
 func TestDriverPlantBoot(t *testing.T) {
-	h, _, _ := startPlant(t, 0, true, nil)
+	h, _, _ := startPlant(t, 0)
 	evs := h.events(t)
 	var got []string
 	for _, e := range evs {
@@ -105,7 +105,7 @@ func TestDriverPlantBoot(t *testing.T) {
 // 3.1: grants end at tick boundaries; the plant's inputs change only there,
 // and a load lowers vbat.
 func TestDriverPlantTicks(t *testing.T) {
-	h, grants, sets := startPlant(t, 15_500, true, nil)
+	h, grants, sets := startPlant(t, 15_500)
 	if _, err := h.d.Step(context.Background(), control.StepRequest{Us: 50 * ms}); err != nil {
 		t.Fatal(err)
 	}
@@ -150,26 +150,23 @@ func contains(xs []string, x string) bool {
 // 3.1: real time also grants to tick boundaries.
 func TestDriverPlantRealtime(t *testing.T) {
 	clk := clock.NewManual()
-	h, grants, _ := startPlant(t, 0, false, clk)
+	var grants []int64
+	var sets []string
+	sess := &reachSession{Session: &lightSession{grants: &grants, sets: &sets}, at: 50 * ms, reached: make(chan struct{})}
+	h := start(t, DriverConfig{Instance: "a", Clock: clk, Plant: testPlant(),
+		Command:    func() *exec.Cmd { return exec.Command("true") },
+		NewSession: func() Session { return sess }})
 	clk.BlockUntil(1)
 	clk.Advance(50 * time.Millisecond)
-	h.sync(t)
-	// the loop may yield to the sync request before the last grant
-	g := append([]int64(nil), (*grants)...)
-	if len(g) < 3 {
-		t.Fatalf("grants %v", g)
-	}
-	for i, until := range g {
-		if until != int64(i+1)*10*ms {
-			t.Errorf("grants %v, want one per 10 ms tick", g)
-			break
-		}
+	h.waitReached(t, sess)
+	if want := []int64{10 * ms, 20 * ms, 30 * ms, 40 * ms, 50 * ms}; !reflect.DeepEqual(grants, want) {
+		t.Errorf("grants %v, want one per 10 ms tick", grants)
 	}
 }
 
 // 3.2: set refuses vbat and temp with a plant and ambient without one.
 func TestDriverPlantSetModes(t *testing.T) {
-	h, _, _ := startPlant(t, 0, true, nil)
+	h, _, _ := startPlant(t, 0)
 	ctx := context.Background()
 	before := h.d.Status().Inputs
 	_, err := h.d.Set(ctx, control.SetRequest{Values: []control.Value{{Ch: "ambient", V: 30}, {Ch: "vbat", V: 3}}})
@@ -205,7 +202,7 @@ func TestDriverPlantSetModes(t *testing.T) {
 // Plant runs are deterministic: the same commands give the same events.
 func TestDriverPlantDeterministic(t *testing.T) {
 	run := func() []events.Event {
-		h, _, _ := startPlant(t, 15_500, true, nil)
+		h, _, _ := startPlant(t, 15_500)
 		ctx := context.Background()
 		_, _ = h.d.Step(ctx, control.StepRequest{Us: 200 * ms})
 		_, _ = h.d.Set(ctx, control.SetRequest{Values: []control.Value{{Ch: "ambient", V: 35}}})
