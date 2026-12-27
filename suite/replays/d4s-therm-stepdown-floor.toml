@@ -1,0 +1,10 @@
+# The bug of d4k-therm-stepdown-floor.toml (upstream 43c020c, KR4), here on the
+# attiny85: thermal regulation never goes below level 130. The D4S never had it;
+# the patch puts that floor in place of its own (60).
+target = "hank/emisar-d4s"
+scenario = "plant-thermal"
+invariant = "thermal_regulation"
+patch = "d4s-therm-stepdown-floor.patch"
+direction = "forward"
+bug = "patched"
+reference = "re-creation on the D4S of the KR4 bug fixed by upstream commit 43c020c"

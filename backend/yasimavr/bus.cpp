@@ -371,6 +371,7 @@ static void measure_isr(cycle_count_t start, unsigned sp)
         const uint8_t *f = &dev->m_core.m_flash.m_memory[mcu->adc_vector];
         unsigned op = f[0] | f[1] << 8;
         entry = (op & 0xf000) == 0xc000 ? mcu->adc_vector + 2 + (int16_t)(op << 4) / 8 : (f[2] | f[3] << 8) * 2;
+        entry %= dev->m_core.m_flash.size();        /* rjmp reaches backwards round the end of 8 KB */
     }
     if (!in_isr && dev->m_core.m_pc == entry && dev->m_core.read_sp() == sp - 2) { in_isr = true; t0 = start; sp0 = sp; }
     else if (in_isr && dev->m_core.read_sp() == sp0) {

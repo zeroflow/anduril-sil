@@ -395,14 +395,16 @@ func TestD4KSameReadings(t *testing.T) {
 // change on one side: the 16-bit canary, and an ADC interrupt that takes 200
 // cycles longer. What it finds in the emulators themselves is in the README
 // ("Comparing the two emulators of the D4K").
-func TestD4KCompare(t *testing.T) {
+func TestD4KCompare(t *testing.T) { emulatorsCompare(t, d4k, 12) }
+
+func emulatorsCompare(t *testing.T, light string, scenarios int) {
 	root := fwtest.RepoRoot(t)
 	sides := []string{"simavr", "yasimavr"}
-	s, err := suite.Load(root, d4k, "simavr", sides)
+	s, err := suite.Load(root, light, "simavr", sides)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain := map[string]string{"simavr": fwtest.Firmware(t, d4k, false), "yasimavr": fwtest.Firmware(t, d4ky, false)}
+	plain := map[string]string{"simavr": fwtest.Firmware(t, light, false), "yasimavr": fwtest.Firmware(t, light+"@yasimavr", false)}
 	run := func(yasimavr, only string) *compare.Report {
 		r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Backends: [2]string{"simavr", "yasimavr"},
 			Firmware: map[string]string{"simavr": plain["simavr"], "yasimavr": yasimavr}, Library: plant.Library{Root: root}, Only: only})
@@ -411,12 +413,12 @@ func TestD4KCompare(t *testing.T) {
 		}
 		return r
 	}
-	if r := run(plain["yasimavr"], ""); len(r.Failures()) > 0 || len(r.Scenarios) != 12 || len(s.Manifest.Compare.Differences) > 0 {
+	if r := run(plain["yasimavr"], ""); len(r.Failures()) > 0 || len(r.Scenarios) != scenarios || len(s.Manifest.Compare.Differences) > 0 {
 		t.Errorf("the lock commit fails the comparison:\n%s", compare.Summary(r))
 	}
 
 	patched := func(patch string) string {
-		bin, se, err := buildFW(t, d4k, "--backend", "yasimavr", "--patch", patch)
+		bin, se, err := buildFW(t, light, "--backend", "yasimavr", "--patch", patch)
 		if err != nil {
 			t.Fatalf("%v: %s", err, se)
 		}

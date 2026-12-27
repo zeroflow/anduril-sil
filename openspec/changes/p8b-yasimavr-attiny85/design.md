@@ -153,7 +153,7 @@ part duty on an empty cell. Alternative: a channel kind "direct", about
 | Value | Proposal | Source |
 |---|---|---|
 | 7135 current | 3 x 0.35 A | nominal; "FET+3" in the review on budgetlightforum.com/t/52204 |
-| FET current | about 14.5 A at full duty, from the model | **none**; 3,500 lm in the model against 3,000 to 5,000 claimed there |
+| FET current | 14.5 A at full duty | **none**; chosen for 3,400 lm in the model against 3,000 to 5,000 claimed there. Correction of 2026-12-27: this is not what the model gives by itself. Without the limit it gives 23.4 A on a full cell, because the LED curve ends at 2.4 A per LED and is extended |
 | LED | `nichia-519a` in place of XP-L HI or 219C | **none** for the exchange |
 | Cell | `samsung-50s` in place of a 26650, both about 5 Ah | **none**; the light also takes 18650 (zeroair.org) |
 | Thermal data | those of the D4K | **none**; no weight found |

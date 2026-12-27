@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/zeroflow/anduril-sil/internal/fwtest"
+	"github.com/zeroflow/anduril-sil/internal/plant"
 	"github.com/zeroflow/anduril-sil/internal/scenario"
 )
 
@@ -494,5 +495,62 @@ func TestD4SReadings(t *testing.T) {
 		if !slices.Equal(all[0][:5], all[1][:5]) || math.Abs(all[0][5]-all[1][5]) > 1 || math.Abs(all[0][6]-all[1][6]) > 1 {
 			t.Errorf("simavr reads %v, yasimavr %v", all[0], all[1])
 		}
+	}
+}
+
+// backend-comparison "D4S on the lock commit".
+func TestD4SCompare(t *testing.T) { emulatorsCompare(t, d4s, 10) }
+
+// "Overflow on the D4S": 16 bits, in both emulators.
+func TestD4SInt16Canary(t *testing.T) { int16Canary(t, d4s, 14820*ms, "simavr", "yasimavr") }
+
+// "Default start on the D4S", "Regulated range", "Turbo", "Low voltage on the
+// D4S". Thermal regulation is checked by the suite (plant-thermal).
+func TestD4SPlant(t *testing.T) {
+	isolateAsil(t)
+	p := plantOf(Up(t, "a", "--manual", "--target", d4s))
+	if p["light"] != "emisar-d4s" || p["battery"] != "samsung-50s" {
+		t.Errorf("up plant: %v", p)
+	}
+	Down(t, "a")
+
+	advancedUI := [][]string{{"step", "8s"}, {"press", "10H"}, {"step", "3s"}, {"press", "2C"}, {"step", "2s"}}
+	ev := plantRun(t, "b", []string{"--target", d4s}, cmds(advancedUI, [][]string{{"press", "2C"}, {"step", "2s"}, {"press", "1C"}, {"step", "2s"}, {"press", "1H"}, {"step", "2s"}}))
+	// the LED current where both duties are as given for at least 11 ms: the
+	// plant takes a step every 10 ms
+	currents := func(sevens, fet float64) (is []float64) {
+		a, b := 0.0, 0.0
+		since := int64(0)
+		for _, l := range ev {
+			switch l.Ch {
+			case "reg.ocr0a":
+				a, since = l.V, l.T
+			case "reg.ocr0b":
+				b, since = l.V, l.T
+			case plant.ChILed:
+				if a == sevens && b == fet && l.T-since < 11*ms {
+					is = append(is, l.V)
+				}
+			}
+		}
+		return is
+	}
+	if is := currents(255, 0); len(is) == 0 || math.Abs(is[0]-1050) > 10.5 {
+		t.Errorf("the 7135s at full duty give %v mA, want 1050", is)
+	}
+	if is := currents(0, 255); len(is) == 0 || is[0] > 14500 || is[0] < 13000 {
+		t.Errorf("turbo gives %v mA, want 14500 at most, from the FET alone", is)
+	}
+
+	ev = plantRun(t, "c", []string{"--target", d4s, "--soc", "0.03"}, cmds(advancedUI, [][]string{{"step", "3m"}}))
+	level := series(ev, "dbg.level")
+	seen := map[float64]bool{}
+	for _, l := range level {
+		if l.T > 14*1000*ms {
+			seen[l.V] = true
+		}
+	}
+	if last := level[len(level)-1].V; last != 0 || len(seen) < 5 {
+		t.Errorf("empty cell: %d levels on the way down, ends at %v; want several, 0", len(seen), last)
 	}
 }
