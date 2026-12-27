@@ -208,7 +208,7 @@ causes one after the other:
 - **A. A ramp step on the tick that sees the press.** The third press, 8.360 s,
   is not on a tick but midway between two, so point 2 does not cover it. The
   tick at 8.368 s sees it, and a step of the smooth ramp falls on that tick:
-  0.1 ms before it in simavr (level 65), 0.9 ms after it in yasimavr (64). The
+  0.1 ms before it in simavr (level 65), 1 ms after it in yasimavr (64). The
   step times drift by up to 0.9 ms in 300 ms because an interrupt costs a
   quarter of the time when it falls into the short stretch at full clock.
   Interrupt and instruction counts are the same. `battcheck-3c` has the same at
