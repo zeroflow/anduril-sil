@@ -263,6 +263,10 @@ cache cold once.
 their firmware to build (budget 90 s); `TestD4SGoldens` 12 s, `TestD4SCompare` 24 s;
 suites and comparison as in D12, S5.
 
+**CI with a cold emulator cache** (run 52157897565): `test` 10:14 (P8: 12:47),
+`e2e-golden` 6:30, D4S suite 1:55 in simavr and 3:19 in yasimavr (with the
+emulator's build), D4S comparison 3:21.
+
 **Stop and ask** if `test` exceeds 15 min cold or grows by more
 than 90 s warm. The proposal is then to move the D4K suite in yasimavr to the
 matrix as well, which frees over 3 min.
@@ -296,8 +300,8 @@ comparison after the emulator had passed all shared programs.
 | S1 | **0.** The comparison found no error in yasimavr that the programs had missed | group 6, `asil compare --target hank/emisar-d4s` |
 | S2 | 2, both on simavr's side: the ADC falls behind its prescaler (simavr itself), the watchdog loses cycles at clock changes (our `main.c`). Both hold for the D4K as well | group 6, D4; `adcrate.c`, `clkmany.c` |
 | S3 | 1: 25 ADC clocks after a change of the reference | datasheet 17.13.1, `adc.c` |
-| S4 | met: D4S 10 of 10, D4K 12 of 12, none listed; at most 0 % (D4S) and 13 % (D4K) of the tolerance used | `asil compare` of both targets |
-| S5 | D4S suite 59 s in simavr, 101 s in yasimavr, comparison 20 s, each with its image build; yasimavr's own build 80 s without the cache. In CI: see D11 | container |
+| S4 | met: D4S 10 of 10, D4K 12 of 12, none listed; below 1 % (D4S) and 13 % (D4K) of the tolerance used | `asil compare` of both targets |
+| S5 | D4S suite 59 s in simavr, 101 s in yasimavr, comparison 20 s, each with its image build; yasimavr's own build 80 s without the cache. In CI, cold cache, yasimavr's `sil` entry takes 3:19, under the 5 min | container; CI run 52157897565 |
 | S6 | 319 new lines in `backend/simavr` (81 removed), 142 of them in 4 patches: **not met**, the limit is 300. In all, simavr has 771 lines and 9 patches (277 lines), yasimavr 1,006 lines and 28 patches (5,662 lines) | `git diff --shortstat origin/main -- backend/simavr`, `wc -l` |
 
 **What the rule says:** S1 is 0 and S6 is not met, so it proposes to drop simavr,

@@ -34,7 +34,13 @@ and units, including the UI state from the image's symbols.
 
 In both emulators a new watchdog period, written in the chip's timed sequence,
 SHALL hold from that write on. A write of the period outside the sequence SHALL
-have no effect on it.
+have no effect on it. Changes of the CPU clock SHALL take no time off the running
+period.
+
+#### Scenario: No drift over clock changes
+
+- **WHEN** a test program changes the CPU clock about every millisecond for 30 periods of 16 ms
+- **THEN** the last interrupt comes 480 ms after the first, apart from the interrupt's own delay
 
 #### Scenario: Shorter period
 
@@ -56,8 +62,14 @@ have no effect on it.
 
 In both emulators a conversion SHALL take 13 ADC clocks. The first one after
 switching the ADC on, and the next one after a change of the reference, SHALL take 25.
+Free-running conversions SHALL keep to the prescaler without drift.
 The bandgap measured against the supply SHALL give the firmware the battery
 voltage.
+
+#### Scenario: No drift over many conversions
+
+- **WHEN** a test program runs 1,000 free-running conversions
+- **THEN** they take 1,000 times 13 ADC clocks, apart from the interrupt's own delay
 
 #### Scenario: Reference changed
 
