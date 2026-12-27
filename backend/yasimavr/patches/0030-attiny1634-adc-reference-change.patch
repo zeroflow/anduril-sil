@@ -1,0 +1,12 @@
+diff --git a/py/yasimavr/device_library/configs/AVR/attiny1634/tiny1634_peripherals.yml b/py/yasimavr/device_library/configs/AVR/attiny1634/tiny1634_peripherals.yml
+index d87c2ba..2864adc 100644
+--- a/py/yasimavr/device_library/configs/AVR/attiny1634/tiny1634_peripherals.yml
++++ b/py/yasimavr/device_library/configs/AVR/attiny1634/tiny1634_peripherals.yml
+@@ -282,6 +282,7 @@ ADC:
+         rbc_result: ADC
+         rb_chan_mux: ADMUX/MUX
+         rb_ref_mux: ADMUX/REFS
++        ref_change_first: yes
+         rb_enable: ADCSRA/ADEN
+         rb_start: ADCSRA/ADSC
+         rb_auto_trig: ADCSRA/ADATE

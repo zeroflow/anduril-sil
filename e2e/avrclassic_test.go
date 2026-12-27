@@ -207,6 +207,73 @@ func TestAVRTickAcrossClockChange(t *testing.T) {
 	})
 }
 
+// Neither the watchdog (8.4) nor the ADC (19.5) loses time to the CPU: after 30
+// periods of 16 ms with clock changes, and 1000 conversions of 1664 cycles, only
+// the interrupt's own delay is left. simavr falls behind in both.
+func TestAVRNoDrift(t *testing.T) {
+	for _, c := range []struct {
+		prog   string
+		n      int
+		period int64
+	}{{"clkmany", 30, 16000}, {"adcrate", 10, 20800}} {
+		t.Run(c.prog, func(t *testing.T) {
+			inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {
+				ts, _ := times(prog(c.prog, 550, scenario.Options{}), "reg.porta")
+				if len(ts) <= c.n {
+					t.Fatalf("%s.c: %d interrupts", c.prog, len(ts))
+				}
+				took, want := ts[c.n]-ts[0], int64(c.n)*c.period
+				gap(t, took < want-12 || took > want+12, "%s.c: %d periods take %d us, want %d", c.prog, c.n, took, want)
+			})
+		})
+	}
+}
+
+// "Reference changed on the attiny1634" (19.13.1): adcref.c. One ADC clock is 16 us.
+func TestAVRReferenceChange(t *testing.T) {
+	inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {
+		ts, _ := times(prog("adcref", 10, scenario.Options{}), "reg.porta")
+		if len(ts) < 30 {
+			t.Fatalf("adcref.c: %d results", len(ts))
+		}
+		for i := 1; i < 30; i++ {
+			// a change after result n takes effect in the conversion that ends with n + 2
+			clocks := int64(13)
+			switch i + 1 {
+			case 12, 17, 22:
+				clocks = 25
+			}
+			if d := (ts[i] - ts[i-1]) - clocks*16; d < -3 || d > 3 {
+				t.Errorf("adcref.c: result %d comes %d us after the one before, want %d ADC clocks (%d us)", i+1, ts[i]-ts[i-1], clocks, clocks*16)
+			}
+		}
+	})
+}
+
+// "Interrupt enabled with its flag set" (4.7): ovfflag.c.
+func TestAVRPendingInterrupt(t *testing.T) {
+	inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {
+		vs := classicResults(prog("ovfflag", 20, scenario.Options{}))
+		if len(vs) != 4 {
+			t.Fatalf("ovfflag.c: %d results %v, want 4", len(vs), vs)
+		}
+		gap(t, slices.Max(vs) > 40, "ovfflag.c: the interrupt comes %v clocks after its enable bit, want at most 40", vs)
+	})
+}
+
+// "Write brings an interrupt forward": timerq.c.
+func TestAVRTimerQueue(t *testing.T) {
+	inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {
+		vs := classicResults(prog("timerq", 400, scenario.Options{}))
+		if len(vs) != 20 {
+			t.Fatalf("timerq.c: %d results %v, want 20", len(vs), vs)
+		}
+		if slices.Max(vs) > 30 {
+			t.Errorf("timerq.c: the overflow interrupt comes %v clocks after the write, want at most 30", vs)
+		}
+	})
+}
+
 // "Pull-up register" (10.2.1 to 10.2.4): port.c.
 func TestAVRPort(t *testing.T) {
 	inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {

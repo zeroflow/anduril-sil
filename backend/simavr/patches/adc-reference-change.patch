@@ -1,10 +1,19 @@
-On the ATtiny25/45/85 the conversion after a change of the reference takes 25
-ADC clocks instead of 13 (datasheet 17.13.1: "Whenever these bits are changed,
-the next conversion will take 25 ADC clock cycles"). Only the first conversion
-after switching on did. Compare the reference with that of the conversion
-before, for the cores that set ref_change_long. The ATtiny1634's datasheet says
-the same (19.13.1), but its core is left as it is here.
+On the ATtiny25/45/85 and the ATtiny1634 the conversion after a change of the
+reference takes 25 ADC clocks instead of 13 (datasheets 17.13.1 and 19.13.1: "the
+next conversion will take 25 ADC clock cycles"). Only the first conversion after
+switching on did. Compare the reference with that of the conversion before, for the
+cores that set ref_change_long.
 
+--- a/simavr/cores/sim_tiny1634.h
++++ b/simavr/cores/sim_tiny1634.h
+@@ -244,6 +244,7 @@
+ 			[2] = ADC_VREF_V110,
+ 		},
+ 
++		.ref_change_long = 1,
+ 		.adlar = AVR_IO_REGBIT(ADCSRB, ADLAR),
+ 		.r_adcsra = ADCSRA,
+ 		.aden = AVR_IO_REGBIT(ADCSRA, ADEN),
 --- a/simavr/cores/sim_tinyx5.h
 +++ b/simavr/cores/sim_tinyx5.h
 @@ -125,6 +125,7 @@

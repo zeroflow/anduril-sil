@@ -103,37 +103,30 @@ func timerQueue(t *testing.T, prog string) {
 	}
 }
 
-// "Clock change with several timers": clktimer.c. TCB0's interrupts are 40000 CPU
-// clocks apart, however the clock changed in between.
-func TestXTTimerAcrossClockChange(t *testing.T)   { timerAcrossClockChange(t, "clktimer", 10) }
-func TestXTDDTimerAcrossClockChange(t *testing.T) { timerAcrossClockChange(t, dd+"clktimer", 12) }
+// "Clock change with several timers": clktimer.c. TCB0's interrupt comes 60000 CPU
+// clocks after the clock went up: 6 ms at 10 MHz, 5 ms at 12 MHz.
+func TestXTTimerAcrossClockChange(t *testing.T)   { timerAcrossClockChange(t, "clktimer", 6000) }
+func TestXTDDTimerAcrossClockChange(t *testing.T) { timerAcrossClockChange(t, dd+"clktimer", 5000) }
 
-func timerAcrossClockChange(t *testing.T, prog string, mhz float64) {
-	ts, vs := times(xtProgram(t, prog, 1500, scenario.Options{}), "reg.porta_out")
-	slow, last, clocks, n := false, 0, 0.0, 0
+func timerAcrossClockChange(t *testing.T, prog string, want int64) {
+	ts, vs := times(xtProgram(t, prog, 1000, scenario.Options{}), "reg.porta_out")
+	n, up, last := 0, int64(-1), 0
 	for i, v := range vs {
-		if i > 0 {
-			f := mhz
-			if slow {
-				f /= 8
-			}
-			clocks += float64(ts[i]-ts[i-1]) * f
-		}
 		changed := int(v) ^ last
 		last = int(v)
-		if changed&2 != 0 {
-			// the change follows the periodic interrupt by some 50 clocks, which count as fast or slow
-			if n++; n > 1 && math.Abs(clocks-40000) > 600 {
-				t.Fatalf("clktimer.c: interrupt %d of TCB0 at %d us comes %.0f CPU clocks after the one before, want 40000", n, ts[i], clocks)
+		if changed&2 != 0 && up >= 0 {
+			// the slow clock holds for some instructions after PORTA0's change
+			if d := ts[i] - up; d < want || d > want+40 {
+				t.Fatalf("clktimer.c: TCB0's interrupt at %d us comes %d us after the clock went up, want %d", ts[i], d, want)
 			}
-			clocks = 0
+			n, up = n+1, -1
 		}
 		if changed&1 != 0 {
-			slow = !slow
+			up = ts[i]
 		}
 	}
-	if n < 100 {
-		t.Errorf("clktimer.c: %d interrupts of TCB0 in 1.5 s", n)
+	if n < 25 {
+		t.Errorf("clktimer.c: the clock went up %d times in 1 s, want at least 25", n)
 	}
 }
 
