@@ -38,6 +38,15 @@ more than one: the golden time tolerance, the settle time, and whether goldens a
 compared. They SHALL apply only to runs
 on that backend. Every report file SHALL name the backend.
 
+A manifest MAY give the check of the level variable a settle time of its own,
+which holds on every backend. It SHALL be the longest delay measured plus a
+margin, both stated beside it.
+
+#### Scenario: Level settle time of the D4K
+
+- **WHEN** the level variable of the D4K follows the PWM after 247 us
+- **THEN** `level_zero` passes, and it fails after more than 300 us, while aux colours keep 200 us
+
 #### Scenario: Host stays strict
 
 - **WHEN** the X4 suite runs on the host build

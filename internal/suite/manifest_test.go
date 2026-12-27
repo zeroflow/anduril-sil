@@ -255,6 +255,13 @@ func TestLoadBackendSettings(t *testing.T) {
 	if err != nil || s.Manifest.GoldenToleranceMs != 5 || s.Manifest.SettleUs != 200 || s.Goldens != "golden-avr" || s.Backend != "avr" {
 		t.Errorf("AVR run: %+v, %v; want the settings of [avr]", s, err)
 	}
+	s, err = load("settle_us = 10\nlevel_settle_us = 300\n", "avr", "host", "avr")
+	if err != nil || s.Manifest.SettleUs != 200 || s.Manifest.LevelSettleUs != 300 {
+		t.Errorf("level_settle_us: %+v, %v; want 300 on every backend", s, err)
+	}
+	if _, err := load("level_settle_us = 1001\n", "host", "host", "avr"); errCode(err) != "invalid_argument" {
+		t.Errorf("level_settle_us = 1001: %v", err)
+	}
 	for _, only := range []string{"host", "avr"} {
 		if _, err := load("", only, only); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), "avr:") {
 			t.Errorf("[avr] for a target with only the backend %s: %v", only, err)

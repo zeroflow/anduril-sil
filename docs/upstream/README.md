@@ -32,6 +32,21 @@ time, so its result depends on the exact cycle.
 > it becomes 0, and a conversion takes 256 CPU clocks instead of 13 * 128 =
 > 1664. The patch stores the prescaler alone. We measure 1665 clocks.
 
+## simavr: a write of 0 to TCNT0 does not set TOV0 in phase-correct PWM
+
+`simavr-timer-tov-on-bottom-write.patch`
+
+> In phase-correct PWM, TOV0 is set "each time the counter reaches BOTTOM"
+> (ATtiny1634 datasheet 11.7.4), and "the counter reaches BOTTOM when it
+> becomes 0x00" (table 11-1). Firmware that writes 0 to TCNT0 waits one full
+> period (510 clocks) for the flag in simavr. With the patch it is set with
+> the write.
+
+This rests on the wording alone. The datasheet does not mention CPU writes
+here, as it does for the compare match (11.5.2), and neither application note
+AVR130 nor the forum threads we found do. **Not confirmed on a real chip:**
+`backend/attiny1634/test/tcnt0.c` shows it on one, so measure before posting.
+
 ## Anduril PR #148: voltage, temperature and speed
 
 `pr148-adc-and-speed.patch`

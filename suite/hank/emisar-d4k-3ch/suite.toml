@@ -11,9 +11,17 @@ target = "hank/emisar-d4k-3ch"
 golden_tolerance_ms = 5
 
 # For the same reason the LED outputs and the level variable, or two aux
-# colours, change a little apart (at most 80 us in these scenarios). The
-# checks ignore states that last at most this long.
+# colours, change a little apart. The checks ignore states that last at most
+# this long.
 settle_us = 200
+
+# The level variable follows the PWM later still when an overflow interrupt of
+# timer 0 comes in between, which a write of 0 to TCNT0 causes at every level
+# change. Measured: at most 247 us in yasimavr and 136 us in simavr, over all
+# scenarios and 23 start times of three of them. The margin is 53 us, about one
+# interrupt. This rests on the datasheet's wording (table 11-1, 11.7.4) and is
+# not confirmed on a real chip.
+level_settle_us = 300
 
 [[scenario]]
 name = "boot"

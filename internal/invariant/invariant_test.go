@@ -296,14 +296,17 @@ func TestLevelZeroSettle(t *testing.T) {
 	for name, c := range map[string]struct {
 		tail   []scenario.Line
 		settle int64
+		level  int64
 		status string
 	}{
-		"short":         {[]scenario.Line{level(1080), end}, 200, Pass},
-		"short, strict": {[]scenario.Line{level(1080), end}, 0, Fail},
-		"long":          {[]scenario.Line{level(1300), end}, 200, Fail},
-		"to the end":    {[]scenario.Line{end}, 200, Fail},
+		"short":          {[]scenario.Line{level(1080), end}, 200, 0, Pass},
+		"short, strict":  {[]scenario.Line{level(1080), end}, 0, 0, Fail},
+		"long":           {[]scenario.Line{level(1300), end}, 200, 0, Fail},
+		"long, own time": {[]scenario.Line{level(1300), end}, 200, 300, Pass},
+		"own time, over": {[]scenario.Line{level(1301), end}, 200, 300, Fail},
+		"to the end":     {[]scenario.Line{end}, 200, 0, Fail},
 	} {
-		v := CheckLevelZero(append(append([]scenario.Line{}, on...), c.tail...), light, Meta{Scenario: "s", SettleUs: c.settle})
+		v := CheckLevelZero(append(append([]scenario.Line{}, on...), c.tail...), light, Meta{Scenario: "s", SettleUs: c.settle, LevelSettleUs: c.level})
 		if v.Status != c.status || (c.status == Fail && v.T != 1000) {
 			t.Errorf("%s: %+v, want %s at 1000", name, v, c.status)
 		}

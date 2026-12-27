@@ -38,6 +38,8 @@ type Manifest struct {
 	// SettleUs: level_zero and the aux colour checks ignore states that last
 	// at most this long (code takes time between writes that belong together).
 	SettleUs int64 `toml:"settle_us"`
+	// LevelSettleUs: the same for level_zero alone, on every backend; 0: SettleUs
+	LevelSettleUs int64 `toml:"level_settle_us"`
 	// AVR and Yasimavr replace the two for runs on that backend, on a target
 	// where it is not the default one.
 	AVR      *BackendSettings `toml:"avr"`
@@ -111,7 +113,7 @@ type ScenarioEntry struct {
 
 // meta is what the invariants need to know about a run of the scenario.
 func (m *Manifest) meta(e ScenarioEntry, endUs int64) invariant.Meta {
-	return invariant.Meta{SettleUs: m.SettleUs, Scenario: e.Name, EndUs: endUs, Chatter: e.Chatter, SleepVoltage: e.SleepVoltage, Regulated: e.Thermal}
+	return invariant.Meta{SettleUs: m.SettleUs, LevelSettleUs: m.LevelSettleUs, Scenario: e.Name, EndUs: endUs, Chatter: e.Chatter, SleepVoltage: e.SleepVoltage, Regulated: e.Thermal}
 }
 
 // Escape maps a UI state to the click action that leaves it (click
@@ -214,6 +216,9 @@ func Load(root, target, backend string, backends []string) (*Suite, error) {
 	}
 	if err := check("", m.GoldenToleranceMs, m.SettleUs); err != nil {
 		return nil, err
+	}
+	if m.LevelSettleUs < 0 || m.LevelSettleUs > 1000 {
+		return nil, bad("level_settle_us", fmt.Sprintf("must be 0 to 1000, got %d", m.LevelSettleUs))
 	}
 	if backend == "avr" && len(backends) > 1 {
 		s.Goldens = goldenDirAVR
