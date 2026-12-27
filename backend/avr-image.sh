@@ -11,6 +11,10 @@
 # (default anduril-build:latest).
 AVR_IMAGE="${AVR_IMAGE:-anduril-build:latest}"
 
+# an EXTRA for avr_image: copies avr-libc's iotn1634.h, the register header of
+# the attiny1634, to $OUT (the other chips have theirs in a device pack)
+HEADER_TINY1634='echo "#include <avr/io.h>" | avr-gcc -mmcu=attiny1634 -M -E - | tr " \\\\" "\n\n" | grep "/iotn1634.h$" | head -1 | xargs -I{} cp {} iotn1634.h'
+
 # runs a shell script in $OUT, which is all it can see in docker
 avr() {
     if command -v avr-gcc >/dev/null; then
@@ -46,4 +50,5 @@ cp src/ui/anduril/anduril.elf avr.elf
 $extract" > "$OUT/avr-build.log" 2>&1 || { tail -20 "$OUT/avr-build.log" >&2; die "AVR build of $target failed"; }
     fi
     [ -s "$OUT/avr.bin" ] || die "the AVR build of $target left no image (log: $OUT/avr-build.log)"
+    case "$extra" in *iotn1634.h*) [ -s "$OUT/iotn1634.h" ] || die "the AVR toolchain has no iotn1634.h (log: $OUT/avr-build.log)" ;; esac
 }

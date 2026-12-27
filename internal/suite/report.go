@@ -104,6 +104,9 @@ func Summary(v *Verdict) string {
 	fmt.Fprintf(&b, "## SIL %s (%s) @ %s\n\n", v.Target, v.Backend, short(v.Commit))
 	fmt.Fprintf(&b, "| passed | known | failed | not applicable |\n|---:|---:|---:|---:|\n| %d | %d | %d | %d |\n\n",
 		v.Counts.Passed, v.Counts.Known, v.Counts.Failed, v.Counts.NotApplicable)
+	if v.Goldens != "" {
+		fmt.Fprintf(&b, "Goldens: %s on this backend.\n\n", v.Goldens)
+	}
 	var fails, known []Result
 	for _, c := range v.Checks {
 		switch {

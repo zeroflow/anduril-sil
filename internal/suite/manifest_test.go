@@ -260,6 +260,22 @@ func TestLoadBackendSettings(t *testing.T) {
 			t.Errorf("[avr] for a target with only the backend %s: %v", only, err)
 		}
 	}
+	if _, err := load("", "simavr", "simavr", "yasimavr"); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), "avr:") {
+		t.Errorf("[avr] for a target with two emulators: %v", err)
+	}
+}
+
+// sil-suite "Suite in yasimavr": goldens belong to the default emulator.
+func TestLoadWithoutGoldens(t *testing.T) {
+	root := t.TempDir()
+	tree := baseTree()
+	tree["suite/fake/suite.toml"] = "golden_tolerance_ms = 5\n" + tree["suite/fake/suite.toml"] + "\n[yasimavr]\nsettle_us = 200\ngoldens = false\n"
+	writeTree(t, root, tree)
+	for be, want := range map[string]string{"simavr": "golden", "yasimavr": ""} {
+		if s, err := Load(root, "fake", be, []string{"simavr", "yasimavr"}); err != nil || s.Goldens != want {
+			t.Errorf("%s: %+v, %v; want goldens %q", be, s, err, want)
+		}
+	}
 }
 
 // backend-comparison: the [compare] table and its listed differences.
@@ -280,6 +296,13 @@ func TestLoadCompareSettings(t *testing.T) {
 	}
 	if _, err := load(ok, "host"); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), "compare:") {
 		t.Errorf("[compare] for a target with one backend: %v", err)
+	}
+	// "Entry without a source"
+	if _, err := load(entry, "simavr", "yasimavr"); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), "compare.difference[0].source:") || !strings.Contains(err.Error(), "dbg.level in a") {
+		t.Errorf("a difference between two emulators without a source: %v", err)
+	}
+	if _, err := load(entry+"source = \"datasheet 8.3\"\n", "simavr", "yasimavr"); err != nil {
+		t.Error(err)
 	}
 	for want, table := range map[string]string{
 		"compare.tolerance_ms":           "awake_percent = 5\n",

@@ -72,11 +72,27 @@ type Patch struct {
 	Reverse bool
 }
 
-// Backends of a target: the host build, and the AVR image in an emulator.
+// Backends of a target: the host build, and the AVR image in an emulator. On
+// a target with one emulator that one is called avr, and yasimavr is another
+// name for it; with two they are called simavr and yasimavr, and avr is
+// another name for the first.
 const (
-	BackendHost = "host"
-	BackendAVR  = "avr"
+	BackendHost     = "host"
+	BackendAVR      = "avr"
+	BackendSimavr   = "simavr"
+	BackendYasimavr = "yasimavr"
 )
+
+// alias turns the other name of an emulator into the one in has.
+func alias(want string, has []string) string {
+	switch {
+	case want == BackendAVR && slices.Contains(has, BackendSimavr):
+		return BackendSimavr
+	case want == BackendYasimavr && slices.Contains(has, BackendAVR):
+		return BackendAVR
+	}
+	return want
+}
 
 // Backends asks the build script which backends target has, the default
 // first. It builds nothing. A target the fork does not have, or whose MCU
@@ -102,8 +118,8 @@ func Backends(ctx context.Context, target string) ([]string, error) {
 // target's default if want is empty. With a prebuilt firmware (fw) it is the
 // one its build record names, and want must be empty.
 func ResolveBackend(ctx context.Context, fw, target, want string) (string, error) {
-	if want != "" && want != BackendHost && want != BackendAVR {
-		return "", apperr.Failed("invalid_argument", "--backend must be host or avr, got "+want, map[string]any{"backend": want})
+	if want != "" && !slices.Contains([]string{BackendHost, BackendAVR, BackendSimavr, BackendYasimavr}, want) {
+		return "", apperr.Failed("invalid_argument", "a backend is host, avr, simavr or yasimavr, not "+want, map[string]any{"backend": want})
 	}
 	if fw != "" {
 		if want != "" {
@@ -117,11 +133,11 @@ func ResolveBackend(ctx context.Context, fw, target, want string) (string, error
 		return "", err
 	case want == "" && len(has) > 0:
 		return has[0], nil
-	case want != "" && len(has) > 0 && !slices.Contains(has, want):
+	case want != "" && len(has) > 0 && !slices.Contains(has, alias(want, has)):
 		return "", apperr.Failed("backend_unavailable", "target "+target+" has no "+want+" backend, only "+strings.Join(has, ", "),
 			map[string]any{"target": target, "backend": want, "available": has})
 	}
-	return want, nil
+	return alias(want, has), nil
 }
 
 // recordBackend reads the backend from the build record next to a firmware
@@ -131,12 +147,13 @@ func recordBackend(fw string) string {
 	if err != nil {
 		return ""
 	}
-	for _, l := range strings.Split(string(b), "\n") {
-		if n, ok := strings.CutPrefix(l, "backend "); ok {
-			if n == BackendHost {
-				return BackendHost
+	rec := "\n" + string(b)
+	for _, n := range []string{BackendHost, BackendSimavr, BackendYasimavr} {
+		if strings.Contains(rec, "\nbackend "+n+"\n") {
+			if n == BackendYasimavr && !strings.Contains(rec, "\nmcu attiny1634\n") {
+				return BackendAVR // the only emulator of the other chips
 			}
-			return BackendAVR // the record names the emulator
+			return n
 		}
 	}
 	return ""

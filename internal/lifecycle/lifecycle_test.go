@@ -289,7 +289,7 @@ func TestBuildArgsPatch(t *testing.T) {
 func TestResolveBackend(t *testing.T) {
 	ctx := context.Background()
 	t.Setenv("ASIL_REPO", stubRepo(t, `[ "$2" = --backends ] || exit 1
-case "$1" in both) echo host avr ;; emulated) echo avr ;; compiled) echo host ;; esac`))
+case "$1" in both) echo host avr ;; emulated) echo simavr yasimavr ;; compiled) echo host ;; esac`))
 	bin := filepath.Join(t.TempDir(), "fw")
 	record := func(l string) {
 		if err := os.WriteFile(filepath.Join(filepath.Dir(bin), "build-record.txt"), []byte("target x\n"+l), 0o644); err != nil {
@@ -298,7 +298,9 @@ case "$1" in both) echo host avr ;; emulated) echo avr ;; compiled) echo host ;;
 	}
 	for _, c := range []struct{ target, want, backend, code string }{
 		{"both", "", "host", ""}, {"both", "avr", "avr", ""}, {"both", "host", "host", ""},
-		{"emulated", "", "avr", ""}, {"emulated", "avr", "avr", ""}, {"emulated", "host", "", "backend_unavailable"},
+		{"emulated", "", "simavr", ""}, {"emulated", "avr", "simavr", ""}, {"emulated", "host", "", "backend_unavailable"},
+		{"emulated", "simavr", "simavr", ""}, {"emulated", "yasimavr", "yasimavr", ""},
+		{"both", "yasimavr", "avr", ""}, {"both", "simavr", "", "backend_unavailable"},
 		{"compiled", "", "host", ""}, {"compiled", "avr", "", "backend_unavailable"},
 		{"fake", "", "host", ""}, {"fake", "avr", "", "backend_unavailable"},
 		{"unknown", "", "", ""}, // the build says why
@@ -315,7 +317,8 @@ case "$1" in both) echo host avr ;; emulated) echo avr ;; compiled) echo host ;;
 	if got, err := ResolveBackend(ctx, bin, "both", ""); got != "" || err != nil {
 		t.Errorf("--fw without a record = %q, %v", got, err)
 	}
-	for l, want := range map[string]string{"backend host\n": "host", "backend yasimavr\nyasimavr 1\n": "avr"} {
+	for l, want := range map[string]string{"backend host\n": "host", "mcu attiny1616\nbackend yasimavr\nyasimavr 1\n": "avr",
+		"mcu attiny1634\nbackend yasimavr\nyasimavr 1\n": "yasimavr", "backend simavr\nsimavr 1\n": "simavr"} {
 		record(l)
 		if got, err := ResolveBackend(ctx, bin, "both", ""); got != want || err != nil {
 			t.Errorf("--fw, record %q = %q, %v", l, got, err)

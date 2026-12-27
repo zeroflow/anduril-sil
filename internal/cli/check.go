@@ -19,7 +19,7 @@ import (
 // CheckCmd is `asil check` (design D10): the target's whole suite.
 type CheckCmd struct {
 	Target       string `default:"hank/emisar-d3aa" help:"Target whose suite (suite/<target>/suite.toml) runs."`
-	Backend      string `help:"Backend: host or avr (default: host where the target has it)."`
+	Backend      string `help:"Backend: host, avr, simavr or yasimavr (default: host where the target has it, else avr, its default emulator)."`
 	Out          string `required:"" help:"Directory for verdict.json, junit.xml, summary.md and traces/."`
 	UpdateGolden bool   `name:"update-golden" help:"Rewrite goldens that differ or are missing (reported as updated)."`
 	Only         string `help:"Run only this scenario (with its replays) or this replay."`
@@ -52,6 +52,9 @@ func (c *CheckCmd) Run(env *runEnv) error {
 	s, err := suite.Load(repo, c.Target, backend, backends)
 	if err != nil {
 		return err
+	}
+	if c.UpdateGolden && s.Goldens == "" {
+		return apperr.Failed("invalid_argument", "--update-golden: the suite compares no goldens on the backend "+backend, map[string]any{"backend": backend, "target": c.Target})
 	}
 	if c.Only != "" && !s.Has(c.Only) {
 		return apperr.Failed("invalid_argument", "--only "+c.Only+" names no scenario or replay of the suite",

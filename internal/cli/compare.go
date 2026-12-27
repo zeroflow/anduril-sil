@@ -16,17 +16,19 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/suite"
 )
 
-// CompareCmd is `asil compare`: both backends of a target against each other.
+// CompareCmd is `asil compare`: two backends of a target against each other.
 type CompareCmd struct {
-	Target string `required:"" help:"Target with a host build and an AVR image, whose suite's scenarios run on both."`
-	Out    string `required:"" help:"Directory for compare.json, summary.md and traces/."`
-	Only   string `help:"Compare only this scenario."`
+	Target   string   `required:"" help:"Target with two backends, whose suite's scenarios run on both."`
+	Out      string   `required:"" help:"Directory for compare.json, summary.md and traces/."`
+	Only     string   `help:"Compare only this scenario."`
+	Backends []string `placeholder:"A,B" help:"The two backends (default: host and avr where the target has them, else simavr and yasimavr)."`
 }
 
 // CompareResult is what `asil compare` prints when the backends agree.
 type CompareResult struct {
 	Target    string        `json:"target"`
 	Commit    string        `json:"commit"`
+	Backends  []string      `json:"backends"`
 	Scenarios int           `json:"scenarios"`
 	Known     []string      `json:"known"` // scenarios with listed differences
 	Largest   *LargestShift `json:"largest"`
@@ -38,7 +40,39 @@ type LargestShift struct {
 	Scenario string  `json:"scenario"`
 	Channel  string  `json:"channel"`
 	T        int64   `json:"t"`
-	Ms       float64 `json:"ms"` // AVR image minus host build
+	Ms       float64 `json:"ms"` // second backend minus first
+}
+
+// sides are the two backends to compare: --backends, or the target's first
+// two. Load takes the first one because a comparison needs neither goldens
+// nor a settle time.
+func (c *CompareCmd) sides(env *runEnv, has []string) (compare.Sides, error) {
+	want := c.Backends
+	if len(want) == 0 {
+		if len(has) == 0 { // no such target, or no backend for its chip: the next steps say so
+			return compare.Sides{lifecycle.BackendHost, lifecycle.BackendAVR}, nil
+		}
+		if want = has; len(has) < 2 {
+			return compare.Sides{}, apperr.Failed("backend_unavailable", "target "+c.Target+" has only the backend "+strings.Join(has, "")+"; a comparison needs two",
+				map[string]any{"target": c.Target, "available": has})
+		}
+		want = want[:2]
+	}
+	if len(want) != 2 {
+		return compare.Sides{}, apperr.Failed("invalid_argument", "--backends needs two names, got "+strings.Join(want, ","), map[string]any{"backends": want})
+	}
+	var s compare.Sides
+	for i, w := range want {
+		b, err := lifecycle.ResolveBackend(env.context, "", c.Target, w)
+		if err != nil {
+			return s, err
+		}
+		s[i] = b
+	}
+	if s[0] == s[1] {
+		return s, apperr.Failed("invalid_argument", "--backends names "+s[0]+" twice for "+c.Target, map[string]any{"backends": want})
+	}
+	return s, nil
 }
 
 // Run implements `asil compare`.
@@ -51,13 +85,11 @@ func (c *CompareCmd) Run(env *runEnv) error {
 	if err != nil {
 		return err
 	}
-	for _, b := range []string{lifecycle.BackendHost, lifecycle.BackendAVR} {
-		if len(backends) > 0 && !slices.Contains(backends, b) {
-			return apperr.Failed("backend_unavailable", "target "+c.Target+" has no "+b+" backend, only "+strings.Join(backends, ", ")+"; a comparison needs both",
-				map[string]any{"target": c.Target, "backend": b, "available": backends})
-		}
+	sides, err := c.sides(env, backends)
+	if err != nil {
+		return err
 	}
-	s, err := suite.Load(repo, c.Target, lifecycle.BackendHost, backends)
+	s, err := suite.Load(repo, c.Target, sides[0], backends)
 	if err != nil {
 		return err
 	}
@@ -78,12 +110,12 @@ func (c *CompareCmd) Run(env *runEnv) error {
 	}
 	defer os.RemoveAll(tmp)
 	fw := map[string]string{}
-	for _, b := range []string{lifecycle.BackendHost, lifecycle.BackendAVR} {
+	for _, b := range sides {
 		if fw[b], err = lifecycle.ResolveFirmware(env.context, "", c.Target, b, filepath.Join(tmp, b+".log")); err != nil {
 			return err
 		}
 	}
-	r, err := compare.Run(env.context, s, out, compare.Options{Firmware: fw, Library: plant.Library{Root: repo}, Only: c.Only})
+	r, err := compare.Run(env.context, s, out, compare.Options{Backends: sides, Firmware: fw, Library: plant.Library{Root: repo}, Only: c.Only})
 	if err != nil {
 		return err
 	}
@@ -99,7 +131,7 @@ func (c *CompareCmd) Run(env *runEnv) error {
 		return apperr.Failed("backends_differ", strings.Join(msg, "; ")+"; see "+filepath.Join(out, "summary.md"),
 			map[string]any{"scenarios": f, "stale": r.Stale, "report": report, "target": r.Target, "commit": r.Commit})
 	}
-	res := CompareResult{Target: r.Target, Commit: r.Commit, Scenarios: len(r.Scenarios), Known: []string{}, Report: report}
+	res := CompareResult{Target: r.Target, Commit: r.Commit, Backends: sides[:], Scenarios: len(r.Scenarios), Known: []string{}, Report: report}
 	for _, sc := range r.Scenarios {
 		if sc.Status == compare.Known {
 			res.Known = append(res.Known, sc.Name)

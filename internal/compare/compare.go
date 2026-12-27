@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Package compare runs a target's scenarios on both of its backends, the
-// host build and the AVR image, and compares the traces: the same values in
-// the same order on every channel, each change within a time tolerance. The
-// tolerance is a fixed part plus a share of the time the CPU was awake since
-// the last button change, because the host build does not charge all of the
-// firmware's code with time. It answers "is the bench right", where a suite
+// Package compare runs a target's scenarios on two of its backends, the host
+// build and the AVR image or two emulators, and compares the traces: the same
+// values in the same order on every channel, each change within a time
+// tolerance. The tolerance is a fixed part plus a share of the time the CPU was
+// awake since the last button change, because the host build does not charge
+// all of the firmware's code with time, and two emulators drift apart. It answers "is the bench right", where a suite
 // run answers "is the firmware right".
 package compare
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -73,31 +75,79 @@ func (c Change) value() string {
 // Shift is the time difference of one change on the two sides.
 type Shift struct {
 	Channel   string  `json:"channel"`
-	T         int64   `json:"t"`          // on the host build
-	Us        int64   `json:"us"`         // AVR image minus host build
+	T         int64   `json:"t"`          // on the first side
+	Us        int64   `json:"us"`         // second side minus first side
 	AllowedUs int64   `json:"allowed_us"` // its tolerance
 	Share     float64 `json:"share"`      // of the tolerance used, 1 is all of it
 }
 
 // Difference is the first change of a channel that is beyond the tolerance.
 type Difference struct {
-	Channel string  `json:"channel"`
-	Kind    string  `json:"kind"`           // value, missing, time or level
-	Host    *Change `json:"host,omitempty"` // nil: the host build has no such change
-	AVR     *Change `json:"avr,omitempty"`
-	Msg     string  `json:"msg"`
-	Known   string  `json:"known,omitempty"` // the reason of the listed difference
+	Channel string
+	Kind    string // value, missing, time or level
+	Sides   Sides
+	A, B    *Change // on the first and the second side; nil: no such change there
+	Msg     string
+	Known   string // the reason of the listed difference
 }
 
-// Traces compares the two traces of one scenario. With a plant only the
+// MarshalJSON names the two changes by their backends.
+func (d Difference) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	sep := "{"
+	add := func(key string, v any, leave bool) (err error) {
+		if leave {
+			return nil
+		}
+		k, _ := json.Marshal(key)
+		j, err := json.Marshal(v)
+		b.WriteString(sep + string(k) + ":" + string(j))
+		sep = ","
+		return err
+	}
+	err := errors.Join(add("channel", d.Channel, false), add("kind", d.Kind, false), add(d.Sides[0], d.A, d.A == nil),
+		add(d.Sides[1], d.B, d.B == nil), add("msg", d.Msg, false), add("known", d.Known, d.Known == ""))
+	b.WriteString("}")
+	return b.Bytes(), err
+}
+
+// Sides are the names of the two backends.
+type Sides [2]string
+
+func (s Sides) name(i int) string {
+	switch s[i] {
+	case "host":
+		return "host build"
+	case "avr":
+		return "AVR image"
+	}
+	return s[i]
+}
+
+// the is the side as a subject, on where something happens.
+func (s Sides) the(i int) string {
+	if n := s.name(i); n != s[i] {
+		return "the " + n
+	}
+	return s[i]
+}
+
+func (s Sides) on(i int) string {
+	if n := s.name(i); n != s[i] {
+		return "on the " + n
+	}
+	return "in " + s[i]
+}
+
+// Traces compares the two traces of one scenario, from the backends sides. With a plant only the
 // state and the level count, because plant values react to microseconds. It
 // returns the first difference of each channel, the largest shift and the
 // shift that used most of its tolerance (nil without any change), and what
 // tol.Thermal was applied to (nil without it).
-func Traces(host, avr []scenario.Line, withPlant bool, endUs int64, tol Tolerance) (diffs []Difference, largest, tightest *Shift, reg *Regulation) {
-	h, a := changes(host, withPlant, tol.ShortUs), changes(avr, withPlant, tol.ShortUs)
-	ha, aa := newAwake(host), newAwake(avr)
-	buttons := buttonTimes(host)
+func Traces(sides Sides, first, second []scenario.Line, withPlant bool, endUs int64, tol Tolerance) (diffs []Difference, largest, tightest *Shift, reg *Regulation) {
+	h, a := changes(first, withPlant, tol.ShortUs), changes(second, withPlant, tol.ShortUs)
+	ha, aa := newAwake(first), newAwake(second)
+	buttons := buttonTimes(first)
 	// from the last button change before t; both sides get the same inputs
 	own := func(t int64) int64 {
 		since := int64(0)
@@ -115,7 +165,7 @@ func Traces(host, avr []scenario.Line, withPlant bool, endUs int64, tol Toleranc
 		return most
 	}
 	const level = "dbg.level"
-	first := -1 // index of the first thermal step-down
+	step := -1 // index of the first thermal step-down
 	if th := tol.Thermal; th != nil {
 		reg = &Regulation{ToUs: endUs, FirstMaxUs: th.FirstUs, LevelsMax: th.Levels}
 		if i := sort.Search(len(buttons), func(i int) bool { return buttons[i] > th.FromUs }); i < len(buttons) {
@@ -125,10 +175,10 @@ func Traces(host, avr []scenario.Line, withPlant bool, endUs int64, tol Toleranc
 		if i < 0 || i != j {
 			// without the same first step on both sides the usual limits hold
 			msg := fmt.Sprintf("%s: no first thermal step-down on both sides between %s and %s", level, sec(th.FromUs), sec(reg.ToUs))
-			diffs = append(diffs, Difference{Channel: level, Kind: "missing", Host: &Change{T: th.FromUs}, Msg: msg})
+			diffs = append(diffs, Difference{Channel: level, Kind: "missing", Sides: sides, A: &Change{T: th.FromUs}, Msg: msg})
 			reg = nil
 		} else {
-			first = i
+			step = i
 			reg.FromUs = min(h[level][i].T, a[level][i].T)
 			reg.FirstUs = a[level][i].T - h[level][i].T
 		}
@@ -148,40 +198,40 @@ func Traces(host, avr []scenario.Line, withPlant bool, endUs int64, tol Toleranc
 	for _, ch := range order {
 		x, y := h[ch], a[ch]
 		for i := range max(len(x), len(y)) {
-			d := Difference{Channel: ch}
+			d := Difference{Channel: ch, Sides: sides}
 			if i < len(x) {
-				d.Host = &x[i]
+				d.A = &x[i]
 			}
 			if i < len(y) {
-				d.AVR = &y[i]
+				d.B = &y[i]
 			}
-			if d.Host == nil || d.AVR == nil {
-				only, side := d.Host, "host build"
+			if d.A == nil || d.B == nil {
+				only, side := d.A, sides.the(0)
 				if only == nil {
-					only, side = d.AVR, "AVR image"
+					only, side = d.B, sides.the(1)
 				}
 				// later changes of this side lie even closer to the end
 				if only.T+allowed(only.T) >= endUs {
 					break
 				}
 				d.Kind = "missing"
-				d.Msg = fmt.Sprintf("%s: only the %s has the change to %s at %s", ch, side, only.value(), sec(only.T))
+				d.Msg = fmt.Sprintf("%s: only %s has the change to %s at %s", ch, side, only.value(), sec(only.T))
 				diffs = append(diffs, d)
 				break
 			}
-			if d.Host.V != d.AVR.V || d.Host.S != d.AVR.S {
+			if d.A.V != d.B.V || d.A.S != d.B.S {
 				d.Kind = "value"
-				d.Msg = fmt.Sprintf("%s: change %d is %s at %s on the host build and %s at %s on the AVR image",
-					ch, i+1, d.Host.value(), sec(d.Host.T), d.AVR.value(), sec(d.AVR.T))
+				d.Msg = fmt.Sprintf("%s: change %d is %s at %s %s and %s at %s %s",
+					ch, i+1, d.A.value(), sec(d.A.T), sides.on(0), d.B.value(), sec(d.B.T), sides.on(1))
 				diffs = append(diffs, d)
 				break
 			}
-			s := Shift{Channel: ch, T: d.Host.T, Us: d.AVR.T - d.Host.T, AllowedUs: allowed(min(d.Host.T, d.AVR.T))}
-			if ch == level && reg != nil && i >= first && max(d.Host.T, d.AVR.T) < reg.ToUs {
+			s := Shift{Channel: ch, T: d.A.T, Us: d.B.T - d.A.T, AllowedUs: allowed(min(d.A.T, d.B.T))}
+			if ch == level && reg != nil && i >= step && max(d.A.T, d.B.T) < reg.ToUs {
 				if abs(s.Us) > abs(reg.LargestUs) {
 					reg.LargestUs = s.Us
 				}
-				if i > first {
+				if i > step {
 					continue // the distance of the levels counts, below
 				}
 				s.AllowedUs = reg.FirstMaxUs
@@ -195,8 +245,8 @@ func Traces(host, avr []scenario.Line, withPlant bool, endUs int64, tol Toleranc
 			}
 			if abs(s.Us) > s.AllowedUs {
 				d.Kind = "time"
-				d.Msg = fmt.Sprintf("%s: the change to %s comes at %s on the host build and at %s on the AVR image, %.1f ms apart; %.1f ms are allowed",
-					ch, d.Host.value(), sec(d.Host.T), sec(d.AVR.T), float64(abs(s.Us))/1000, float64(s.AllowedUs)/1000)
+				d.Msg = fmt.Sprintf("%s: the change to %s comes at %s %s and at %s %s, %.1f ms apart; %.1f ms are allowed",
+					ch, d.A.value(), sec(d.A.T), sides.on(0), sec(d.B.T), sides.on(1), float64(abs(s.Us))/1000, float64(s.AllowedUs)/1000)
 				diffs = append(diffs, d)
 				break
 			}
@@ -204,7 +254,7 @@ func Traces(host, avr []scenario.Line, withPlant bool, endUs int64, tol Toleranc
 	}
 	if reg != nil {
 		var d *Difference
-		if reg.Levels, d = levelGap(h[level], a[level], reg.FromUs, reg.ToUs, reg.LevelsMax); d != nil &&
+		if reg.Levels, d = levelGap(sides, h[level], a[level], reg.FromUs, reg.ToUs, reg.LevelsMax); d != nil &&
 			!slices.ContainsFunc(diffs, func(x Difference) bool { return x.Channel == level }) {
 			diffs = append(diffs, *d)
 		}
@@ -227,7 +277,7 @@ func stepDown(c []Change, from, to int64) int {
 
 // levelGap is the largest distance of the two levels in from <= t < to, and
 // the first difference beyond most.
-func levelGap(h, a []Change, from, to int64, most float64) (gap float64, d *Difference) {
+func levelGap(sides Sides, h, a []Change, from, to int64, most float64) (gap float64, d *Difference) {
 	i, j := -1, -1 // the change that holds on each side
 	for {
 		t := to
@@ -243,9 +293,9 @@ func levelGap(h, a []Change, from, to int64, most float64) (gap float64, d *Diff
 			gap = max(gap, g)
 			if g > most && d == nil {
 				at := max(from, h[i].T, a[j].T)
-				d = &Difference{Channel: "dbg.level", Kind: "level", Host: &h[i], AVR: &a[j],
-					Msg: fmt.Sprintf("dbg.level: at %s the level is %s on the host build and %s on the AVR image; %g levels are allowed in thermal regulation",
-						sec(at), h[i].value(), a[j].value(), most)}
+				d = &Difference{Channel: "dbg.level", Kind: "level", Sides: sides, A: &h[i], B: &a[j],
+					Msg: fmt.Sprintf("dbg.level: at %s the level is %s %s and %s %s; %g levels are allowed in thermal regulation",
+						sec(at), h[i].value(), sides.on(0), a[j].value(), sides.on(1), most)}
 			}
 		}
 		if t >= to {
@@ -262,12 +312,12 @@ func levelGap(h, a []Change, from, to int64, most float64) (gap float64, d *Diff
 
 func (d Difference) at() int64 {
 	switch {
-	case d.Host == nil:
-		return d.AVR.T
-	case d.AVR == nil:
-		return d.Host.T
+	case d.A == nil:
+		return d.B.T
+	case d.B == nil:
+		return d.A.T
 	}
-	return min(d.Host.T, d.AVR.T)
+	return min(d.A.T, d.B.T)
 }
 
 func sec(us int64) string { return fmt.Sprintf("%.6f s", float64(us)/1e6) }

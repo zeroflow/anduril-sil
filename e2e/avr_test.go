@@ -25,7 +25,7 @@ import (
 )
 
 // The simavr backend (change p5-simavr-attiny1634): AVR test programs from
-// backend/simavr/test, and the D4K's unmodified AVR image.
+// backend/attiny1634/test, and the D4K's unmodified AVR image.
 
 const d4k = "hank/emisar-d4k-3ch"
 
@@ -450,12 +450,15 @@ func TestInt16Canary(t *testing.T) {
 
 // The same on both backends of one light: the stepped ramp of its suite, whose
 // hold from off begins at from.
-func TestX4Int16Canary(t *testing.T) { int16Canary(t, x4, 14820*ms) }
+func TestX4Int16Canary(t *testing.T) { int16Canary(t, x4, 14820*ms, "host", "avr") }
 
 // "Overflow on the D3AA".
-func TestD3AAInt16Canary(t *testing.T) { int16Canary(t, target, 16820*ms) }
+func TestD3AAInt16Canary(t *testing.T) { int16Canary(t, target, 16820*ms, "host", "avr") }
 
-func int16Canary(t *testing.T, light string, from int64) {
+// "Overflow on the D4K in both emulators".
+func TestD4KInt16Canary(t *testing.T) { int16Canary(t, d4k, 14820*ms, "simavr", "yasimavr") }
+
+func int16Canary(t *testing.T, light string, from int64, backends ...string) {
 	root := fwtest.RepoRoot(t)
 	b, err := os.ReadFile(filepath.Join(root, "suite", light, "scenarios", "ramp-stepped.json"))
 	if err != nil {
@@ -466,7 +469,7 @@ func int16Canary(t *testing.T, light string, from int64) {
 		t.Fatal(err)
 	}
 	patch := filepath.Join(root, "suite", "patches", "int16-canary.patch")
-	for _, be := range []string{"host", "avr"} {
+	for _, be := range backends {
 		plain, _, err := buildFW(t, light, "--backend", be)
 		if err != nil {
 			t.Fatal(err)
@@ -490,8 +493,8 @@ func int16Canary(t *testing.T, light string, from int64) {
 		if be == "host" && !bytes.Equal(p.raw, c.raw) {
 			t.Error("the canary changes the host trace")
 		}
-		if be == "avr" && slices.Equal(a, b) {
-			t.Error("the overflow changes no level on the AVR image")
+		if be != "host" && slices.Equal(a, b) {
+			t.Error("the overflow changes no level on " + be)
 		}
 	}
 }
@@ -525,7 +528,7 @@ func compareFinds(t *testing.T, light, source, cycles string, press int64) {
 	}
 	// the first difference of a channel that is not listed, nil without one
 	diff := func(fw map[string]string, scen, ch string) *compare.Difference {
-		r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Firmware: fw, Library: plant.Library{Root: root}, Only: scen})
+		r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Backends: [2]string{"host", "avr"}, Firmware: fw, Library: plant.Library{Root: root}, Only: scen})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -537,7 +540,7 @@ func compareFinds(t *testing.T, light, source, cycles string, press int64) {
 		return nil
 	}
 	// the lock commit passes, and every listed difference still occurs
-	r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Firmware: fw, Library: plant.Library{Root: root}})
+	r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Backends: [2]string{"host", "avr"}, Firmware: fw, Library: plant.Library{Root: root}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +571,7 @@ func compareFinds(t *testing.T, light, source, cycles string, press int64) {
 		if l == cycles {
 			free := bothPatched(t, light, fmt.Sprintf("--- a/arch/host/mcu/%s\n+++ b/arch/host/mcu/%s\n@@ -%d,1 +%d,1 @@\n-%s\n+unsigned xt_adc_isr_cycles = 0;\n",
 				source, source, i+1, i+1, l))
-			if d := diff(free, "battcheck-3c", "dbg.level"); d == nil || d.Host == nil || d.Host.T >= press {
+			if d := diff(free, "battcheck-3c", "dbg.level"); d == nil || d.A == nil || d.A.T >= press {
 				t.Errorf("battcheck-3c without the interrupt time: %+v, want a difference in the readout", d)
 			} else {
 				t.Log(d.Msg)
@@ -660,7 +663,11 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 		t.Fatalf("%v: %s", err, se)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(fw)) })
-	s, err := suite.Load(root, tgt, "avr", backends)
+	be := "avr"
+	if tgt == d4k {
+		be = "simavr" // the default of the D4K
+	}
+	s, err := suite.Load(root, tgt, be, backends)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -692,7 +699,7 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 // cycles; a change that delays the start by more moves the next changes by a
 // whole tick (15 ms) and needs new goldens.
 func TestD4KGoldens(t *testing.T) {
-	avrGoldens(t, d4k, []string{"avr"}, ",505,", ",504,", "pwm.main2",
+	avrGoldens(t, d4k, []string{"simavr", "yasimavr"}, ",505,", ",504,", "pwm.main2",
 		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "battcheck-3c"}})
 }
 

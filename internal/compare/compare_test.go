@@ -87,7 +87,7 @@ func TestTraces(t *testing.T) {
 			if c.end == 0 {
 				c.end = end
 			}
-			d, largest, tightest, _ := Traces(c.host, c.avr, c.plant, c.end, tol)
+			d, largest, tightest, _ := Traces(Sides{"host", "avr"}, c.host, c.avr, c.plant, c.end, tol)
 			switch {
 			case c.want == nil && len(d) > 0:
 				t.Fatalf("differences %+v", d)
@@ -127,7 +127,7 @@ func TestCarry(t *testing.T) {
 	} {
 		h := append(append([]scenario.Line{}, btn...), out(c.at, "dbg.level", 30))
 		a := append(append([]scenario.Line{}, btn...), out(c.at+c.us, "dbg.level", 30))
-		if d, l, _, _ := Traces(h, a, false, 100*sec1, c.tol); (len(d) == 0) != c.ok {
+		if d, l, _, _ := Traces(Sides{"host", "avr"}, h, a, false, 100*sec1, c.tol); (len(d) == 0) != c.ok {
 			t.Errorf("%d us after the press, %d us apart: %+v, allowed %d", c.at-press, c.us, d, l.AllowedUs)
 		}
 	}
@@ -172,7 +172,7 @@ func TestThermal(t *testing.T) {
 		{"no step-down", with(level(15*sec1+100*ms, 150), level(100*sec1+100*ms, 0)), "missing", 0},
 		{"state", append(steps(first), scenario.Line{T: 30 * sec1, K: "out", Ch: "dbg.state", S: "off_state"}), "missing", 0},
 	} {
-		d, _, _, reg := Traces(host, c.avr, true, 110*sec1, th)
+		d, _, _, reg := Traces(Sides{"host", "avr"}, host, c.avr, true, 110*sec1, th)
 		if (c.kind == "") != (len(d) == 0) || (c.kind != "" && d[0].Kind != c.kind) {
 			t.Errorf("%s: %+v, want %q", c.name, d, c.kind)
 			continue
@@ -182,7 +182,7 @@ func TestThermal(t *testing.T) {
 		}
 	}
 	// without the entry the usual time limit holds
-	if d, _, _, _ := Traces(host, steps(first, -1000*ms), true, 110*sec1, tol); len(d) != 1 || d[0].Kind != "time" {
+	if d, _, _, _ := Traces(Sides{"host", "avr"}, host, steps(first, -1000*ms), true, 110*sec1, tol); len(d) != 1 || d[0].Kind != "time" {
 		t.Errorf("without thermal limits: %+v", d)
 	}
 }
@@ -196,10 +196,10 @@ func TestCovers(t *testing.T) {
 		d    Difference
 		want bool
 	}{
-		{"one", Difference{Channel: "dbg.level", Host: at(16300 * ms)}, true},
-		{"one", Difference{Channel: "dbg.level", Host: at(16400 * ms), AVR: at(16299 * ms)}, false},
-		{"one", Difference{Channel: "reg.a", Host: at(16400 * ms)}, false},
-		{"two", Difference{Channel: "dbg.level", Host: at(16400 * ms)}, false},
+		{"one", Difference{Channel: "dbg.level", A: at(16300 * ms)}, true},
+		{"one", Difference{Channel: "dbg.level", A: at(16400 * ms), B: at(16299 * ms)}, false},
+		{"one", Difference{Channel: "reg.a", A: at(16400 * ms)}, false},
+		{"two", Difference{Channel: "dbg.level", A: at(16400 * ms)}, false},
 	} {
 		if covers(l, c.name, c.d) != c.want {
 			t.Errorf("%s %+v: want %v", c.name, c.d, c.want)
@@ -210,7 +210,7 @@ func TestCovers(t *testing.T) {
 // The state is a string channel.
 func TestTracesState(t *testing.T) {
 	st := func(t int64, s string) scenario.Line { return scenario.Line{T: t, K: "out", Ch: "dbg.state", S: s} }
-	d, _, _, _ := Traces([]scenario.Line{st(ms, "off_state")}, []scenario.Line{st(ms, "lockout_state")}, false, sec1, tol)
+	d, _, _, _ := Traces(Sides{"host", "avr"}, []scenario.Line{st(ms, "off_state")}, []scenario.Line{st(ms, "lockout_state")}, false, sec1, tol)
 	if len(d) != 1 || !strings.Contains(d[0].Msg, "off_state") || !strings.Contains(d[0].Msg, "lockout_state") {
 		t.Errorf("%+v", d)
 	}
@@ -237,7 +237,7 @@ func target(t *testing.T, listed ...suite.ListedDifference) (*suite.Suite, plant
 func TestRun(t *testing.T) {
 	s, lib := target(t, suite.ListedDifference{Scenario: "one", Channel: "dbg.level", Reason: "test"})
 	dir := t.TempDir()
-	r, err := Run(context.Background(), s, dir, Options{Firmware: map[string]string{"host": "/bin/false", "avr": "/bin/false"}, Library: lib})
+	r, err := Run(context.Background(), s, dir, Options{Backends: Sides{"host", "avr"}, Firmware: map[string]string{"host": "/bin/false", "avr": "/bin/false"}, Library: lib})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -258,14 +258,14 @@ func TestRun(t *testing.T) {
 		}
 	}
 	// an entry for a scenario that did not run is not stale
-	if r, err = Run(context.Background(), s, dir, Options{Firmware: map[string]string{"host": "/bin/false", "avr": "/bin/false"}, Library: lib, Only: "two"}); err != nil || len(r.Stale) != 0 || len(r.Scenarios) != 1 {
+	if r, err = Run(context.Background(), s, dir, Options{Backends: Sides{"host", "avr"}, Firmware: map[string]string{"host": "/bin/false", "avr": "/bin/false"}, Library: lib, Only: "two"}); err != nil || len(r.Stale) != 0 || len(r.Scenarios) != 1 {
 		t.Errorf("--only two: %v %+v", err, r)
 	}
 }
 
 // Listed differences are known, others fail; the summary shows the share.
 func TestVerdict(t *testing.T) {
-	r := &Report{Target: "test/light", Commit: "0123456789abcdef", ToleranceMs: 20, AwakePercent: 5, Scenarios: []Scenario{
+	r := &Report{Backends: Sides{"host", "avr"}, Target: "test/light", Commit: "0123456789abcdef", ToleranceMs: 20, AwakePercent: 5, Scenarios: []Scenario{
 		{Name: "a", Status: Same, Largest: &Shift{Channel: "dbg.level", T: 6 * sec1, Us: 250 * ms, AllowedUs: 320 * ms, Share: 0.78}, Tightest: &Shift{Channel: "dbg.level", T: 6 * sec1, Share: 0.8}},
 		{Name: "b", Status: Known, Differences: []Difference{{Channel: "reg.x", Msg: "reg.x: late", Known: "because"}}},
 		{Name: "c", Status: Differs, Differences: []Difference{{Channel: "reg.y", Msg: "reg.y: late"}}},
@@ -284,5 +284,40 @@ func TestVerdict(t *testing.T) {
 		if !strings.Contains(sum, want) {
 			t.Errorf("the summary lacks %q:\n%s", want, sum)
 		}
+	}
+}
+
+// backend-comparison "Two emulators", "Slow drift": the sides have their own
+// names in the messages, the JSON and the summary, and the tighter limits hold.
+func TestTwoEmulators(t *testing.T) {
+	sides := Sides{"yasimavr", "simavr"}
+	in := func(at, v int64) scenario.Line { return scenario.Line{T: at, K: "in", Ch: "button", V: float64(v)} }
+	out := func(at int64) scenario.Line { return scenario.Line{T: at, K: "out", Ch: "dbg.level", V: 50} }
+	tol := Tolerance{Us: 5 * ms, AwakePercent: 1, ShortUs: 200}
+	for late, ok := range map[int64]bool{64 * ms: true, 80 * ms: false} {
+		d, _, _, _ := Traces(sides, []scenario.Line{in(sec1, 1), out(7 * sec1)}, []scenario.Line{in(sec1, 1), out(7*sec1 + late)}, false, 20*sec1, tol)
+		if (len(d) == 0) != ok {
+			t.Fatalf("%d us late: %+v", late, d)
+		}
+		if ok {
+			continue
+		}
+		if want := "comes at 7.000000 s in yasimavr and at 7.080000 s in simavr, 80.0 ms apart; 65.0 ms are allowed"; !strings.Contains(d[0].Msg, want) {
+			t.Errorf("message %q lacks %q", d[0].Msg, want)
+		}
+		b, err := json.Marshal(d[0])
+		if want := `{"channel":"dbg.level","kind":"time","yasimavr":{"t":7000000,"v":50},"simavr":{"t":7080000,"v":50},"msg":`; err != nil || !strings.HasPrefix(string(b), want) {
+			t.Errorf("%v %s, want %s", err, b, want)
+		}
+	}
+	s, lib := target(t)
+	dir := t.TempDir()
+	if _, err := Run(context.Background(), s, dir, Options{Backends: sides, Firmware: map[string]string{"simavr": "/bin/false", "yasimavr": "/bin/false"}, Library: lib}); err != nil {
+		t.Fatal(err)
+	}
+	sum, _ := os.ReadFile(filepath.Join(dir, "summary.md"))
+	js, _ := os.ReadFile(filepath.Join(dir, "compare.json"))
+	if !strings.HasPrefix(string(sum), "## yasimavr against simavr: test/light") || strings.Contains(string(sum), "host") || !strings.Contains(string(js), `"backends": [`) {
+		t.Errorf("%s\n%s", sum, js)
 	}
 }

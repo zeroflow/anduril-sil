@@ -50,7 +50,7 @@ type CLI struct {
 	Watch   WatchCmd   `cmd:"" help:"Follow an instance as NDJSON: a snapshot line, one line per event, a stopped line."`
 	Run     RunCmd     `cmd:"" help:"Run a scenario file against a firmware without an instance; the trace goes to --trace."`
 	Check   CheckCmd   `cmd:"" help:"Run a target's suite: scenarios, invariants, goldens, known issues and bug replays; reports go to --out."`
-	Compare CompareCmd `cmd:"" help:"Run a target's scenarios on the host build and on the AVR image and compare the traces; report and traces go to --out."`
+	Compare CompareCmd `cmd:"" help:"Run a target's scenarios on two backends and compare the traces; report and traces go to --out."`
 	Serve   ServeCmd   `cmd:"" hidden:"" help:"Run the supervisor of an instance (started by up)."`
 }
 
@@ -264,7 +264,7 @@ type UpCmd struct {
 	Name string `arg:"" optional:"" help:"Instance name."`
 	InstanceFlag
 	Target      string   `default:"hank/emisar-d3aa" help:"Firmware target (fake: the fork's test firmware)."`
-	Backend     string   `help:"Backend: host or avr (default: host where the target has it)."`
+	Backend     string   `help:"Backend: host, avr, simavr or yasimavr (default: host where the target has it, else avr, its default emulator)."`
 	FW          string   `name:"fw" help:"Use this firmware binary instead of building --target."`
 	Manual      bool     `help:"Manual time: sim time moves only on step and press."`
 	Speed       float64  `default:"1" help:"Real-time speed factor (0.01 to 1000)."`

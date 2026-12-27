@@ -42,6 +42,8 @@ type Scenario struct {
 type Report struct {
 	Target       string                   `json:"target"`
 	Commit       string                   `json:"commit"`
+	Backends     Sides                    `json:"-"`                  // the two sides
+	Sides        []string                 `json:"backends,omitempty"` // the same, for two emulators
 	ToleranceMs  float64                  `json:"tolerance_ms"`
 	AwakePercent float64                  `json:"awake_percent"`
 	CarryMs      float64                  `json:"carry_ms"`
@@ -74,20 +76,24 @@ func (r *Report) Largest() (string, *Shift) {
 
 // Options configure a run.
 type Options struct {
-	Firmware map[string]string // backend (host, avr) to binary, both of one commit
+	Backends Sides             // the two sides, the first is the reference of the times
+	Firmware map[string]string // backend to binary, both of one commit
 	Library  plant.Library
 	Only     string // run only this scenario
 }
 
-// Run compares the suite's scenarios on both backends and writes
+// Run compares the suite's scenarios on the two backends and writes
 // compare.json, summary.md and traces/<backend>/<scenario>.ndjson to out.
 // The manifest must have its [compare] table.
 func Run(ctx context.Context, s *suite.Suite, out string, opt Options) (*Report, error) {
 	set := s.Manifest.Compare
-	r := &Report{Target: s.Manifest.Target, Commit: suite.CommitOf(opt.Firmware["host"]), ToleranceMs: set.ToleranceMs, AwakePercent: set.AwakePercent, CarryMs: set.CarryMs, ShortUs: set.ShortUs,
+	r := &Report{Target: s.Manifest.Target, Commit: suite.CommitOf(opt.Firmware[opt.Backends[0]]), Backends: opt.Backends, ToleranceMs: set.ToleranceMs, AwakePercent: set.AwakePercent, CarryMs: set.CarryMs, ShortUs: set.ShortUs,
 		Scenarios: []Scenario{}, Stale: []suite.ListedDifference{}}
-	if c := suite.CommitOf(opt.Firmware["avr"]); c != r.Commit {
-		return nil, fmt.Errorf("the host build is of commit %q, the AVR image of %q", r.Commit, c)
+	if c := suite.CommitOf(opt.Firmware[opt.Backends[1]]); c != r.Commit {
+		return nil, fmt.Errorf("the firmware %s is of commit %q, the one %s of %q", opt.Backends.on(0), r.Commit, opt.Backends.on(1), c)
+	}
+	if opt.Backends != (Sides{"host", "avr"}) {
+		r.Sides = opt.Backends[:]
 	}
 	for _, e := range s.Manifest.Scenarios {
 		if opt.Only == "" || opt.Only == e.Name {
@@ -95,7 +101,7 @@ func Run(ctx context.Context, s *suite.Suite, out string, opt Options) (*Report,
 		}
 	}
 	_ = os.RemoveAll(filepath.Join(out, "traces")) // no traces left over from an earlier run
-	backends := []string{"host", "avr"}
+	backends := opt.Backends
 	for _, b := range backends {
 		if err := os.MkdirAll(filepath.Join(out, "traces", b), 0o755); err != nil {
 			return nil, err
@@ -157,7 +163,7 @@ func Run(ctx context.Context, s *suite.Suite, out string, opt Options) (*Report,
 				tol.Thermal = &Thermal{FromUs: l.FromMs * 1000, FirstUs: int64(l.FirstStepMs * 1000), Levels: l.MaxLevels}
 			}
 		}
-		sc.Differences, sc.Largest, sc.Tightest, sc.Regulation = Traces(results[i][0].lines, results[i][1].lines, sc.Plant, files[i].EndMs*1000, tol)
+		sc.Differences, sc.Largest, sc.Tightest, sc.Regulation = Traces(backends, results[i][0].lines, results[i][1].lines, sc.Plant, files[i].EndMs*1000, tol)
 		if sc.Differences == nil {
 			sc.Differences = []Difference{}
 		}
@@ -199,7 +205,11 @@ func covers(l suite.ListedDifference, name string, d Difference) bool {
 // Summary is summary.md.
 func Summary(r *Report) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "## Host build against AVR image: %s @ %.12s\n\n", r.Target, r.Commit)
+	title := r.Backends.name(0) + " against " + r.Backends.name(1)
+	if r.Backends[0] == "host" {
+		title = "H" + title[1:]
+	}
+	fmt.Fprintf(&b, "## %s: %s @ %.12s\n\n", title, r.Target, r.Commit)
 	fmt.Fprintf(&b, "Tolerance: %g ms plus %g %% of the time awake since the last button change. "+
 		"For %g ms after a button change, the tolerance from before it holds if it is larger. States shorter than %d us are left out.\n\n",
 		r.ToleranceMs, r.AwakePercent, r.CarryMs, r.ShortUs)
@@ -217,7 +227,7 @@ func Summary(r *Report) string {
 		fmt.Fprintf(&b, "| `%s` | %s | %+.1f ms | %.3f s | `%s` | %.0f %% (`%s` at %.3f s) |\n",
 			s.Name, res, float64(l.Us)/1000, float64(l.T)/1e6, l.Channel, t.Share*100, t.Channel, float64(t.T)/1e6)
 	}
-	title := "\n### Thermal regulation\n\n"
+	title = "\n### Thermal regulation\n\n"
 	for _, s := range r.Scenarios {
 		if g := s.Regulation; g != nil {
 			fmt.Fprintf(&b, "%s- `%s`, %.3f to %.3f s: first step-down %+.1f ms apart (%.0f ms allowed), levels at most %g apart (%g allowed), changes up to %+.1f ms (no limit)\n",

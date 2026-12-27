@@ -1,5 +1,6 @@
 # SiL suite of the Emisar D4K with the 3-channel driver (Anduril model 0151).
-# The firmware is the AVR image in simavr (backend/simavr), not a host build.
+# The firmware is the AVR image in an emulator, not a host build: simavr by
+# default (goldens), or yasimavr.
 # Same layout and default invariants as the X4 Stellar suite; power_off is not
 # applicable (the light has no clamp pin).
 target = "hank/emisar-d4k-3ch"
@@ -78,3 +79,18 @@ thermal = { max_c = 48, by_ms = 480000 }
 [escape]
 default = "1C"
 states = { lockout_state = "4C" }
+
+# For runs in yasimavr (--backend yasimavr). Its interrupts and wake-ups fall
+# on other microseconds than simavr's, and goldens are kept for one emulator
+# only: `asil compare` checks the two against each other instead.
+[yasimavr]
+settle_us = 200
+goldens = false
+
+# The two emulators, simavr and yasimavr, run the same instructions, so the
+# limits are tighter than those between a host build and an AVR image.
+[compare]
+tolerance_ms = 5
+awake_percent = 1
+carry_ms = 1000
+short_us = 200

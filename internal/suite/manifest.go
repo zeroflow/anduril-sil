@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 
@@ -37,9 +38,10 @@ type Manifest struct {
 	// SettleUs: level_zero and the aux colour checks ignore states that last
 	// at most this long (code takes time between writes that belong together).
 	SettleUs int64 `toml:"settle_us"`
-	// AVR replaces the two for runs on the AVR image, on a target that has a
-	// host build as well.
-	AVR *BackendSettings `toml:"avr"`
+	// AVR and Yasimavr replace the two for runs on that backend, on a target
+	// where it is not the default one.
+	AVR      *BackendSettings `toml:"avr"`
+	Yasimavr *BackendSettings `toml:"yasimavr"`
 	// Compare holds the limits of `asil compare`, on a target with two
 	// backends.
 	Compare *CompareSettings `toml:"compare"`
@@ -75,12 +77,17 @@ type ListedDifference struct {
 	Channel  string `toml:"channel" json:"channel"`
 	FromMs   int64  `toml:"from_ms" json:"from_ms"` // sim time
 	Reason   string `toml:"reason" json:"reason"`
+	// Source is what settles a difference between two emulators: datasheet,
+	// instruction manual or disassembly. Required there.
+	Source string `toml:"source" json:"source,omitempty"`
 }
 
-// BackendSettings is the manifest's [avr] table.
+// BackendSettings is the manifest's [avr] or [yasimavr] table.
 type BackendSettings struct {
 	GoldenToleranceMs float64 `toml:"golden_tolerance_ms"`
 	SettleUs          int64   `toml:"settle_us"`
+	// Goldens: false leaves the goldens out on this backend (default true).
+	Goldens *bool `toml:"goldens"`
 }
 
 // The directories of the goldens; the second is for runs on the AVR image of
@@ -143,8 +150,8 @@ type Replay struct {
 // Suite is everything loaded for one target.
 type Suite struct {
 	Root     string // repo root
-	Backend  string // host or avr; the manifest holds its settings
-	Goldens  string // golden or golden-avr
+	Backend  string // the manifest holds its settings
+	Goldens  string // golden or golden-avr; empty: goldens are not compared
 	Manifest Manifest
 	Known    []KnownIssue
 	Replays  []Replay
@@ -208,18 +215,30 @@ func Load(root, target, backend string, backends []string) (*Suite, error) {
 	if err := check("", m.GoldenToleranceMs, m.SettleUs); err != nil {
 		return nil, err
 	}
-	if m.AVR != nil {
-		if len(backends) < 2 {
-			return nil, bad("avr", "the target has one backend ("+strings.Join(backends, "")+"); its settings belong to the manifest itself")
-		}
-		if err := check("avr.", m.AVR.GoldenToleranceMs, m.AVR.SettleUs); err != nil {
-			return nil, err
-		}
-	}
 	if backend == "avr" && len(backends) > 1 {
 		s.Goldens = goldenDirAVR
-		if m.AVR != nil {
-			m.GoldenToleranceMs, m.SettleUs = m.AVR.GoldenToleranceMs, m.AVR.SettleUs
+	}
+	for _, t := range []struct {
+		name string
+		set  *BackendSettings
+	}{{"avr", m.AVR}, {"yasimavr", m.Yasimavr}} {
+		if t.set == nil {
+			continue
+		}
+		if len(backends) < 2 {
+			return nil, bad(t.name, "the target has one backend ("+strings.Join(backends, "")+"); its settings belong to the manifest itself")
+		}
+		if !slices.Contains(backends[1:], t.name) {
+			return nil, bad(t.name, "the target has the backends "+strings.Join(backends, ", ")+"; a table is for one after the first")
+		}
+		if err := check(t.name+".", t.set.GoldenToleranceMs, t.set.SettleUs); err != nil {
+			return nil, err
+		}
+		if t.name == backend {
+			m.GoldenToleranceMs, m.SettleUs = t.set.GoldenToleranceMs, t.set.SettleUs
+			if t.set.Goldens != nil && !*t.set.Goldens {
+				s.Goldens = ""
+			}
 		}
 	}
 	seen := map[string]bool{}
@@ -279,6 +298,8 @@ func Load(root, target, backend string, backends []string) (*Suite, error) {
 				return nil, bad(f+".reason", "missing")
 			case d.FromMs < 0:
 				return nil, bad(f+".from_ms", "must not be negative")
+			case d.Source == "" && backends[0] != "host":
+				return nil, bad(f+".source", "missing; a difference between two emulators ("+d.Channel+" in "+d.Scenario+") needs a source outside both")
 			}
 		}
 		limited := map[string]bool{}

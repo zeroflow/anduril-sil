@@ -183,6 +183,27 @@ func TestRunGoldensPerBackend(t *testing.T) {
 	}
 }
 
+// "Suite in yasimavr": no golden check, and the reports say so.
+func TestRunWithoutGoldens(t *testing.T) {
+	s, opt := fakeSuite(t)
+	s.Backend, s.Goldens = "yasimavr", ""
+	out := t.TempDir()
+	v, err := s.Run(context.Background(), out, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range v.Checks {
+		if c.Kind == KindGolden {
+			t.Errorf("golden check %+v", c)
+		}
+	}
+	for f, want := range map[string]string{"verdict.json": `"goldens": "not compared"`, "summary.md": "Goldens: not compared on this backend."} {
+		if b, _ := os.ReadFile(filepath.Join(out, f)); !strings.Contains(string(b), want) {
+			t.Errorf("%s lacks %s", f, want)
+		}
+	}
+}
+
 // Two runs give byte-identical reports and traces; the JUnit parses with
 // one case per check.
 func TestRunDeterministic(t *testing.T) {

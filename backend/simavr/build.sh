@@ -3,7 +3,8 @@
 # Build the simavr backend for one target (called by bin/build-fw.sh).
 #
 # Usage: backend/simavr/build.sh TARGET --src DIR --out DIR --commit SHA
-#   TARGET  a line of boards.def, or test/NAME for backend/simavr/test/NAME.c
+#   TARGET  a line of backend/boards.def, or test/NAME for
+#           backend/attiny1634/test/NAME.c
 #   --src   the exported Anduril tree (patched, if any)
 #   --out   gets anduril-host, build-record.txt and the AVR files
 #
@@ -30,9 +31,8 @@ MCU=attiny1634
 
 # ---- the AVR image, and the device header that simavr's core includes
 . "$ROOT/backend/avr-image.sh"
-avr_image "$TARGET" "$HERE" "$MCU" 8000000 'echo "#include <avr/io.h>" | avr-gcc -mmcu='$MCU' -M -E - | tr " \\\\" "\n\n" | grep "/iotn1634.h$" | head -1 | xargs -I{} cp {} iotn1634.h'
-[ -s "$OUT/iotn1634.h" ] || die "the AVR toolchain has no iotn1634.h (log: $OUT/avr-build.log)"
-python3 "$HERE/gen_image.py" "$HERE/boards.def" "$TARGET" "$OUT/avr.bin" "$OUT/avr.nm" > "$OUT/image.c" || die "no image for $TARGET"
+avr_image "$TARGET" "$ROOT/backend/$MCU" "$MCU" 8000000 "$HEADER_TINY1634"
+python3 "$HERE/gen_image.py" "$ROOT/backend/boards.def" "$TARGET" "$OUT/avr.bin" "$OUT/avr.nm" > "$OUT/image.c" || die "no image for $TARGET"
 
 # ---- simavr
 lockval() { sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" "$ROOT/simavr.lock" | tail -1; }
@@ -83,5 +83,5 @@ RT="$SRC/arch/host/runtime"
 {
     printf 'target %s\ncommit %s\nbackend simavr\nsimavr %s\n' "$TARGET" "$COMMIT" "$SCOMMIT"
     for p in "${PATCHES[@]}"; do printf 'simavr-patch %s sha256:%s\n' "$(basename "$p")" "$(sha256sum < "$p" | cut -d' ' -f1)"; done
-    printf 'avr-gcc %s\nbinary %s\n' "$(cat "$OUT/avr-gcc.version")" "$OUT/anduril-host"
+    printf 'avr-gcc %s\nimage sha256:%s\nbinary %s\n' "$(cat "$OUT/avr-gcc.version")" "$(sha256sum < "$OUT/avr.bin" | cut -d' ' -f1)" "$OUT/anduril-host"
 } > "$OUT/build-record.txt"

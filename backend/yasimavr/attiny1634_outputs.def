@@ -1,0 +1,14 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The registers that a run on the attiny1634 reports, with the names and in
+ * the order of the simavr backend (backend/simavr/main.c). */
+X("reg.ddra", DDRA, 1) X("reg.porta", PORTA, 1) X("reg.puea", PUEA, 1)
+X("reg.ddrb", DDRB, 1) X("reg.portb", PORTB, 1) X("reg.pueb", PUEB, 1)
+X("reg.ddrc", DDRC, 1) X("reg.portc", PORTC, 1) X("reg.puec", PUEC, 1)
+X("reg.tccr0a", TCCR0A, 1) X("reg.tccr0b", TCCR0B, 1)
+X("reg.tccr1a", TCCR1A, 1) X("reg.tccr1b", TCCR1B, 1) X("reg.timsk", TIMSK, 1)
+XM("reg.clkpr", CLKPR, 1, 0x0f) X("reg.admux", ADMUX, 1)
+/* without ADSC and ADIF, which the converter itself changes */
+XM("reg.adcsra", ADCSRA, 1, 0xaf) X("reg.adcsrb", ADCSRB, 1)
+X("reg.icr1", ICR1, 2)
+/* the PWM registers that an interrupt dithers */
+XR("reg.ocr0a", OCR0A, 1) XR("reg.ocr1a", OCR1A, 2) XR("reg.ocr1b", OCR1B, 2)
