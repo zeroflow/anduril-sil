@@ -6,19 +6,19 @@ explicit approval.
 
 ## 1. Bench ready for two emulators (asil-cli, host-firmware-build, D4)
 
-- [ ] 1.1 Rebase onto `claude/main`. Save verdicts and traces of `asil check` for all five entries and of both `asil compare` runs as the reference in `build/`. Verify that a second run is identical.
-- [ ] 1.2 Move everything in `bus.cpp`, `chips.cpp` and `build.sh` that is fixed to the newer library behind the chip table, and link the classic library. Verify that all X4 and D3AA traces equal 1.1.
-- [ ] 1.3 Add the backend names `simavr` and `yasimavr`, with `avr` as the target's default. Verify the scenarios of "Backend selection".
-- [ ] 1.4 Give `asil compare` two backend names, `--backends`, and reports keyed by name. Verify with unit tests, and that the X4 and D3AA reports equal 1.1.
-- [ ] 1.5 Move the D4K's board data to a file that both backends read. Verify that all D4K traces in simavr equal 1.1.
+- [x] 1.1 Rebase onto `claude/main`. Save verdicts and traces of `asil check` for all five entries and of both `asil compare` runs as the reference in `build/`. Verify that a second run is identical.
+- [x] 1.2 Move everything in `bus.cpp`, `chips.cpp` and `build.sh` that is fixed to the newer library behind the chip table, and link the classic library. Verify that all X4 and D3AA traces equal 1.1.
+- [x] 1.3 Add the backend names `simavr` and `yasimavr`, with `avr` as the target's default. Verify the scenarios of "Backend selection".
+- [x] 1.4 Give `asil compare` two backend names, `--backends`, and reports keyed by name. Verify with unit tests, and that the X4 and D3AA reports equal 1.1.
+- [x] 1.5 Move the D4K's board data to a file that both backends read. Verify that all D4K traces in simavr equal 1.1.
 
 ## 2. Feasibility gate: boot, tick, blink (avr-emulator-backend, D2, D3, D9)
 
 - [ ] 2.1 Describe the attiny1634: memories, vectors, pins, sleep masks, fuses, reused peripherals. Verify "Chip description" with a unit test against avr-libc's `iotn1634.h`.
-- [ ] 2.2 Correct the core in two patches: SEI for all chips; interrupt entry and RCALL for the classic core. Verify "Instruction timing of the classic AVR core", and that all X4 and D3AA traces equal 1.1. If one changes, stop and ask.
+- [x] 2.2 Correct the core in two patches: SEI for all chips; interrupt entry and RCALL for the classic core. Verify "Instruction timing of the classic AVR core", and that all X4 and D3AA traces equal 1.1. If one changes, stop and ask.
 - [ ] 2.3 Correct interrupt controller, watchdog, ADC and clock (faults 1 to 6), and add the pull-up registers (fault 10). Verify each with a test program that fails without its patch.
-- [ ] 2.4 Run the unmodified D4K image in the bench. Verify the tick of 16 ms awake and 128 ms in standby, the boot blink, a click, and that the image equals the one in simavr.
-- [ ] 2.5 Count the new lines per block against D2. If a stop condition of D9 holds, stop and ask; otherwise note the numbers in D2 and go on.
+- [x] 2.4 Run the unmodified D4K image in the bench. Verify the tick of 16 ms awake and 128 ms in standby, the boot blink, a click, and that the image equals the one in simavr.
+- [x] 2.5 Count the new lines per block against D2. If a stop condition of D9 holds, stop and ask; otherwise note the numbers in D2 and go on.
 
 ## 3. Shared test programs (avr-emulator-backend, D5)
 
@@ -36,7 +36,7 @@ explicit approval.
 
 ## 5. Cross-check (backend-comparison, D5, D6)
 
-- [ ] 5.1 Compare all 12 scenarios with simavr as it is. List every difference with its first time. Verify that the watchdog period explains the first difference of every scenario with sleep; note all others.
+- [x] 5.1 Compare all 12 scenarios with simavr as it is. List every difference with its first time. Verify that the watchdog period explains the first difference of every scenario with sleep; note all others.
 - [ ] 5.2 Patch simavr's watchdog, compare again and measure the used share of the limits. **Stop and ask:** present the limits of D5 with the numbers.
 - [ ] 5.3 Settle each remaining difference by D5's order, with a test program, and correct the wrong emulator. Verify that each has a cause and a source; note which ones the programs of group 3 had missed (K7). If a case has no source, stop and ask.
 - [ ] 5.4 **[user OK]** Present a table of old and new times per D4K golden. After approval record them. Verify that a second `asil check` passes without an update, and that X4 and D3AA verdicts equal 1.1.

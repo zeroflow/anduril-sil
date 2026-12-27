@@ -99,6 +99,13 @@ P7 needed about 2,600 lines. The estimate here:
 Tests come on top, about 250 lines of C and 400 of Go. The C++ models are mostly
 there, so the lines sit in the description and the bench.
 
+**Measured at the gate (task 2.5):** about 1,300 new lines without tests, below
+the 1,700 of D9: patches 0014 to 0024 839, of them 699 the attiny1634
+description; simavr's watchdog patch 10; bench 209; Go 242. Two faults were
+not in the table: the pin change interrupt ignores its enable bit in GIMSK
+(patch 0022), and yasimavr reads the fuses only at a reset, so the bench resets the
+device after it has set them.
+
 The attiny84's YAML has too many errors to inherit from (fault 12). The
 attiny1634 gets its own files, checked against the avr-libc register header.
 
@@ -154,6 +161,26 @@ running in Table 19-1. Both emulators use 13 until someone measures it.
 
 Both emulators follow the same datasheet, so agreement does not prove the
 datasheet right. It does rule out most coding errors in the emulators.
+
+**State of the cross-check: open, three points for the user**
+
+1. *A write of 0 to TCNT0 in phase-correct mode* (`set_hw_levels()` does it at
+   each level change). yasimavr raises the overflow with the next timer clock,
+   simavr one full period (510 clocks) later. The datasheet defines BOTTOM as
+   "becomes 0x00" (Table 11-1) and sets TOV0 "each time the counter reaches
+   BOTTOM" (11.7.4), which favours yasimavr. It does not mention CPU writes
+   here, as it does for the compare match (11.5.2). In yasimavr the interrupt also delays
+   the store of `actual_level` by up to 247 us, more than the settle time of
+   200 us: `level_zero` fails in `battcheck-3c`.
+2. *A press that falls on a tick.* With simavr's watchdog corrected, 10 of 12
+   scenarios still differ. All times before the third press agree within
+   1.4 ms, but the tick at 8.368 s sees the ramp at level 65 in simavr and 64 in
+   yasimavr. One stall of 0 to 990 cycles at 8.066 s moves simavr to 64 in 76 of
+   100 runs, so neither value is an error. Raising the overflow in simavr as in
+   point 1 leaves 9 of 12 different.
+3. *simavr's goldens with the watchdog corrected.* States keep their order.
+   Levels do in 7 of 8 goldens; in `battcheck-3c` one 107 us level pulse at
+   20.606 s is no longer recorded. The unfiltered traces both have it.
 
 ### D6. Correcting simavr's watchdog changes D4K goldens
 
