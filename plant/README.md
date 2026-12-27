@@ -72,4 +72,5 @@ in `flux_lm`.
 | `rc_r_ohm`, `rc_tau_s` | Ω, s | one RC pair for the relaxation after a load change |
 
 `samsung-50s` (21700) is the default cell of the X4 Stellar, which also
-takes the `sony-vtc6` (18650); the Emisar D4K has the same default and takes both. Neither fits the D3AA.
+takes the `sony-vtc6` (18650); the Emisar D4K has the same default and takes both. For the Emisar D4S it stands in for a 26650
+of about the same capacity (estimate). Neither fits the D3AA.
