@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The registers that a run on the attiny85 reports, with the names and in the
+ * order of the simavr backend (backend/simavr/chips.h). The PWM registers are
+ * the outputs themselves: no interrupt dithers them. */
+X("reg.ddrb", DDRB, 1) X("reg.portb", PORTB, 1)
+X("reg.tccr0a", TCCR0A, 1) X("reg.tccr0b", TCCR0B, 1) X("reg.ocr0a", OCR0A, 1) X("reg.ocr0b", OCR0B, 1)
+X("reg.timsk", TIMSK, 1) XM("reg.clkpr", CLKPR, 1, 0x0f) X("reg.admux", ADMUX, 1)
+/* without ADSC and ADIF, which the converter itself changes */
+XM("reg.adcsra", ADCSRA, 1, 0xaf) X("reg.adcsrb", ADCSRB, 1)

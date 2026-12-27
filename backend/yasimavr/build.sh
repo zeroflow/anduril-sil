@@ -5,8 +5,8 @@
 # Usage: backend/yasimavr/build.sh TARGET --mcu MCU --src DIR --out DIR --commit SHA
 #        backend/yasimavr/build.sh --test
 #   TARGET  a target with this MCU, or test/NAME for backend/yasimavr/test/NAME.c
-#           (attiny1634: backend/attiny1634/test/NAME.c)
-#   --mcu   attiny1616, avr32dd20 or attiny1634; chips.cpp says how each is wired
+#           (attiny1634, attiny85: backend/MCU/test/NAME.c)
+#   --mcu   attiny1616, avr32dd20, attiny1634 or attiny85; chips.cpp says how each is wired
 #   --src   the exported Anduril tree (patched, if any)
 #   --out   gets anduril-host, build-record.txt and the files they need
 #   --test  build the emulator and run yasimavr's own tests on it
@@ -35,13 +35,14 @@ while [ $# -gt 0 ]; do
 done
 CXX="${CXX:-g++}" CC="${CC:-gcc}"
 # what differs between the chips here: the directory of the device pack (none
-# for the attiny1634, whose header comes with avr-libc), the light whose wiring
+# for the classic chips, whose headers come with avr-libc), the light whose wiring
 # a test program borrows, and the CPU clock it is built for
 case "$TARGET:$MCU" in
     --test:*) ;;
     *:attiny1616) PACK=attiny1616 HDR=iotn1616.h TEST_BOARD=fireflies/lume-x1/attiny1616 TEST_CLOCK=10000000 ;;
     *:avr32dd20) PACK=avrdd HDR=ioavr32dd20.h TEST_BOARD=hank/emisar-d3aa TEST_CLOCK=12000000 ;;
-    *:attiny1634) PACK="" TEST_BOARD=hank/emisar-d4k-3ch TEST_CLOCK=8000000 ;;
+    *:attiny85) PACK="" HDR=iotn85.h TEST_BOARD=hank/emisar-d4s TEST_CLOCK=8000000 ;;
+    *:attiny1634) PACK="" HDR=iotn1634.h TEST_BOARD=hank/emisar-d4k-3ch TEST_CLOCK=8000000 ;;
     *) die "no chip ${MCU:-given (--mcu)} in this backend" ;;
 esac
 
@@ -118,8 +119,8 @@ if [ -n "$PACK" ]; then
 else
     LINE="$(awk -v t="$BOARD" '$1 == t { $1 = ""; print substr($0, 2) }' "$ROOT/backend/boards.def")"
     [ -n "$LINE" ] || die "target $TARGET has no line in backend/boards.def"
-    avr_image "$TARGET" "$ROOT/backend/$MCU" "$MCU" "$TEST_CLOCK" "$HEADER_TINY1634"
-    HDR="$OUT/iotn1634.h" DEF="$HERE/${MCU}_outputs.def"
+    avr_image "$TARGET" "$ROOT/backend/$MCU" "$MCU" "$TEST_CLOCK" "$HEADERS_CLASSIC"
+    HDR="$OUT/avr/$HDR" DEF="$HERE/${MCU}_outputs.def"
 fi
 
 # ---- the executable: a launcher, and the files it loads from its directory
@@ -130,7 +131,7 @@ for f in bus simbus_codec noise board; do
     "$CC" -c -O2 -g -Wall -Wextra -std=gnu11 -fPIC -DHOST_TARGET="\"$TARGET\"" -DHOST_COMMIT="\"$COMMIT\"" \
         -o "$OBJ/$f.o" "$HOST/runtime/$f.c"
 done > "$OUT/link.log" 2>&1 \
-    && "$CC" -c -O2 -g -Wall -Wextra -std=gnu11 -fPIC -DDEVICE_HEADER="\"$HDR\"" \
+    && "$CC" -c -O2 -g -Wall -Wextra -std=gnu11 -fPIC -I"$OUT" -DDEVICE_HEADER="\"$HDR\"" \
         -DOUTPUTS_DEF="\"$DEF\"" -o "$OBJ/outputs.o" "$HERE/outputs.c" >> "$OUT/link.log" 2>&1 \
     || { tail -30 "$OUT/link.log" >&2; die "the bus client does not compile (log: $OUT/link.log)"; }
 "$CXX" -shared -O2 -g -Wall -Wextra -Wno-unused-parameter -std=c++20 -fPIC -DBOARD_NAME="\"$BOARD\"" -DBOARD_LINE="\"$LINE\"" -DMCU_NAME="\"$MCU\"" -DHOST_TARGET="\"$TARGET\"" \

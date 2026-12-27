@@ -139,7 +139,7 @@ every other command.
 
 `asil up`, `run` and `check` SHALL take `--backend` with `host`, `avr`,
 `simavr` or `yasimavr`. `avr` SHALL mean the target's default emulator, which is
-simavr for the D4K and yasimavr for the X4 and the D3AA. Without the flag they
+simavr for the D4K and the D4S, and yasimavr for the X4 and the D3AA. Without the flag they
 SHALL use the host build where the target has one, else the default emulator. A backend the target does not have SHALL fail with
 `backend_unavailable` before anything is built. `--backend` together with
 `--fw` SHALL fail with `invalid_argument`.
@@ -173,6 +173,11 @@ SHALL use the host build where the target has one, else the default emulator. A 
 
 - **WHEN** `asil run` runs a scenario for `hank/emisar-d3aa` without `--backend`, and again with `--backend avr`
 - **THEN** the first run uses the host build and the second the AVR image
+
+#### Scenario: Default for the D4S
+
+- **WHEN** `asil check` runs for `hank/emisar-d4s` without `--backend`, and again with `--backend avr`
+- **THEN** both runs use the AVR image in simavr
 
 ### Requirement: Compare command flags
 

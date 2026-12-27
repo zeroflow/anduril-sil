@@ -46,6 +46,18 @@ static analog tiny1634_inputs(const board_inputs &in)
     return {TINY1634_VCC, vbat * 1.1 / 1024, 25 + (temp * 1.1 / 1024 - 0.32227) / 0.0010742};
 }
 
+/* ---------------------------------------------------------------- attiny85
+ * The codes of the simavr backend: the bandgap against the supply, which is
+ * the battery less the diode's drop. A conversion takes one sample. */
+static analog tiny85_inputs(const board_inputs &in)
+{
+    auto code = [&](double c) { c = std::floor(c + in.noise); return c < 0 ? 0 : c > 1023 ? 1023 : c; };
+    double vcc = in.vbat - board.drop;
+    double vbat = code(1.1 * 1024 / (vcc > 0.1 ? vcc : 0.1));
+    double temp = code(in.temp + 273.15);
+    return {1.1 * 1024 / (vbat > 1 ? vbat : 1), 0, 25 + (temp * 1.1 / 1024 - 0.32227) / 0.0010742};
+}
+
 /* ---------------------------------------------------------------- table */
 #define KEY_IOREG 0xd8
 #define KEY_SPM 0x9d
@@ -116,6 +128,27 @@ static const chip chips[] = {
                     {0x3a, 7, 6, "TCCR0B (external clock)"}, {0x71, 7, 6, "TCCR1B (external clock)"}},
         .noise_per_sample = true,
         .inputs = tiny1634_inputs,
+    },
+    {
+        .name = "attiny85",
+        .ram = 0x60, .ram_size = 512,
+        .io_base = 0x20,
+        .ccp = 0, .swrr = 0, .wdt = 0x41, .nvm_ctrla = 0x3c, .nvm_status = 0x3c,        /* WDTCR, EECR */
+        .wdt_reset = 0x08,                              /* WDE */
+        .adc_vector = 8 * 2,
+        .ee_size = 512, .ee_write_ms = 5,
+        .button = nullptr, .battery = nullptr, .adc_pins = {},
+        .vcc = 3.0,
+        .watched = {{0x23, 1}, {0x26, 2}, {0x36, 3}, {0x46, 1}, {0x48, 3}, {0x53, 1}, {0x59, 1}},
+        .calibration = {},
+        .fuses = {{0, 0xe2}},                           /* low byte: 8 MHz, not divided (flash-tiny85-fuses.sh) */
+        .reset_for_fuses = true,
+        .locked = {{0x46, 0x80, "CLKPR"}},              /* CLKPCE */
+        .refused = {{0x57, 0xff, 1, "SPMCSR (self-programming)"}, {0x53, 7, 6, "TCCR0B (external clock)"},
+                    {0x59, 0x64, 1, "TIMSK (timer 1)"}, {0x27, 0x10, 1, "ADMUX (2.56 V reference)"},
+                    {0x23, 0x07, 1, "ADCSRB (trigger source)"}, {0x55, 0x40, 1, "MCUCR (PUD)"}},
+        .noise_per_sample = false,
+        .inputs = tiny85_inputs,
     },
 };
 

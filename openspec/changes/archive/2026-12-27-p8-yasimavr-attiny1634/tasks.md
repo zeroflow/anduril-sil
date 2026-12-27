@@ -64,8 +64,9 @@ explicit approval.
 ## 9. Integration
 
 - [x] 9.1 Run the full gate: `make test`, `make test-c`, `make e2e`, `asil check` for the five entries and the D4K in yasimavr, `asil compare` for three lights, `openspec validate p8-yasimavr-attiny1634 --strict`. Verify that all pass and that a second run gives identical verdicts.
-- [ ] 9.2 **[user OK]** Merge into `claude/main` and push it. Verify that all jobs are green and that the CI verdicts equal the local ones.
-  First run 52105319058: `test` red, because the e2e helper ended every call after 3 minutes; the suite call of `TestD4KSuiteYasimavr` may now take 10 (D11).
+- [x] 9.2 **[user OK]** Merge into `claude/main` and push it. Verify that all jobs are green and that the CI verdicts equal the local ones.
+  - First run 52105319058: `test` red, because the e2e helper ended every call after 3 minutes; the suite call of `TestD4KSuiteYasimavr` may now take 10 (D11).
+  - Done after archiving: `claude/main` at df394af, CI run 52109545968, PR #8 merged as e2a78fb, all jobs green; the suite and comparison summaries equal the local gate.
 
 ## Workflow follow-up
 

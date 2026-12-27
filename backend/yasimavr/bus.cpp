@@ -54,7 +54,7 @@ simtime_t host_now;
 YASIMAVR_USING_NAMESPACE
 
 #define SETTLE 32                       /* cycles a 16-bit value must be stable */
-#define EE_SIZE 256
+#define EE_MAX 512
 #define NVM_EEBUSY 2
 #define WALL_REARM SIM_MS(10)
 #ifndef BOARD_NAME
@@ -181,15 +181,18 @@ static Commands commands;
 
 /* The unlock sequence of the chips that list protected registers: the key in
  * CPU.CCP is good for one protected write within the next 4 instructions, and
- * no interrupt comes in between. yasimavr accepts every write. */
+ * no interrupt comes in between. yasimavr accepts every write. Without a CCP
+ * the register has an unlock bit of its own, good for one write within 4
+ * cycles; yasimavr ignores a write without it, which hides the mistake. */
 struct Unlock : IORegHandler {
     uint8_t key = 0;
     unsigned long long at = 0;
+    static unsigned long long count() { return mcu->ccp ? step_count : cm->cycle(); }
     uint8_t ioreg_read_handler(reg_addr_t, uint8_t v) override { return v; }
     uint8_t ioreg_peek_handler(reg_addr_t, uint8_t v) override { return v; }
     void ioreg_write_handler(reg_addr_t a, const ioreg_write_t &w) override
     {
-        if (data_addr(a) == mcu->ccp) {
+        if (mcu->ccp && data_addr(a) == mcu->ccp) {
             key = w.value;
             at = step_count;
             dev->m_core.start_interrupt_inhibit(4);
@@ -197,11 +200,12 @@ struct Unlock : IORegHandler {
         }
         for (auto &l : mcu->locked) {
             if (l.addr != data_addr(a)) continue;
-            if (key != l.key || step_count - at > 4)
+            if (!mcu->ccp && w.value == l.key) { key = w.value; at = count(); return; }
+            if (key != l.key || count() - at > 4)
                 host_run_end(END_CRASH, "the AVR code wrote 0x%02x to %s (0x%04x) without the unlock sequence at pc 0x%x",
                              (unsigned)w.value, l.name, l.addr, step_pc);
             key = 0;
-            dev->m_core.m_int_inhib_counter = 0;
+            if (mcu->ccp) dev->m_core.m_int_inhib_counter = 0;
         }
     }
 };
@@ -221,10 +225,11 @@ struct Refuse : Watch {
 static Refuse refuse;
 
 /* A handler makes yasimavr accept the address: none where the chip model has
- * no register, so that the access stays the crash it is. */
-static void handle(unsigned addr, IORegHandler &h)
+ * no register, so that the access stays the crash it is. bits: those that the
+ * handler must see although the model does not know them. */
+static void handle(unsigned addr, IORegHandler &h, uint8_t bits = 0)
 {
-    if (dev->m_core.m_ioregs[io(addr)]) dev->add_ioreg_handler(io(addr), h, bitmask_t(), IORegister::RW);
+    if (dev->m_core.m_ioregs[io(addr)]) dev->add_ioreg_handler(io(addr), h, bitmask_t(bits), IORegister::RW);
 }
 
 static uint16_t rd_reg(const output &r)
@@ -320,28 +325,28 @@ extern "C" int mcu_set_input(unsigned in, double v)
 /* ---------------------------------------------------------------- EEPROM
  * Written through, as in the host runtime: current at every run end. */
 static int ee_fd = -1;
-static uint8_t ee_file[EE_SIZE];
+static uint8_t ee_file[EE_MAX];
 static NonVolatileMemory *ee;
 static void eeprom_open_file(const char *path)
 {
     ctlreq_data_t q = {}; q.index = ArchXT_Core::NVM_EEPROM;
     dev->ctlreq(AVR_IOCTL_CORE, AVR_CTLREQ_CORE_NVM, &q);
     ee = q.data.as_ptr<NonVolatileMemory>();
-    memset(ee_file, 0xff, EE_SIZE);
+    memset(ee_file, 0xff, mcu->ee_size);
     if (!path) return;
     ee_fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     if (ee_fd < 0) host_run_end(HOST_END_ERROR, "cannot open EEPROM file %s: %s", path, strerror(errno));
-    ssize_t n = pread(ee_fd, ee_file, EE_SIZE, 0);
+    ssize_t n = pread(ee_fd, ee_file, mcu->ee_size, 0);
     if (n < 0) host_run_end(HOST_END_ERROR, "cannot read EEPROM file %s: %s", path, strerror(errno));
-    if (n < EE_SIZE && pwrite(ee_fd, ee_file, EE_SIZE, 0) != EE_SIZE)
+    if (n < (ssize_t)mcu->ee_size && pwrite(ee_fd, ee_file, mcu->ee_size, 0) != (ssize_t)mcu->ee_size)
         host_run_end(HOST_END_ERROR, "cannot write EEPROM file %s: %s", path, strerror(errno));
-    for (unsigned i = 0; i < EE_SIZE; i++) ee->write(ee_file[i], i);
+    for (unsigned i = 0; i < mcu->ee_size; i++) ee->write(ee_file[i], i);
 }
 static void eeprom_sync(void)
 {
-    if (ee_fd < 0 || !ee || !memcmp(ee_file, ee->m_memory, EE_SIZE)) return;
-    memcpy(ee_file, ee->m_memory, EE_SIZE);
-    if (pwrite(ee_fd, ee_file, EE_SIZE, 0) != EE_SIZE)
+    if (ee_fd < 0 || !ee || !memcmp(ee_file, ee->m_memory, mcu->ee_size)) return;
+    memcpy(ee_file, ee->m_memory, mcu->ee_size);
+    if (pwrite(ee_fd, ee_file, mcu->ee_size, 0) != (ssize_t)mcu->ee_size)
         host_run_end(HOST_END_ERROR, "cannot write EEPROM file %s: %s", host_opt.eeprom_path, strerror(errno));
 }
 
@@ -366,6 +371,7 @@ static void measure_isr(cycle_count_t start, unsigned sp)
         const uint8_t *f = &dev->m_core.m_flash.m_memory[mcu->adc_vector];
         unsigned op = f[0] | f[1] << 8;
         entry = (op & 0xf000) == 0xc000 ? mcu->adc_vector + 2 + (int16_t)(op << 4) / 8 : (f[2] | f[3] << 8) * 2;
+        entry %= dev->m_core.m_flash.size();        /* rjmp reaches backwards round the end of 8 KB */
     }
     if (!in_isr && dev->m_core.m_pc == entry && dev->m_core.read_sp() == sp - 2) { in_isr = true; t0 = start; sp0 = sp; }
     else if (in_isr && dev->m_core.read_sp() == sp0) {
@@ -484,10 +490,15 @@ extern "C" void yb_run(void *device, const char *elf, const char *nm)
     mcu = chip_find(MCU_NAME);
     if (!mcu) host_run_end(HOST_END_ERROR, "no chip %s in chips.cpp", MCU_NAME);
     if (*BOARD_LINE) {
-        if (sscanf(BOARD_LINE, "%*u %6s %u %lf %lf %127s", board.button + 1, &board.vbat_adc, &board.divider, &board.slope, board.pwm) != 5)
+        char bat[32], *end;                 /* an ADC channel, or "vcc-DROP" */
+        if (sscanf(BOARD_LINE, "%*u %6s %31s %lf %lf %127s", board.button + 1, bat, &board.divider, &board.slope, board.pwm) != 5)
             host_run_end(HOST_END_ERROR, "bad line in backend/boards.def: %s", BOARD_LINE);
         board.button[0] = 'P';
-        if (board.vbat_adc >= mcu->adc_pins.size()) host_run_end(HOST_END_ERROR, "no ADC channel %u on the %s", board.vbat_adc, mcu->name);
+        if (!strcmp(board.pwm, "-")) board.pwm[0] = 0;
+        bool by_vcc = !strncmp(bat, "vcc-", 4);
+        if (by_vcc) board.drop = strtod(bat + 4, &end); else board.vbat_adc = strtoul(bat, &end, 10);
+        if (*end || by_vcc != mcu->adc_pins.empty()) host_run_end(HOST_END_ERROR, "the %s cannot measure the battery by %s here", mcu->name, bat);
+        if (!by_vcc && board.vbat_adc >= mcu->adc_pins.size()) host_run_end(HOST_END_ERROR, "no ADC channel %u on the %s", board.vbat_adc, mcu->name);
     } else if (!host_board_select(BOARD_NAME)) host_run_end(HOST_END_ERROR, "no board %s in boards.def", BOARD_NAME);
     cm = new CycleManager;
     dev->set_option(Device::Option_InfiniteLoopDetect, false);
@@ -498,9 +509,9 @@ extern "C" void yb_run(void *device, const char *elf, const char *nm)
     handle(mcu->nvm_ctrla, commands);
     if (mcu->swrr) handle(mcu->swrr, commands);
     /* the attiny1634's model has no CCP: this adds the register */
-    if (!mcu->locked.empty()) dev->add_ioreg_handler(io(mcu->ccp), unlock, bitmask_t(0xff), IORegister::RW);
+    if (mcu->ccp && !mcu->locked.empty()) dev->add_ioreg_handler(io(mcu->ccp), unlock, bitmask_t(0xff), IORegister::RW);
     for (auto &l : mcu->locked) handle(l.addr, unlock);
-    for (auto &r : mcu->refused) handle(r.addr, refuse);
+    for (auto &r : mcu->refused) handle(r.addr, refuse, r.bits);
     static uint8_t sigrow[64];                                                   /* from SERNUM0 or TEMPSENSE0 on */
     for (auto &b : mcu->calibration) sigrow[b.offset - 3] = b.value;
     ctlreq_data_t q = {}; q.data = (void *)sigrow;

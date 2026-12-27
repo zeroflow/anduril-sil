@@ -1,0 +1,22 @@
+On chips with WDCE, a new period had no effect on the running time-out:
+avr_watchdog_write() read the old period from the register after it had
+written the new one there, saw no change and left the timer alone. The next
+interrupt still came at the end of the old period (ATtiny25/45/85 datasheet,
+8.4.1 and table 8-3). Read the old period first.
+
+--- a/simavr/sim/avr_watchdog.c
++++ b/simavr/sim/avr_watchdog.c
+@@ -105,12 +105,11 @@
+ 	
+ 	uint8_t was_enabled = (old_wde || old_wdie);
+ 
++	uint8_t old_wdp = avr_regbit_get_array(avr, p->wdp, 4);
+ 	uint8_t old_v = avr->data[addr]; // allow gdb to see write...
+ 	avr_core_watch_write(avr, addr, v);
+ 
+ 	if (old_wdce) {
+-		uint8_t old_wdp = avr_regbit_get_array(avr, p->wdp, 4);
+-
+ 		// wdrf (watchdog reset flag) must be cleared before wde can be cleared.
+ 		if (avr_regbit_get(avr, p->wdrf))
+ 			avr_regbit_set(avr, p->wde);

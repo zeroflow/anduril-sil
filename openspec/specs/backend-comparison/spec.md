@@ -41,6 +41,11 @@ not a listed difference.
 - **WHEN** `asil compare --target hank/emisar-d4k-3ch --out cmp-out` runs on the lock commit
 - **THEN** it compares simavr with yasimavr, the exit status is 0, and stdout names both backends
 
+#### Scenario: D4S on the lock commit
+
+- **WHEN** `asil compare --target hank/emisar-d4s --out cmp-out` runs on the lock commit
+- **THEN** it compares simavr with yasimavr by the limits of the D4K, the exit status is 0, and no difference is listed
+
 ### Requirement: What is compared
 
 The comparison SHALL cover every channel of the golden projection for

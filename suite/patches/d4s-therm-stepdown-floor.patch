@@ -1,0 +1,5 @@
+--- a/hw/hank/emisar-d4s/anduril.h
++++ b/hw/hank/emisar-d4s/anduril.h
+@@ -36,1 +36,1 @@
+-#define MIN_THERM_STEPDOWN 60  // lowest value it'll step down to
++#define MIN_THERM_STEPDOWN 130

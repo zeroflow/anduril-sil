@@ -1,0 +1,611 @@
+diff --git a/py/yasimavr/device_library/builders/dev_tiny85.py b/py/yasimavr/device_library/builders/dev_tiny85.py
+new file mode 100644
+index 0000000..ca6f60f
+--- /dev/null
++++ b/py/yasimavr/device_library/builders/dev_tiny85.py
+@@ -0,0 +1,59 @@
++# dev_tiny85.py
++#
++# Copyright 2026 the yasim-avr contributors
++#
++# This file is part of yasim-avr.
++#
++# yasim-avr is free software: you can redistribute it and/or modify
++# it under the terms of the GNU General Public License as published by
++# the Free Software Foundation, either version 3 of the License, or
++# (at your option) any later version.
++#
++# yasim-avr is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++# GNU General Public License for more details.
++#
++# You should have received a copy of the GNU General Public License
++# along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++
++'''
++This module initialises a device model for the ATtiny85
++'''
++
++from ._builders_arch_avr import AVR_DeviceBuilder, AVR_BaseDevice
++from ..descriptors import DeviceDescriptor
++
++#========================================================================================
++#Device class definition
++
++class dev_tiny85(AVR_BaseDevice):
++
++    def __init__(self, dev_descriptor, builder):
++        super().__init__(dev_descriptor, builder)
++
++        builder.build_peripherals(self, [
++            'CPUINT',
++            'RSTCTRL',
++            'SLPCTRL',
++            'CLKCTRL',
++            'FUSES',
++            'NVMCTRL',
++            'MISC',
++            'PORTB',
++            'EXTINT',
++            'TC0',
++            'WDT',
++            'VREF',
++            'ADC',
++            'DUMMY',
++        ])
++
++
++    def arch_init(self):
++        return True
++
++
++def device_factory(model):
++    dev_desc = DeviceDescriptor.create_from_model(model)
++    return AVR_DeviceBuilder.build_device(dev_desc, dev_tiny85)
+diff --git a/py/yasimavr/device_library/configs/AVR/attiny85/attiny85.yml b/py/yasimavr/device_library/configs/AVR/attiny85/attiny85.yml
+new file mode 100644
+index 0000000..8ec544e
+--- /dev/null
++++ b/py/yasimavr/device_library/configs/AVR/attiny85/attiny85.yml
+@@ -0,0 +1,140 @@
++# YAML configuration file for attiny85 model
++#
++# Copyright 2026 the yasim-avr contributors
++#
++# This file is part of yasim-avr.
++#
++# yasim-avr is free software: you can redistribute it and/or modify
++# it under the terms of the GNU General Public License as published by
++# the Free Software Foundation, either version 3 of the License, or
++# (at your option) any later version.
++#
++# yasim-avr is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++# GNU General Public License for more details.
++#
++# You should have received a copy of the GNU General Public License
++# along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++
++
++---
++name: attiny85
++
++architecture: AVR
++
++core:
++    extended_addressing: no
++    clear_GIE_on_int: yes
++    AVRxt_timing: no
++
++memory:
++    data:
++        regfile: [0x000, 0x01F]
++        io: [0x020, 0x05F]
++        ram: [0x060, 0x25F]
++    ram:
++        size: 512
++    flash:
++        size: 8192
++        page_size: 64
++    eeprom:
++        size: 512
++
++#0: Low Byte, 1: High Byte, 2: Extended Byte
++fuses:
++    size: 3
++    factory_values: [ 0x62, 0xDF, 0xFF ]
++    lock_byte: 0xFF
++
++access:
++    lsb_first_on_write: no
++    lsb_first_on_read: yes
++
++device_signature: [ 0x1E, 0x93, 0x0B ]
++
++pins: [ PB0, PB1, PB2, PB3, PB4, PB5 ]
++
++interrupts:
++    vector_size: 2
++
++    vectors:
++        - RESET
++        - INT0
++        - PCINT0
++        - TIMER1_COMPA
++        - TIMER1_OVF
++        - TIMER0_OVF
++        - EE_RDY
++        - ANA_COMP
++        - ADC
++        - TIMER1_COMPB
++        - TIMER0_COMPA
++        - TIMER0_COMPB
++        - WDT
++        - USI_START
++        - USI_OVF
++
++    #Datasheet table 7-1
++    sleep_mask:
++        Idle:         [ 0xFF, 0x7F ]
++        ADC:          [ 0x47, 0x31 ]
++        PowerDown:    [ 0x07, 0x30 ]
++
++#Without a model, so that an access is an error: timer 1 (TCCR1, GTCCR, TCNT1,
++#OCR1x, PLLCSR, DTxx), analog comparator, USI, PRR, OSCCAL, DWDR
++peripherals:
++    CPU:
++        file: AVR/avr_controllers.yml
++        register_map:
++            GPIOR0: 0x11
++            GPIOR1: 0x12
++            GPIOR2: 0x13
++
++    CPUINT:
++        file: tiny85_peripherals.yml
++
++    RSTCTRL:
++        file: AVR/avr_controllers.yml
++
++    SLPCTRL:
++        file: tiny85_peripherals.yml
++
++    CLKCTRL:
++        file: tiny85_peripherals.yml
++
++    FUSES:
++        file: tiny85_peripherals.yml
++
++    NVMCTRL:
++        file: tiny85_peripherals.yml
++
++    MISC:
++        file: AVR/avr_controllers.yml
++
++    PORTB:
++        class: PORT
++        file: tiny85_peripherals.yml
++        base: 0x16
++
++    EXTINT:
++        file: tiny85_peripherals.yml
++
++    TC0:
++        file: tiny85_peripherals.yml
++        ctl_id: TC_0
++
++    WDT:
++        file: AVR/avr_timers.yml
++        register_map:
++            WDTCSR: 0x21
++
++    ADC:
++        file: tiny85_peripherals.yml
++        ctl_id: ADC0
++
++    DUMMY:
++        file: tiny85_peripherals.yml
++
++    VREF:
++        file: tiny85_peripherals.yml
+diff --git a/py/yasimavr/device_library/configs/AVR/attiny85/tiny85_peripherals.yml b/py/yasimavr/device_library/configs/AVR/attiny85/tiny85_peripherals.yml
+new file mode 100644
+index 0000000..7902e4c
+--- /dev/null
++++ b/py/yasimavr/device_library/configs/AVR/attiny85/tiny85_peripherals.yml
+@@ -0,0 +1,383 @@
++# YAML configuration file for attiny85 peripherals
++#
++# Copyright 2026 the yasim-avr contributors
++#
++# This file is part of yasim-avr.
++#
++# yasim-avr is free software: you can redistribute it and/or modify
++# it under the terms of the GNU General Public License as published by
++# the Free Software Foundation, either version 3 of the License, or
++# (at your option) any later version.
++#
++# yasim-avr is distributed in the hope that it will be useful,
++# but WITHOUT ANY WARRANTY; without even the implied warranty of
++# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
++# GNU General Public License for more details.
++#
++# You should have received a copy of the GNU General Public License
++# along with yasim-avr.  If not, see <http://www.gnu.org/licenses/>.
++
++
++---
++CPUINT:
++    #No boot section, so the vectors cannot be moved
++    registers: {}
++
++#========================================================================================
++SLPCTRL:
++    registers:
++        - name: MCUCR
++          address: 0x35
++          fields:
++            SE: { kind: BIT, pos: 5, one: on, zero: off }
++            SM:
++                kind: ENUM
++                LSB: 3
++                MSB: 4
++                values: [ IDLE, ADC, PDOWN ]
++
++    config:
++        modes:
++            0b00: Idle
++            0b01: ADC
++            0b10: PowerDown
++        rb_mode: MCUCR/SM
++        rb_enable: MCUCR/SE
++
++#========================================================================================
++CLKCTRL:
++    registers:
++        - name: CLKPR
++          address: 0x26
++          fields:
++            CLKPS: { kind: RAW, LSB: 0, MSB: 3 }
++            CLKPCE: { kind: BIT, pos: 7 }
++
++    config:
++        rb_clkps: CLKPR/CLKPS
++        rb_clkps_unlock: CLKPR/CLKPCE
++        clk_configs:
++            #The PLL as the clock source (0b0001) is not modelled
++            Ext: { ext: true, sel_lo: 0b0000, sel_hi: 0b0000 }
++            IntHF: { ext: false, freq: 8e6, sel_lo: 0b0010, sel_hi: 0b0010 }
++            IntLF: { ext: false, freq: 128e3, sel_lo: 0b0100, sel_hi: 0b0100 }
++            Ext32k: { ext: true, sel_lo: 0b0110, sel_hi: 0b0110 }
++            ExtXT: { ext: true, sel_lo: 0b1000, sel_hi: 0b1111 }
++
++#========================================================================================
++FUSES:
++    config:
++        boot_sizes: []
++        rb_clkdiv8: 0x00/7
++        rb_clksel: 0x00/0-3
++
++#========================================================================================
++NVMCTRL:
++    registers:
++        - name: SPMCSR
++          address: 0x37
++          fields:
++            SPMEN: { kind: BIT, pos: 0 }
++            PGERS: { kind: BIT, pos: 1 }
++            PGWRT: { kind: BIT, pos: 2 }
++            RFLB: { kind: BIT, pos: 3 }
++            CTPB: { kind: BIT, pos: 4 }
++            RSIG: { kind: BIT, pos: 5 }
++
++        - name: EECR
++          address: 0x1C
++          fields:
++            EERE: { kind: BIT, pos: 0 }
++            EEPE: { kind: BIT, pos: 1 }
++            EEMPE: { kind: BIT, pos: 2 }
++            EERIE: { kind: BIT, pos: 3 }
++            EEPM:
++                kind: ENUM
++                LSB: 4
++                MSB: 5
++                values: [ EraseWrite, Erase, Write ]
++
++        - name: EEAR
++          address: 0x1E
++          size: 2
++          alias: [ EEARL, EEARH ]
++          fields:
++            EEAR: { kind: INT, LSB: 0, MSB: 8 }
++
++        - name: EEDR
++          address: 0x1D
++
++    config:
++        reg_spm_ctrl: SPMCSR
++        bs_spm_cmd: SPMCSR/PGERS|PGWRT|RFLB|CTPB|RSIG
++        bs_spm_enable: SPMCSR/SPMEN
++        rbc_ee_addr: [ EEAR/EEAR ]
++        reg_ee_data: EEDR
++        rb_ee_read: EECR/EERE
++        rb_ee_write: EECR/EEPE
++        rb_ee_wren: EECR/EEMPE
++        rb_ee_inten: EECR/EERIE
++        rb_ee_mode: EECR/EEPM
++        spm_write_delay: 4500
++        spm_erase_delay: 4500
++        #Datasheet table 5-1
++        ee_write_delay: 1800
++        ee_erase_delay: 1800
++        ee_erase_write_delay: 3400
++        iv_spm_ready: ""
++        iv_ee_ready: EE_RDY
++        dev_id:
++
++#========================================================================================
++PORT:
++    registers:
++        - name: PIN
++          offset: 0x00
++
++        - name: DDR
++          offset: 0x01
++
++        - name: PORT
++          offset: 0x02
++
++        - name: MCUCR
++          address: 0x35
++          fields:
++            PUD: { kind: BIT, pos: 6 }
++
++#========================================================================================
++EXTINT:
++    registers:
++        - name: MCUCR
++          address: 0x35
++          fields:
++            ISC0:
++                kind: ENUM
++                LSB: 0
++                MSB: 1
++                values: [ LOW, TOGGLE, FALLING, RISING ]
++
++        - name: GIMSK
++          address: 0x3B
++          fields:
++            PCIE: { kind: BIT, pos: 5, one: enabled, zero: disabled }
++            INT0: { kind: BIT, pos: 6, one: enabled, zero: disabled }
++
++        - name: GIFR
++          address: 0x3A
++          fields:
++            PCIF: { kind: BIT, pos: 5 }
++            INTF0: { kind: BIT, pos: 6 }
++
++        - name: PCMSK
++          address: 0x15
++          kind: RAW
++
++    config:
++        ext_ints:
++            - { vector: INT0, pin: PB2 }
++
++        pc_ints:
++            - vector: PCINT0
++              reg_mask: PCMSK
++              pins: [ PB0, PB1, PB2, PB3, PB4, PB5, "", "" ]
++
++        rb_extint_ctrl: MCUCR/ISC0
++        rb_extint_mask: GIMSK/INT0
++        rb_extint_flag: GIFR/INTF0
++        rb_pcint_ctrl: GIMSK/PCIE
++        rb_pcint_flag: GIFR/PCIF
++
++#========================================================================================
++TC0:
++    registers:
++        - name: TCCRA
++          address: 0x2A
++          fields:
++            WGM10: { kind: ENUM, LSB: 0, MSB: 1 }
++            COMB: { kind: ENUM, LSB: 4, MSB: 5 }
++            COMA: { kind: ENUM, LSB: 6, MSB: 7 }
++
++        - name: TCCRB
++          address: 0x33
++          fields:
++            CS: { kind: ENUM, LSB: 0, MSB: 2, values: [ Disabled, NODIV, DIV8, DIV64, DIV256, DIV1024, T_FALL, T_RISE ] }
++            WGM2: { kind: BIT, pos: 3 }
++            FOCB: { kind: BIT, pos: 6 }
++            FOCA: { kind: BIT, pos: 7 }
++
++        - name: TCNT
++          address: 0x32
++          kind: INT
++
++        - name: OCRA
++          address: 0x29
++          kind: INT
++
++        - name: OCRB
++          address: 0x28
++          kind: INT
++
++        - name: TIMSK
++          address: 0x39
++          fields:
++            TOIE: { kind: BIT, pos: 1 }
++            OCIEA: { kind: BIT, pos: 4 }
++            OCIEB: { kind: BIT, pos: 3 }
++
++        - name: TIFR
++          address: 0x38
++          fields:
++            TOV: { kind: BIT, pos: 1 }
++            OCFA: { kind: BIT, pos: 4 }
++            OCFB: { kind: BIT, pos: 3 }
++
++    config:
++        is_16bits: no
++
++        clocks:
++            0b000: [ Stopped ]
++            0b001: [ Timer, 1 ]
++            0b010: [ Timer, 8 ]
++            0b011: [ Timer, 64 ]
++            0b100: [ Timer, 256 ]
++            0b101: [ Timer, 1024 ]
++            0b110: [ External ]
++            0b111: [ External ]
++
++        #Datasheet table 11-5
++        modes:
++            0b000: { com_variant: 0 }    #Normal
++            0b001: { ovf: SetOnBottom, ocr: UpdateOnTop, double_slope: yes, disable_foc: yes, com_variant: 3 }    #Phase correct PWM, TOP=0xFF
++            0b010: { top: OnCompA, com_variant: 0 }    #CTC
++            0b011: { ocr: UpdateOnBottom, disable_foc: yes, com_variant: 1 }    #Fast PWM, TOP=0xFF
++            0b101: { ovf: SetOnBottom, top: OnCompA, ocr: UpdateOnTop, double_slope: yes, disable_foc: yes, com_variant: 4 }    #Phase correct PWM, TOP=OCRA
++            0b111: { ovf: SetOnTop, top: OnCompA, ocr: UpdateOnBottom, disable_foc: yes, com_variant: 2 }    #Fast PWM, TOP=OCRA
++
++        oc_channels:
++            - { reg_oc: OCRA, vector: [ TIMER0_COMPA, 4 ], rb_mode: TCCRA/COMA, rb_force: TCCRB/FOCA }
++            - { reg_oc: OCRB, vector: [ TIMER0_COMPB, 3 ], rb_mode: TCCRA/COMB, rb_force: TCCRB/FOCB }
++
++        com_modes:
++            #0: Normal and CTC
++            - { 0b00: 0x0000, 0b01: 0x0011, 0b10: 0x0022, 0b11: 0x0033 }
++            #1: Fast PWM
++            - { 0b00: 0x0000, 0b01: 0x0000, 0b10: 0x0302, 0b11: 0x0203 }
++            #2: Fast PWM with TOP=OCRA, OCA toggles
++            - { 0b00: 0x0000, 0b01: 0x0004, 0b10: 0x0302, 0b11: 0x0203 }
++            #3: Phase correct PWM
++            - { 0b00: 0x0000, 0b01: 0x0000, 0b10: 0x0032, 0b11: 0x0023 }
++            #4: Phase correct PWM with TOP=OCRA, OCA toggles
++            - { 0b00: 0x0000, 0b01: 0x0004, 0b10: 0x0032, 0b11: 0x0023 }
++
++        rb_clock: TCCRB/CS
++        rbc_mode: [ TCCRA/WGM10, TCCRB/WGM2 ]
++        reg_cnt: TCNT
++        reg_int_enable: TIMSK
++        reg_int_flag: TIFR
++        vect_ovf: [ TIMER0_OVF, 1 ]
++
++#========================================================================================
++ADC:
++    registers:
++        - name: ADMUX
++          address: 0x07
++          fields:
++            MUX: { kind: RAW, LSB: 0, MSB: 3 }
++            REFS2: { kind: BIT, pos: 4, supported: no }
++            ADLAR: { kind: BIT, pos: 5, one: left, zero: right }
++            REFS:
++                kind: ENUM
++                LSB: 6
++                MSB: 7
++                values: [ AVCC, AREF, 1V1 ]
++
++        - name: ADCSRA
++          address: 0x06
++          fields:
++            ADPS:
++                kind: ENUM
++                LSB: 0
++                MSB: 2
++                values: [ DIV2, DIV2, DIV4, DIV8, DIV16, DIV32, DIV64, DIV128 ]
++            ADIE: { kind: BIT, pos: 3 }
++            ADIF: { kind: BIT, pos: 4 }
++            ADATE: { kind: BIT, pos: 5 }
++            ADSC: { kind: BIT, pos: 6 }
++            ADEN: { kind: BIT, pos: 7 }
++
++        - name: ADC
++          address: 0x04
++          size: 2
++          readonly: true
++
++        - name: ADCSRB
++          address: 0x03
++          fields:
++            ADTS:
++                kind: ENUM
++                LSB: 0
++                MSB: 2
++                values: [ Free, AC, ExtInt0, TC0_CMPA, TC0_OVF, TC0_CMPB, PCINT0 ]
++            IPR: { kind: BIT, pos: 5, supported: no }
++            ACME: { kind: BIT, pos: 6, supported: no }
++            BIN: { kind: BIT, pos: 7, supported: no }
++
++    config:
++        #Datasheet table 17-4, without the differential channels
++        channels:
++            0x00: [ SingleEnded, PB5 ]
++            0x01: [ SingleEnded, PB2 ]
++            0x02: [ SingleEnded, PB4 ]
++            0x03: [ SingleEnded, PB3 ]
++            0x0C: IntRef
++            0x0D: Zero
++            0x0F: Temperature
++        references:
++            #Datasheet table 17-3, without the 2.56V of REFS2
++            0: AVCC
++            1: AREF
++            2: Bandgap
++        clk_ps_factors: [ 2, 2, 4, 8, 16, 32, 64, 128 ]
++        triggers:
++            0b000: FreeRunning
++            0b001: External
++            0b010: External
++            0b011: External
++            0b100: External
++            0b101: External
++            0b110: External
++        vref_channel: 0
++        rbc_result: ADC
++        rb_chan_mux: ADMUX/MUX
++        rb_ref_mux: ADMUX/REFS
++        #Datasheet 17.13.1
++        ref_change_first: yes
++        rb_enable: ADCSRA/ADEN
++        rb_start: ADCSRA/ADSC
++        rb_auto_trig: ADCSRA/ADATE
++        rb_int_enable: ADCSRA/ADIE
++        rb_int_flag: ADCSRA/ADIF
++        rb_prescaler: ADCSRA/ADPS
++        rb_trig_mux: ADCSRB/ADTS
++        rb_left_adj: ADMUX/ADLAR
++        iv_adc: ADC
++        result_width: 10
++
++#========================================================================================
++#Without an effect: with a DIDR0 bit set, the pin stays readable
++DUMMY:
++    registers:
++        - name: DIDR0
++          address: 0x14
++
++    config:
++        regs: [ DIDR0 ]
++
++#========================================================================================
++VREF:
++    config:
++        band_gap : 1.1
++        #Datasheet table 17-2: 300 LSB at 25C, 1 LSB per C, reference 1.1V
++        temp_cal_25C : 0.32227
++        temp_cal_coef : 0.0010742
+diff --git a/py/yasimavr/device_library/configs/devices.yml b/py/yasimavr/device_library/configs/devices.yml
+index 7e1af00..3a85018 100644
+--- a/py/yasimavr/device_library/configs/devices.yml
++++ b/py/yasimavr/device_library/configs/devices.yml
+@@ -91,3 +91,6 @@ dev_tinyx4:
+ 
+ dev_tiny1634:
+     - AVR/attiny1634/attiny1634
++
++dev_tiny85:
++    - AVR/attiny85/attiny85

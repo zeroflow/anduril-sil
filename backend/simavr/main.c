@@ -30,6 +30,7 @@
 #include <string.h>
 #include <unistd.h>
 #include "host.h"
+#include "chips.h"
 #include "image.h"
 #include "sim_avr.h"
 #include "sim_core.h"
@@ -44,29 +45,9 @@
 void bus_start(const char *path);
 
 #define SETTLE_CYCLES 32
-#define IRQ_ENTRY_CYCLES 4              /* datasheet 9.2.1: interrupt response time */
+#define IRQ_ENTRY_CYCLES 4              /* datasheets: interrupt response time */
 #define WALL_REARM SIM_MS(10)
 
-/* ---- attiny1634 registers, data-space addresses (I/O + 0x20) */
-enum { R_ADCSRB = 0x22, R_ADCSRA = 0x23, R_ADMUX = 0x24, R_EECR = 0x3c, R_WDTCSR = 0x50, R_CLKPR = 0x53,
-       R_MCUSR = 0x55, R_MCUCR = 0x56 };
-#define WDTCSR_WDE  0x08
-#define WDTCSR_WDIE 0x40
-#define MCUSR_WDRF  0x08
-#define EE_SIZE 256
-
-struct reg { const char *name; uint8_t addr, mask; };
-/* ADCSRA without ADSC and ADIF, which the converter itself changes */
-static const struct reg regs[] = {
-    { "reg.ddra", 0x30, 0xff }, { "reg.porta", 0x31, 0xff }, { "reg.puea", 0x32, 0xff },
-    { "reg.ddrb", 0x2c, 0xff }, { "reg.portb", 0x2d, 0xff }, { "reg.pueb", 0x2e, 0xff },
-    { "reg.ddrc", 0x28, 0xff }, { "reg.portc", 0x29, 0xff }, { "reg.puec", 0x2a, 0xff },
-    { "reg.tccr0a", 0x3b, 0xff }, { "reg.tccr0b", 0x3a, 0xff },
-    { "reg.tccr1a", 0x72, 0xff }, { "reg.tccr1b", 0x71, 0xff }, { "reg.timsk", 0x5a, 0xff },
-    { "reg.clkpr", R_CLKPR, 0x0f }, { "reg.admux", R_ADMUX, 0xff },
-    { "reg.adcsra", R_ADCSRA, 0xaf }, { "reg.adcsrb", R_ADCSRB, 0xff },
-};
-#define N_REGS (sizeof regs / sizeof regs[0])
 #define IO_LO 0x20
 #define IO_LEN 0x60
 static uint8_t io_mask[IO_LEN], io_last[IO_LEN];
@@ -84,6 +65,7 @@ static unsigned n_vars, n_pending;
 static int raw_pwm;                     /* --raw-pwm */
 
 /* ---- state */
+static const struct chip *mcu;
 struct host_options host_opt = { .wall_limit_s = 60 };
 simtime_t host_now;                     /* what the bus client sees: the grant's end at a boundary */
 static simtime_t now, until;
@@ -142,13 +124,13 @@ void host_set_until(simtime_t t) { until = t; }
 
 /* ---------------------------------------------------------------- channels
  * Order: registers, variables, then sleep and (with a UI) dbg.state. */
-static unsigned ch_sleep(void) { return N_REGS + n_vars; }
-static unsigned ch_state(void) { return N_REGS + n_vars + 1; }
-unsigned io_n_outputs(void) { return N_REGS + n_vars + 1 + (image_state_addr >= 0); }
+static unsigned ch_sleep(void) { return mcu->n_regs + n_vars; }
+static unsigned ch_state(void) { return mcu->n_regs + n_vars + 1; }
+unsigned io_n_outputs(void) { return mcu->n_regs + n_vars + 1 + (image_state_addr >= 0); }
 const char *io_output_name(unsigned i)
 {
-    if (i < N_REGS) return regs[i].name;
-    if (i < N_REGS + n_vars) return vars[i - N_REGS].name;
+    if (i < mcu->n_regs) return mcu->regs[i].name;
+    if (i < mcu->n_regs + n_vars) return vars[i - mcu->n_regs].name;
     return i == ch_sleep() ? "sleep" : "dbg.state";
 }
 const char *io_output_type(unsigned i) { return i == ch_state() ? "str" : "f32"; }
@@ -197,13 +179,9 @@ static void add_var(const char *name, unsigned addr, unsigned width, unsigned is
 
 static void outputs_init(void)
 {
-    for (unsigned i = 0; i < N_REGS; i++) io_mask[regs[i].addr - IO_LO] = regs[i].mask;
-    add_var("reg.icr1", 0x68, 2, 0);
-    if (raw_pwm) {
-        add_var("reg.ocr0a", 0x38, 1, 0);
-        add_var("reg.ocr1a", 0x6c, 2, 0);
-        add_var("reg.ocr1b", 0x6a, 2, 0);
-    }
+    for (unsigned i = 0; i < mcu->n_regs; i++) io_mask[mcu->regs[i].addr - IO_LO] = mcu->regs[i].mask;
+    for (const struct wide *w = mcu->wide; w->name; w++)
+        if (raw_pwm || !w->raw) add_var(w->name, w->addr, w->width, 0);
     for (unsigned i = 0; i < image_n_vars; i++)
         add_var(image_vars[i].chan, image_vars[i].addr, image_vars[i].width, image_vars[i].is_signed);
     memcpy(io_last, avr->data + IO_LO, IO_LEN);        /* reset values are no changes */
@@ -222,15 +200,16 @@ static void outputs_check(void)
         diff |= (a ^ b) & m;
     }
     if (diff) {
-        for (unsigned i = 0; i < N_REGS; i++) {
-            uint8_t v = avr->data[regs[i].addr] & regs[i].mask, *l = &io_last[regs[i].addr - IO_LO];
-            if (v == (*l & regs[i].mask)) continue;
+        for (unsigned i = 0; i < mcu->n_regs; i++) {
+            const struct reg *r = &mcu->regs[i];
+            uint8_t v = avr->data[r->addr] & r->mask, *l = &io_last[r->addr - IO_LO];
+            if (v == (*l & r->mask)) continue;
             *l = v;
             report(i, v, NULL);
         }
     }
     static uint8_t eecr;
-    if (avr->data[R_EECR] != eecr) { eecr = avr->data[R_EECR]; eeprom_sync(); }
+    if (avr->data[mcu->eecr] != eecr) { eecr = avr->data[mcu->eecr]; eeprom_sync(); }
 
     for (unsigned i = 0; i < n_vars; i++) {
         struct var *w = &vars[i];
@@ -248,7 +227,7 @@ static void outputs_check(void)
             w->pending = 0;
             if (w->cur == w->sent) continue;
             w->sent = w->cur;
-            report(N_REGS + i, w->is_signed ? (int16_t)w->cur : w->cur, NULL);
+            report(mcu->n_regs + i, w->is_signed ? (int16_t)w->cur : w->cur, NULL);
         }
     }
     if (image_state_addr >= 0) {
@@ -262,7 +241,7 @@ static void outputs_check(void)
     /* SM1:0: 2 power-down, 3 standby; idle and ADC noise reduction count as awake */
     int s = 0;
     if (avr->state == cpu_Sleeping) {
-        int sm = (avr->data[R_MCUCR] >> 5) & 3;
+        int sm = (avr->data[mcu->mcucr] >> mcu->sm_bit) & 3;
         s = sm == 2 ? HOST_SLEEP_PDOWN : sm == 3 ? HOST_SLEEP_STANDBY : 0;
     }
     if (s != last_sleep) { last_sleep = s; report(ch_sleep(), (float)s, NULL); }
@@ -284,7 +263,13 @@ const unsigned mcu_n_inputs = 3;
 
 int mcu_set_input(unsigned in, double v)
 {
-    if (in == 0) avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_IOPORT_GETIRQ(image_board.port), image_board.pin), v != 0 ? 0 : 1);
+    if (in == 0) {
+        /* also as the pin's external value: with PWM outputs on the same port,
+         * simavr writes the whole PIN register at every edge */
+        avr_ioport_external_t e = { .name = image_board.port, .mask = 1 << image_board.pin, .value = v != 0 ? 0 : 1 << image_board.pin };
+        avr_ioctl(avr, AVR_IOCTL_IOPORT_SET_EXTERNAL(image_board.port), &e);
+        avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_IOPORT_GETIRQ(image_board.port), image_board.pin), v != 0 ? 0 : 1);
+    }
     else if (in == 1) in_vbat = v;
     else in_temp = v;
     return 1;
@@ -300,8 +285,13 @@ static void adc_sample(struct avr_irq_t *irq, uint32_t value, void *param)
     double code;
     int ch;
     if (e.mux.kind == ADC_MUX_TEMP) {
-        code = in_temp + 273.15;           /* datasheet 19.12: about 1 LSB per kelvin */
+        code = in_temp + 273.15;           /* attiny1634 19.12, attiny85 17.12: about 1 LSB per kelvin */
         ch = ADC_IRQ_TEMP;
+    } else if (e.mux.kind == ADC_MUX_REF && e.mux.src == 1100 && image_board.vbat_adc < 0) {
+        /* the bandgap against the supply: the battery less the diode's drop */
+        double vcc = in_vbat - image_board.drop;
+        code = 1.1 * 1024 / (vcc > 0.1 ? vcc : 0.1);
+        ch = -1;
     } else if (e.mux.kind == ADC_MUX_SINGLE && e.mux.src == image_board.vbat_adc) {
         code = in_vbat / image_board.divider * image_board.slope / 1024 / 1.1 * 1024;
         ch = ADC_IRQ_ADC0 + image_board.vbat_adc;
@@ -312,35 +302,39 @@ static void adc_sample(struct avr_irq_t *irq, uint32_t value, void *param)
     code = floor(code);
     if (code < 0) code = 0;
     if (code > 1023) code = 1023;
+    if (ch < 0) {                           /* 1100 mV is the input here, the supply gives the code */
+        avr->vcc = code < 1 ? UINT16_MAX : (uint32_t)(1100 * 1023 / code);
+        return;
+    }
     avr_raise_irq(avr_io_getirq(avr, AVR_IOCTL_ADC_GETIRQ, ch), (uint32_t)ceil(code * 1100 / 1023));
 }
 
 /* ---------------------------------------------------------------- EEPROM
  * Written through, as in the host runtime: current at every run end. */
 static int ee_fd = -1;
-static uint8_t ee_file[EE_SIZE], *ee_chip;
+static uint8_t ee_file[EE_MAX], *ee_chip;
 
 static void eeprom_open_file(const char *path)
 {
-    avr_eeprom_desc_t d = { .ee = NULL, .offset = 0, .size = EE_SIZE };
+    avr_eeprom_desc_t d = { .ee = NULL, .offset = 0, .size = mcu->ee_size };
     avr_ioctl(avr, AVR_IOCTL_EEPROM_GET, &d);          /* the chip's own buffer */
     ee_chip = d.ee;
-    memset(ee_file, 0xff, EE_SIZE);
+    memset(ee_file, 0xff, mcu->ee_size);
     if (!path) return;
     ee_fd = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0644);
     if (ee_fd < 0) host_run_end(HOST_END_ERROR, "cannot open EEPROM file %s: %s", path, strerror(errno));
-    ssize_t n = pread(ee_fd, ee_file, EE_SIZE, 0);
+    ssize_t n = pread(ee_fd, ee_file, mcu->ee_size, 0);
     if (n < 0) host_run_end(HOST_END_ERROR, "cannot read EEPROM file %s: %s", path, strerror(errno));
-    if (n < EE_SIZE && pwrite(ee_fd, ee_file, EE_SIZE, 0) != EE_SIZE)
+    if (n < mcu->ee_size && pwrite(ee_fd, ee_file, mcu->ee_size, 0) != mcu->ee_size)
         host_run_end(HOST_END_ERROR, "cannot write EEPROM file %s: %s", path, strerror(errno));
-    memcpy(ee_chip, ee_file, EE_SIZE);
+    memcpy(ee_chip, ee_file, mcu->ee_size);
 }
 
 static void eeprom_sync(void)
 {
-    if (ee_fd < 0 || !memcmp(ee_file, ee_chip, EE_SIZE)) return;
-    memcpy(ee_file, ee_chip, EE_SIZE);
-    if (pwrite(ee_fd, ee_file, EE_SIZE, 0) != EE_SIZE)
+    if (ee_fd < 0 || !memcmp(ee_file, ee_chip, mcu->ee_size)) return;
+    memcpy(ee_file, ee_chip, mcu->ee_size);
+    if (pwrite(ee_fd, ee_file, mcu->ee_size, 0) != mcu->ee_size)
         host_run_end(HOST_END_ERROR, "cannot write EEPROM file %s: %s", host_opt.eeprom_path, strerror(errno));
 }
 
@@ -354,9 +348,32 @@ static void set_prescale(int n)
     for (avr_cycle_timer_slot_p t = avr->cycle_timers.timer; t; t = t->next) {
         if (t->param != wdt || t->when <= avr->cycle) continue;
         avr_cycle_timer_t fn = t->timer;
-        avr_cycle_count_t left = (t->when - avr->cycle) << old >> n;
+        /* what the shift cuts off is kept for the next change: up to 3 cycles
+         * each time, 2 us per tick in the firmware's delays */
+        static avr_cycle_count_t rest;
+        avr_cycle_count_t left = (t->when - avr->cycle) << old;
+        if (mcu->exact_wdt) {
+            left += rest;
+            rest = left & ((1 << n) - 1);
+        }
+        left >>= n;
         avr_cycle_timer_register(avr, left ? left : 1, fn, wdt);
         break;
+    }
+}
+
+/* CLKPR with an unlock bit (attiny85 6.5.2): 0x80 opens it for 4 cycles and
+ * leaves the divider alone, then one write without that bit changes it. Any
+ * other write has no effect. */
+static void clkpr_write(struct avr_t *a, avr_io_addr_t addr, uint8_t v, void *param)
+{
+    static avr_cycle_count_t open_until;
+    (void)param;
+    if (v == 0x80) {
+        open_until = a->cycle + 4;
+    } else if (!(v & 0x80) && open_until && a->cycle <= open_until) {
+        a->data[addr] = v & 15;
+        open_until = 0;
     }
 }
 
@@ -374,7 +391,7 @@ static void step(void)
         if (avr->state == cpu_Crashed || avr->state == cpu_Done || avr->state == cpu_Stopped)
             host_run_end(END_CRASH, "the AVR code crashed at pc 0x%x", (unsigned)avr->pc);
     } else {
-        if (!avr->sreg[S_I] && (avr->data[R_WDTCSR] & (WDTCSR_WDE | WDTCSR_WDIE)) != WDTCSR_WDE)
+        if (!avr->sreg[S_I] && (avr->data[mcu->wdt] & (WDTCSR_WDE | WDTCSR_WDIE)) != WDTCSR_WDE)
             host_run_end(END_DEAD_SLEEP, "sleep with interrupts off at pc 0x%x", (unsigned)avr->pc);
         /* to the next timer, the next settled value or the grant's end */
         simtime_t ct = cycle_time << prescale;
@@ -386,7 +403,7 @@ static void step(void)
     }
     tick(c0);
     avr_cycle_timer_process(avr);
-    if (avr->data[R_MCUSR] & MCUSR_WDRF)
+    if (avr->data[mcu->mcusr] & MCUSR_WDRF)
         host_run_end(HOST_END_RESET, "watchdog reset");
     if (avr->interrupt_state) {
         uint32_t pc = avr->pc;
@@ -399,7 +416,7 @@ static void step(void)
         }
     }
     outputs_check();
-    int p = avr->data[R_CLKPR] & 15;
+    int p = avr->data[mcu->clkpr] & 15;
     if (p != prescale) set_prescale(p);
 }
 
@@ -455,8 +472,9 @@ static void args(int argc, char **argv)
 int main(int argc, char **argv)
 {
     args(argc, argv);
-    avr = avr_make_mcu_by_name("attiny1634");
-    if (!avr) host_run_end(HOST_END_ERROR, "simavr has no attiny1634 core");
+    mcu = chip_find(image_mcu);
+    avr = mcu ? avr_make_mcu_by_name(image_mcu) : NULL;
+    if (!avr) host_run_end(HOST_END_ERROR, "no %s in this backend", image_mcu);
     avr_init(avr);
     avr->log = LOG_ERROR;
     avr->frequency = image_board.clock_hz;
@@ -470,6 +488,7 @@ int main(int argc, char **argv)
         if (!strcmp(io->kind, "watchdog")) wdt = (avr_watchdog_t *)io;
     avr_irq_register_notify(avr_io_getirq(avr, AVR_IOCTL_ADC_GETIRQ, ADC_IRQ_OUT_TRIGGER), adc_sample, NULL);
     host_noise_seed(host_opt.seed);
+    if (mcu->clkpce) avr_register_io_write(avr, mcu->clkpr, clkpr_write, NULL);
     outputs_init();
     eeprom_open_file(host_opt.eeprom_path);
     mcu_set_input(0, 0);

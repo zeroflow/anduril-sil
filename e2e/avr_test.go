@@ -229,8 +229,10 @@ func hexImage(t *testing.T, dir string) []byte {
 
 // "Same image as Anduril's build": the .hex that ./make wrote is in the
 // executable, byte for byte. "Build record".
-func TestD4KImage(t *testing.T) {
-	fw := fwtest.Firmware(t, d4k, false)
+func TestD4KImage(t *testing.T) { emulatedImage(t, d4k) }
+
+func emulatedImage(t *testing.T, light string) {
+	fw := fwtest.Firmware(t, light, false)
 	dir := filepath.Dir(fw)
 	img := hexImage(t, dir)
 	bin, err := os.ReadFile(fw)
@@ -241,7 +243,7 @@ func TestD4KImage(t *testing.T) {
 		t.Errorf("the %d bytes from ./make are not in the executable", len(img))
 	}
 	rec, _ := os.ReadFile(filepath.Join(dir, "build-record.txt"))
-	for _, want := range []string{"target " + d4k, "commit " + lockCommit(t), "backend simavr", "simavr 56ceb63",
+	for _, want := range []string{"target " + light, "commit " + lockCommit(t), "backend simavr", "simavr 56ceb63",
 		"simavr-patch adc-conversion-time.patch sha256:", "simavr-patch phase-correct-pwm.patch sha256:", "avr-gcc "} {
 		if !strings.Contains("\n"+string(rec), "\n"+want) {
 			t.Errorf("build record lacks %q:\n%s", want, rec)
@@ -253,7 +255,7 @@ func TestD4KImage(t *testing.T) {
 		v, _, _ = strings.Cut(v, "\n")
 		return v
 	}
-	other, _ := os.ReadFile(filepath.Join(filepath.Dir(fwtest.Firmware(t, d4ky, false)), "build-record.txt"))
+	other, _ := os.ReadFile(filepath.Join(filepath.Dir(fwtest.Firmware(t, light+"@yasimavr", false)), "build-record.txt"))
 	if a, b := image(rec), image(other); a == "" || a != b {
 		t.Errorf("image %q in simavr, %q in yasimavr", a, b)
 	}
@@ -264,15 +266,17 @@ func TestD4KRefused(t *testing.T) {
 	if _, se, err := buildFW(t, d4k, "--ubsan"); err == nil || !strings.Contains(se, "exists for host builds only") {
 		t.Errorf("--ubsan: %v, %q", err, se)
 	}
-	if _, se, err := buildFW(t, "sofirn/blf-lt1"); err == nil || !strings.Contains(se, "attiny85") {
-		t.Errorf("attiny85 target: %v, %q", err, se)
+	if _, se, err := buildFW(t, "sofirn/blf-lt1"); err == nil || !strings.Contains(se, "boards.def") {
+		t.Errorf("light without a line in boards.def: %v, %q", err, se)
 	}
 	inBothFw(t, refusesOptions)
 }
 
 // inBothFw runs a test on the D4K's image in both emulators.
-func inBothFw(t *testing.T, f func(t *testing.T, fw string)) {
-	for _, n := range []struct{ name, fw string }{{"simavr", d4k}, {"yasimavr", d4ky}} {
+func inBothFw(t *testing.T, f func(t *testing.T, fw string)) { inBothOf(t, d4k, f) }
+
+func inBothOf(t *testing.T, light string, f func(t *testing.T, fw string)) {
+	for _, n := range []struct{ name, fw string }{{"simavr", light}, {"yasimavr", light + "@yasimavr"}} {
 		t.Run(n.name, func(t *testing.T) { f(t, fwtest.Firmware(t, n.fw, false)) })
 	}
 }
@@ -292,9 +296,13 @@ func refusesOptions(t *testing.T, fw string) {
 }
 
 // "Run a scenario", "State names", "Grant size", and two equal runs.
-func TestD4KClick(t *testing.T) { inBothFw(t, d4KClick) }
+func TestD4KClick(t *testing.T) {
+	inBothFw(t, func(t *testing.T, fw string) { emulatedClick(t, fw, "pwm.main2", "reg.portb") })
+}
 
-func d4KClick(t *testing.T, fw string) {
+// pwm is the output of the lowest levels, enable the register with its enable
+// bit 0 ("" without one).
+func emulatedClick(t *testing.T, fw, pwm, enable string) {
 	sc := presses(12000, 6000, 100, 1900, 100)
 	r := exe(t, fw, sc, scenario.Options{})
 	if r.end.Reason != "bye" || r.end.Status != 0 {
@@ -310,11 +318,11 @@ func d4KClick(t *testing.T, fw string) {
 		t.Errorf("states after the clicks: %v", states)
 	}
 	lit, off := r.state(7900*ms), r.state(12000*ms)
-	if lit["dbg.level"] == 0 || lit["pwm.main2"] == 0 || !bit(lit["reg.portb"], 0) {
-		t.Errorf("lit: level %v, pwm.main2 %v, PORTB %v", lit["dbg.level"], lit["pwm.main2"], lit["reg.portb"])
+	if lit["dbg.level"] == 0 || lit[pwm] == 0 || (enable != "" && !bit(lit[enable], 0)) {
+		t.Errorf("lit: level %v, %s %v, enable %v", lit["dbg.level"], pwm, lit[pwm], lit[enable])
 	}
-	if off["dbg.level"] != 0 || off["pwm.main2"] != 0 || bit(off["reg.portb"], 0) {
-		t.Errorf("off: level %v, pwm.main2 %v, PORTB %v", off["dbg.level"], off["pwm.main2"], off["reg.portb"])
+	if off["dbg.level"] != 0 || off[pwm] != 0 || (enable != "" && bit(off[enable], 0)) {
+		t.Errorf("off: level %v, %s %v, enable %v", off["dbg.level"], pwm, off[pwm], off[enable])
 	}
 	if b := exe(t, fw, sc, scenario.Options{GrantUs: 1 * ms}); !bytes.Equal(r.raw, b.raw) {
 		t.Error("1 ms grants give another trace")
@@ -325,21 +333,23 @@ func d4KClick(t *testing.T, fw string) {
 }
 
 // "Instance".
-func TestD4KInstance(t *testing.T) {
+func TestD4KInstance(t *testing.T) { emulatedInstance(t, d4k, "pwm.main2") }
+
+func emulatedInstance(t *testing.T, light, pwm string) {
 	for _, be := range []string{"simavr", "yasimavr"} {
-		t.Run(be, func(t *testing.T) { d4kInstance(t, be) })
+		t.Run(be, func(t *testing.T) { instanceIn(t, light, pwm, be) })
 	}
 }
 
-func d4kInstance(t *testing.T, backend string) {
+func instanceIn(t *testing.T, light, pwm, backend string) {
 	isolateAsil(t)
-	Up(t, "a", "--manual", "--target", d4k, "--backend", backend, "--plant", "none")
+	Up(t, "a", "--manual", "--target", light, "--backend", backend, "--plant", "none")
 	Asil(t, 0, "step", "6s", "-i", "a")
 	Asil(t, 0, "press", "1C", "-i", "a")
 	Asil(t, 0, "step", "1s", "-i", "a")
 	st := Asil(t, 0, "status", "-i", "a")
 	out, _ := st["outputs"].(obj)
-	if out["dbg.level"] == 0.0 || out["pwm.main2"] == 0.0 {
+	if out["dbg.level"] == 0.0 || out[pwm] == 0.0 {
 		t.Errorf("after 1C: outputs %v", out)
 	}
 	w := StartWatch(t, "a")
@@ -351,9 +361,11 @@ func d4kInstance(t *testing.T, backend string) {
 
 // "Configuration survives": 10H leaves the Simple UI. 5C from off starts
 // momentary mode in the Advanced UI only, here after a restart.
-func TestD4KEEPROM(t *testing.T) { inBothFw(t, d4KEEPROM) }
+func TestD4KEEPROM(t *testing.T) {
+	inBothFw(t, func(t *testing.T, fw string) { emulatedEEPROM(t, fw, 256) })
+}
 
-func d4KEEPROM(t *testing.T, fw string) {
+func emulatedEEPROM(t *testing.T, fw string, size int) {
 	ee := filepath.Join(t.TempDir(), "ee")
 	momentary := func(r run) bool {
 		return slices.ContainsFunc(r.lines, func(l scenario.Line) bool { return l.S == "momentary_state" })
@@ -363,7 +375,7 @@ func d4KEEPROM(t *testing.T, fw string) {
 		t.Fatal("5C starts momentary mode with a fresh EEPROM: the test tells nothing")
 	}
 	exe(t, fw, presses(8000, 1500, advanced()...), scenario.Options{EEPROM: ee})
-	if b, _ := os.ReadFile(ee); len(b) != 256 || bytes.Count(b, []byte{0xff}) == 256 {
+	if b, _ := os.ReadFile(ee); len(b) != size || bytes.Count(b, []byte{0xff}) == size {
 		t.Fatalf("EEPROM file: %d bytes, or erased", len(b))
 	}
 	if !momentary(exe(t, fw, click5, scenario.Options{EEPROM: ee})) {
@@ -708,8 +720,8 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(fw)) })
 	be := "avr"
-	if tgt == d4k {
-		be = "simavr" // the default of the D4K
+	if tgt == d4k || tgt == d4s {
+		be = "simavr" // the default of both
 	}
 	s, err := suite.Load(root, tgt, be, backends)
 	if err != nil {
@@ -744,6 +756,12 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 // whole tick (15 ms) and needs new goldens.
 func TestD4KGoldens(t *testing.T) {
 	avrGoldens(t, d4k, []string{"simavr", "yasimavr"}, ",505,", ",504,", "pwm.main2",
+		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "ramp-stepped", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
+}
+
+// The D4S's clicks were moved to at least 4 ms from a tick.
+func TestD4SGoldens(t *testing.T) {
+	avrGoldens(t, d4s, []string{"simavr", "yasimavr"}, ",62,65,68,", ",62,66,68,", "reg.ocr0a",
 		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "ramp-stepped", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
 }
 

@@ -7,8 +7,9 @@
 
 struct image_var { const char *chan; uint16_t addr; uint8_t width, is_signed; };
 struct image_state { uint16_t word_addr; const char *name; };
-struct image_board { uint32_t clock_hz; char port; uint8_t pin, vbat_adc; double divider, slope; };
+struct image_board { uint32_t clock_hz; char port; uint8_t pin; int vbat_adc; double divider, slope, drop; };   /* vbat_adc -1: battery less drop is the supply */
 
+extern const char image_mcu[];
 extern const uint8_t image_flash[];
 extern const unsigned image_flash_len;
 extern const struct image_var image_vars[];

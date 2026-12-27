@@ -1,0 +1,67 @@
+# SiL suite of the Emisar D4S (Anduril model 0131, attiny85). The firmware is
+# the AVR image in an emulator: simavr by default (goldens), or yasimavr. The
+# scenarios are the D4K's, without the two about RGB aux LEDs: this light has
+# one aux LED of one colour, which no check decodes. Tolerances as there.
+target = "hank/emisar-d4s"
+golden_tolerance_ms = 5
+settle_us = 200
+level_settle_us = 300
+
+[[scenario]]
+name = "boot"
+golden = true
+
+[[scenario]]
+name = "on-off"
+golden = true
+
+[[scenario]]
+name = "ramp-hold"
+golden = true
+
+# 10H leaves the Simple UI, 3C while on switches to the stepped ramp (this
+# light has one channel mode, so 3C does what 6C does on the D4K), then hold
+# from off: levels 10 to 120 in 7 steps.
+[[scenario]]
+name = "ramp-stepped"
+golden = true
+
+[[scenario]]
+name = "turbo-2c"
+golden = true
+
+# From the Advanced UI (10H first), as on the D4K.
+[[scenario]]
+name = "battcheck-3c"
+golden = true
+
+[[scenario]]
+name = "lockout-4c"
+golden = true
+
+[[scenario]]
+name = "aux-config-7c"
+golden = true
+
+[[scenario]]
+name = "plant-lvp"
+
+# Turbo from a full cell at 25 C.
+[[scenario]]
+name = "plant-thermal"
+thermal = { max_c = 48, by_ms = 480000 }
+
+[escape]
+default = "1C"
+states = { lockout_state = "4C" }
+
+# Goldens are kept for one emulator; `asil compare` checks the two.
+[yasimavr]
+settle_us = 200
+goldens = false
+
+[compare]
+tolerance_ms = 5
+awake_percent = 1
+carry_ms = 1000
+short_us = 400

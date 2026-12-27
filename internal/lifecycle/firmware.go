@@ -150,7 +150,7 @@ func recordBackend(fw string) string {
 	rec := "\n" + string(b)
 	for _, n := range []string{BackendHost, BackendSimavr, BackendYasimavr} {
 		if strings.Contains(rec, "\nbackend "+n+"\n") {
-			if n == BackendYasimavr && !strings.Contains(rec, "\nmcu attiny1634\n") {
+			if n == BackendYasimavr && !strings.Contains(rec, "\nmcu attiny1634\n") && !strings.Contains(rec, "\nmcu attiny85\n") {
 				return BackendAVR // the only emulator of the other chips
 			}
 			return n

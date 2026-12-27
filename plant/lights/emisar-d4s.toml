@@ -1,0 +1,48 @@
+# Emisar D4S (Anduril model 0131): one 26650 cell, 4 LEDs in parallel, fed by
+# three 7135 regulators and, for the upper levels, by a FET. Schema: plant/README.md.
+schema = 1
+target = "hank/emisar-d4s"
+driver = "linear-pwm"
+source = "hw/hank/emisar-d4s/anduril.h, hw/hank/emisar-d4/hwdef.h (fork commit in anduril.lock); three 7135 and a FET: budgetlightforum.com/t/52204"
+
+# Both channels feed all four LEDs. The driver has no enable pins: a channel
+# is off while its pin (PB0, PB1) is no output. 350 mA is a 7135's nominal current.
+[[channels]]
+name = "sevens"
+duty_ch = "reg.ocr0a"
+full_scale = 255
+max_a = 1.05
+leds = 4
+enable = { ch = "reg.ddrb", bit = 0, level = 1 }
+
+# Estimate, no source: a FET connects the LEDs to the cell, so cell and LEDs
+# set the current. 14.5 A gives about 3400 lm here; the claim quoted in the
+# same thread is 3000 to 5000 lm. Without this limit the model gives 23 A on a
+# full cell, far beyond the LED curve it has. A cell voltage that does not
+# suffice lowers the current at full duty, but not at part duty, where the model
+# is then too high.
+[[channels]]
+name = "fet"
+duty_ch = "reg.ocr0b"
+full_scale = 255
+max_a = 14.5
+leds = 4
+enable = { ch = "reg.ddrb", bit = 1, level = 1 }
+
+# Estimate: stands in for the XP-L HI or 219C this light was sold with.
+[led]
+model = "nichia-519a"
+series = 1
+
+# Estimates, no source: the values of the D4K, themselves estimates. No weight
+# of the D4S was found.
+[thermal]
+c_head_j_per_k = 65.0
+c_driver_j_per_k = 25.0
+k_head_driver_w_per_k = 2.5
+k_driver_ambient_w_per_k = 0.18
+
+# Estimate: a 21700 of 5 Ah stands in for the 26650 of about the same capacity.
+[battery]
+default = "samsung-50s"
+form_factors = ["26650", "21700", "18650"]

@@ -131,7 +131,7 @@ build of the same target.
 The build SHALL take the MCU from the target's own configuration. The MCU
 SHALL select the backend: the host build with that MCU's device header,
 register model and defines for the avr32dd20 and the attiny1616, the AVR
-emulator simavr for the attiny1634. For all three the build SHALL also offer
+emulator simavr for the attiny1634 and the attiny85. For all four the build SHALL also offer
 yasimavr, on request. The build record SHALL name the backend. A
 target whose MCU has no backend, or not the requested one, SHALL fail before
 compiling, naming the MCU.
@@ -143,8 +143,8 @@ compiling, naming the MCU.
 
 #### Scenario: Unsupported MCU
 
-- **WHEN** the build runs for a target with an attiny85
-- **THEN** it fails with a message naming `attiny85`, and produces no executable
+- **WHEN** the build runs for a target whose MCU has no backend
+- **THEN** it fails with a message naming that MCU, and produces no executable
 
 #### Scenario: Emulated MCU
 
@@ -186,3 +186,24 @@ compiling, naming the MCU.
 
 - **WHEN** the build runs for `hank/emisar-d4k-3ch` without a backend and then with `yasimavr`
 - **THEN** both executables exist side by side, the first uses simavr, and each build record names its emulator
+
+#### Scenario: Both emulators of the D4S
+
+- **WHEN** the build runs for `hank/emisar-d4s` without a backend and then with `yasimavr`
+- **THEN** both executables exist side by side with the same image hash, the first uses simavr, and each build record names its emulator
+
+### Requirement: Exactly the requested target is built
+
+The AVR image SHALL come from the requested target alone, also when the names
+of other targets contain its name. An image for another MCU than the target's
+SHALL fail the build.
+
+#### Scenario: Name that other lights share
+
+- **WHEN** the build runs for `hank/emisar-d4s`, while the fork also has `hank/emisar-d4s/219` and `hank/emisar-d4sv2`
+- **THEN** the image reports model 0131 and is for the attiny85
+
+#### Scenario: Other targets unchanged
+
+- **WHEN** the D4K, the D3AA and the X4 are built for their emulators
+- **THEN** their image hashes equal those before this change

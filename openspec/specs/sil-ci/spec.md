@@ -65,7 +65,8 @@ the two jobs. Any failure SHALL fail its job.
 
 A `sil` job SHALL run `asil check` once per entry of its matrix, which is
 `hank/emisar-d3aa` and `fireflies/lume-x1/attiny1616`, each on the host build
-and on the AVR image, and `hank/emisar-d4k-3ch`.
+and on the AVR image, `hank/emisar-d4k-3ch` in simavr, and
+`hank/emisar-d4s` in simavr and in yasimavr.
 An entry's failure SHALL leave the others running.
 
 #### Scenario: D3AA entry
@@ -93,6 +94,11 @@ An entry's failure SHALL leave the others running.
 - **WHEN** the workflow runs
 - **THEN** the `sil` job has a separate entry for the D3AA's AVR image, with its own artifact and job summary
 
+#### Scenario: D4S entries
+
+- **WHEN** the workflow runs
+- **THEN** the `sil` job has one entry for `hank/emisar-d4s` per emulator, each with its own artifact and job summary
+
 ### Requirement: Artifacts and job summary
 
 Each suite matrix entry SHALL upload its output directory as an artifact
@@ -107,7 +113,7 @@ suite's `summary.md` to the job summary.
 ### Requirement: Comparison job
 
 The workflow SHALL run `asil compare` for `fireflies/lume-x1/attiny1616`, for
-`hank/emisar-d3aa` and for `hank/emisar-d4k-3ch`, each as its own entry. A
+`hank/emisar-d3aa`, for `hank/emisar-d4k-3ch` and for `hank/emisar-d4s`, each as its own entry. A
 difference beyond the tolerances SHALL fail the workflow. The job SHALL
 upload the report and append its summary to the job summary, also on
 failure.
@@ -126,3 +132,8 @@ failure.
 
 - **WHEN** a commit changes an emulator's lock or patches so that the D4K's two emulators differ beyond the tolerance
 - **THEN** the D4K entry fails, and its summary names the scenario, the channel and both emulators
+
+#### Scenario: Emulators drift apart on the D4S
+
+- **WHEN** a commit makes the two emulators of the D4S differ beyond the tolerance
+- **THEN** the D4S entry fails, and the D4K entry still runs
