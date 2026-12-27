@@ -131,8 +131,8 @@ build of the same target.
 The build SHALL take the MCU from the target's own configuration. The MCU
 SHALL select the backend: the host build with that MCU's device header,
 register model and defines for the avr32dd20 and the attiny1616, the AVR
-emulator for the attiny1634. For the attiny1616 and the avr32dd20 the build
-SHALL also offer the AVR emulator, on request. The build record SHALL name the backend. A
+emulator simavr for the attiny1634. For all three the build SHALL also offer
+yasimavr, on request. The build record SHALL name the backend. A
 target whose MCU has no backend, or not the requested one, SHALL fail before
 compiling, naming the MCU.
 
@@ -181,3 +181,8 @@ compiling, naming the MCU.
 
 - **WHEN** the build runs for `hank/emisar-d3aa` without a backend and then with the AVR backend
 - **THEN** both executables exist side by side, the first is the host build, and each build record names its backend
+
+#### Scenario: Both emulators of the D4K
+
+- **WHEN** the build runs for `hank/emisar-d4k-3ch` without a backend and then with `yasimavr`
+- **THEN** both executables exist side by side, the first uses simavr, and each build record names its emulator
