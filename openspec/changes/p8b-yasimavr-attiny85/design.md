@@ -59,6 +59,13 @@ Read from the image's disassembly [probed]:
 | Clock | CLKPR with the CLKPCE unlock, 8, 4 and 2 MHz |
 | Vectors | PCINT0, ADC, WDT |
 
+Programs in `backend/attiny85/test/` (group 4, all pass in both emulators): timer 0
+`pwm`; ADC `adc`, `adcval`, `adcrate`; watchdog `wdt`, `wde`, `clkmany`, `reset`;
+sleep `sleep`, `deadsleep`; pin change `wake`, `pwmpin`; EEPROM `eeprom`; clock
+`clock`, `clkwdt`; instruction times and vectors `cycles`; everything without a
+model `refuse`; end of a run `crash`. No program: the D4S's fuses, which both
+backends set and the clock programs depend on.
+
 Not used: DIDR0, OSCCAL, PRR, SPM, USI, comparator. Fuses from
 `bin/flash-tiny85-fuses.sh`: 8 MHz, not divided.
 
@@ -101,6 +108,17 @@ Found by the probe, and to be corrected:
    `reset.c`, `wde.c`). A patch of 3 lines corrects it. So simavr's library gets
    three patches for this chip: 1, 4 and the ADC rule of D6. Boot and click need
    only the first, so the stop condition of D9 does not apply.
+
+5. **Free-running conversions fall behind the prescaler** [17.5]: 8 cycles in 1,000
+   conversions in the D4S, because each starts up to an instruction late. Found by
+   the comparison (group 6). A patch, `adc-running-prescaler`.
+6. **The watchdog loses up to 3 cycles at each clock change** [8.4: its oscillator
+   is its own], 2 us per tick in the firmware's delays. This is an error of our
+   program, not of simavr. Found by the comparison.
+
+5 and 6 hold for the attiny1634 as well. There they are left as they are, because
+correcting them changes all 12 D4K traces and one golden (`battcheck-3c`)
+[probed 2026-12-27]. The ADC rule of D6 changes none.
 
 ### D5. yasimavr: a description and two corrections
 
@@ -181,6 +199,14 @@ P8's late differences came from, so the scenarios are moved **before** the
 goldens: at least 4 ms from a tick in both emulators, and no ramp step in the tick
 that sees the press.
 
+**Correction (2026-12-27).** The change after the ticks at 8,328, 8,344 and 12,164 ms
+is no ramp step: it is the light going off because of that press, and without the
+press it does not come. Moving the press cannot part them. In exchange, 49 other
+button changes lay 3.97 ms from a tick, just below the 4 ms, and one off click in
+`battcheck-3c` met a blink. All 50 were moved by 4 ms. Now every change is at least
+4 ms from a tick in both emulators, and no level change that comes without the
+press falls into the tick that sees it.
+
 **No race in the watchdog sequence [probed].** An ADC interrupt between unlock and
 write could leave the reset enabled. 1,000 switch-on times, 1,664 CPU offsets and
 3,328 watchdog phases gave no reset: the sequence always starts just after an ADC
@@ -197,6 +223,11 @@ interrupt.
 | Test programs (C) | 250 |
 | Go tests | 400 |
 | **Sum** | **1,900** |
+
+**Counted on 2026-12-27**, added lines: simavr 319, yasimavr 839 (description 620,
+corrections and bench code 219), build, CLI, light model and manifest 174, C
+programs 478, Go tests 651; sum 2,461, 30 % above the plan. The limit for yasimavr
+holds.
 
 **Stop and ask** if any of this holds:
 

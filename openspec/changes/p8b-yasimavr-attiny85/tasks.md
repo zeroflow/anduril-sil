@@ -15,7 +15,7 @@ time; `/tmp` is RAM on this machine.
 
 ## 2. Shared test programs, run in simavr (avr-emulator-backend, D2, D6)
 
-- [ ] 2.1 Write the programs in `backend/attiny85/test/`, reusing those of the attiny1634: watchdog period in both directions, both watchdog modes, WDE after the unlock write, CLKPR with and without unlock, EEPROM above address 255 and write time, pin change wake with PWM on the port, sleep modes, PWM period. Verify that each names its value and chapter, and list simavr's gaps in the README.
+- [x] 2.1 Write the programs in `backend/attiny85/test/`, reusing those of the attiny1634: watchdog period in both directions, both watchdog modes, WDE after the unlock write, CLKPR with and without unlock, EEPROM above address 255 and write time, pin change wake with PWM on the port, sleep modes, PWM period. Verify that each names its value and chapter, and list simavr's gaps in the README.
 - [x] 2.2 Add the ADC programs: conversion rate, first conversion, conversion after a reference change, bandgap and temperature reading. Verify that the third fails in simavr as it is.
 - [x] 2.3 Check the attiny1634's datasheet for the rule of D6, then correct simavr. Verify that the program passes, and that all D4K traces equal 1.1. **Stop and ask** if the rule holds for the attiny1634 too. (It does; corrected for the attiny85 only, the question goes to the user: D6.)
 
@@ -29,28 +29,28 @@ time; `/tmp` is RAM on this machine.
 
 ## 4. Both emulators against the datasheet (avr-emulator-backend, D6)
 
-- [ ] 4.1 Run all shared programs in both. Verify that yasimavr passes all, and that simavr fails only in the listed gaps.
-- [ ] 4.2 Compare readings at 2.9, 3.3, 3.7 and 4.2 V, and at 25 and 60 °C. Verify "Same readings on the D4S".
-- [ ] 4.3 Go through D2 row by row. Verify that each has a program or a reason why not, noted in D2.
+- [x] 4.1 Run all shared programs in both. Verify that yasimavr passes all, and that simavr fails only in the listed gaps.
+- [x] 4.2 Compare readings at 2.9, 3.3, 3.7 and 4.2 V, and at 25 and 60 °C. Verify "Same readings on the D4S".
+- [x] 4.3 Go through D2 row by row. Verify that each has a program or a reason why not, noted in D2.
 
 ## 5. Plant and suite (plant-library, plant-model, sil-suite, bug-replays, D7, D8)
 
-- [ ] 5.1 Add the light model, every value without a source marked as an estimate. Verify the scenarios of "D4S light model" and "Protections act on the D4S plant".
-- [ ] 5.2 Add the manifest and ten scenarios, without goldens, with 3C in `ramp-stepped`. Verify that `asil check` passes in both emulators, without a known issue. If a check needs a longer settle time, measure the state, then stop and ask.
-- [ ] 5.3 Add the replay and the 16-bit canary. Verify "Replays on the attiny85" and "Overflow on the D4S" in both emulators.
-- [ ] 5.4 Run the process contract tests for the D4S in both emulators. Verify that all pass.
+- [x] 5.1 Add the light model, every value without a source marked as an estimate. Verify the scenarios of "D4S light model" and "Protections act on the D4S plant".
+- [x] 5.2 Add the manifest and ten scenarios, without goldens, with 3C in `ramp-stepped`. Verify that `asil check` passes in both emulators, without a known issue. If a check needs a longer settle time, measure the state, then stop and ask.
+- [x] 5.3 Add the replay and the 16-bit canary. Verify "Replays on the attiny85" and "Overflow on the D4S" in both emulators.
+- [x] 5.4 Run the process contract tests for the D4S in both emulators. Verify that all pass.
 
 ## 6. Cross-check, then goldens (backend-comparison, sil-suite)
 
-- [ ] 6.1 List the distance of every press from the ticks and ramp steps in both emulators. Move presses by the rule of D8. Verify with a repeated list.
-- [ ] 6.2 Compare all ten scenarios with the D4K's limits. Verify "D4S on the lock commit". If other limits are needed, stop and ask.
-- [ ] 6.3 Settle each difference above 1 ms by a source outside both emulators, and correct the wrong one with a patch and a program. Record whether the comparison or a program found it (D12). If a case has no source, stop and ask.
+- [x] 6.1 List the distance of every press from the ticks and ramp steps in both emulators. Move presses by the rule of D8. Verify with a repeated list.
+- [x] 6.2 Compare all ten scenarios with the D4K's limits. Verify "D4S on the lock commit". If other limits are needed, stop and ask.
+- [x] 6.3 Settle each difference above 1 ms by a source outside both emulators, and correct the wrong one with a patch and a program. Record whether the comparison or a program found it (D12). If a case has no source, stop and ask.
 - [ ] 6.4 **[user OK]** Present the eight goldens as a table: scenario, levels, key times, corrections that shape them. After approval record them once. Verify that a second `asil check` passes without an update.
-- [ ] 6.5 Prove that the comparison finds errors. Verify that it fails without the watchdog patch and without `adc-conversion-time`; note what it does not notice, with the program that does.
+- [x] 6.5 Prove that the comparison finds errors. Verify that it fails without the watchdog patch and without `adc-conversion-time`; note what it does not notice, with the program that does.
 
 ## 7. CI and documents (sil-ci, D11)
 
-- [ ] 7.1 Add two `sil` entries and one `compare` entry, and name the e2e tests by the rule of the split jobs. Verify with a YAML lint and that each test runs in exactly one of `make e2e-golden` and `make e2e-rest`.
+- [x] 7.1 Add two `sil` entries and one `compare` entry, and name the e2e tests by the rule of the split jobs. Verify with a YAML lint and that each test runs in exactly one of `make e2e-golden` and `make e2e-rest`.
 - [ ] 7.2 Measure all new parts in a clean container with 4 CPUs. Verify the budget of D11 for `test`; if it is exceeded, stop and ask.
 - [ ] 7.3 Update README (phases, targets, gaps, open points), `plant/README.md` and the Prerequisites. Verify that every command shown there runs.
 
