@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/zeroflow/anduril-sil/internal/compare"
 	"github.com/zeroflow/anduril-sil/internal/fwtest"
@@ -342,7 +343,8 @@ for n, p in d.peripherals.items():
 
 // "Suite in yasimavr" (D11: here instead of a sixth entry of the CI matrix).
 func TestD4KSuiteYasimavr(t *testing.T) {
-	v := Asil(t, 0, "check", "--target", d4k, "--backend", "yasimavr", "--out", filepath.Join(t.TempDir(), "out"))
+	// the whole suite in one call: about 110 s here, over 3 minutes on GitHub's runners
+	v := asilWithin(t, 10*time.Minute, 0, "check", "--target", d4k, "--backend", "yasimavr", "--out", filepath.Join(t.TempDir(), "out"))
 	c, _ := v["counts"].(obj)
 	if c["failed"] != 0.0 || c["known"] != 1.0 || c["passed"].(float64) < 40 {
 		t.Errorf("verdict %v, want no failure and one known issue", c)

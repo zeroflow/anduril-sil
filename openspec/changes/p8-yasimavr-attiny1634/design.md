@@ -440,6 +440,11 @@ decision. New e2e tests follow the naming rule of the split jobs: names that end
 in `Goldens` or `Compare` run in `e2e-golden`, all others in `test`. The cached
 yasimavr build serves all chips.
 
+That test runs the whole suite in one `asil check` call. It takes about 110 s
+locally and was still running after 3 minutes on GitHub's runner, where the
+helper's limit for every call ended it (run 52105319058). This one call may take 10
+minutes; the limit of the other calls and all assertions are unchanged.
+
 ### D12. Upstream drafts
 
 Patches from 0014 on, each building and passing yasimavr's own tests: SEI,
