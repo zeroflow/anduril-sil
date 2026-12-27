@@ -230,6 +230,16 @@ func TestD4KImage(t *testing.T) {
 			t.Errorf("build record lacks %q:\n%s", want, rec)
 		}
 	}
+	// "Same image in both emulators"
+	image := func(rec []byte) string {
+		_, v, _ := strings.Cut(string(rec), "\nimage ")
+		v, _, _ = strings.Cut(v, "\n")
+		return v
+	}
+	other, _ := os.ReadFile(filepath.Join(filepath.Dir(fwtest.Firmware(t, d4ky, false)), "build-record.txt"))
+	if a, b := image(rec), image(other); a == "" || a != b {
+		t.Errorf("image %q in simavr, %q in yasimavr", a, b)
+	}
 }
 
 // What the backend does not have is refused, not ignored.
@@ -240,7 +250,14 @@ func TestD4KRefused(t *testing.T) {
 	if _, se, err := buildFW(t, "sofirn/blf-lt1"); err == nil || !strings.Contains(se, "attiny85") {
 		t.Errorf("attiny85 target: %v, %q", err, se)
 	}
-	refusesOptions(t, fwtest.Firmware(t, d4k, false))
+	inBothFw(t, refusesOptions)
+}
+
+// inBothFw runs a test on the D4K's image in both emulators.
+func inBothFw(t *testing.T, f func(t *testing.T, fw string)) {
+	for _, n := range []struct{ name, fw string }{{"simavr", d4k}, {"yasimavr", d4ky}} {
+		t.Run(n.name, func(t *testing.T) { f(t, fwtest.Firmware(t, n.fw, false)) })
+	}
 }
 
 // refusesOptions: an emulated firmware names the option it cannot honour.
@@ -258,8 +275,9 @@ func refusesOptions(t *testing.T, fw string) {
 }
 
 // "Run a scenario", "State names", "Grant size", and two equal runs.
-func TestD4KClick(t *testing.T) {
-	fw := fwtest.Firmware(t, d4k, false)
+func TestD4KClick(t *testing.T) { inBothFw(t, d4KClick) }
+
+func d4KClick(t *testing.T, fw string) {
 	sc := presses(12000, 6000, 100, 1900, 100)
 	r := exe(t, fw, sc, scenario.Options{})
 	if r.end.Reason != "bye" || r.end.Status != 0 {
@@ -291,8 +309,14 @@ func TestD4KClick(t *testing.T) {
 
 // "Instance".
 func TestD4KInstance(t *testing.T) {
+	for _, be := range []string{"simavr", "yasimavr"} {
+		t.Run(be, func(t *testing.T) { d4kInstance(t, be) })
+	}
+}
+
+func d4kInstance(t *testing.T, backend string) {
 	isolateAsil(t)
-	Up(t, "a", "--manual", "--target", d4k, "--plant", "none")
+	Up(t, "a", "--manual", "--target", d4k, "--backend", backend, "--plant", "none")
 	Asil(t, 0, "step", "6s", "-i", "a")
 	Asil(t, 0, "press", "1C", "-i", "a")
 	Asil(t, 0, "step", "1s", "-i", "a")
@@ -310,8 +334,9 @@ func TestD4KInstance(t *testing.T) {
 
 // "Configuration survives": 10H leaves the Simple UI. 5C from off starts
 // momentary mode in the Advanced UI only, here after a restart.
-func TestD4KEEPROM(t *testing.T) {
-	fw := fwtest.Firmware(t, d4k, false)
+func TestD4KEEPROM(t *testing.T) { inBothFw(t, d4KEEPROM) }
+
+func d4KEEPROM(t *testing.T, fw string) {
 	ee := filepath.Join(t.TempDir(), "ee")
 	momentary := func(r run) bool {
 		return slices.ContainsFunc(r.lines, func(l scenario.Line) bool { return l.S == "momentary_state" })
@@ -331,8 +356,9 @@ func TestD4KEEPROM(t *testing.T) {
 
 // "Battery readings", "Temperature readings", also with the firmware asleep
 // between its measurements.
-func TestD4KReadings(t *testing.T) {
-	fw := fwtest.Firmware(t, d4k, false)
+func TestD4KReadings(t *testing.T) { inBothFw(t, d4KReadings) }
+
+func d4KReadings(t *testing.T, fw string) {
 	for _, v := range []float64{2.8, 2.9, 3.3, 3.7, 4.2} {
 		sc := presses(4000, 0)
 		sc.Initial[0].V = v
@@ -351,8 +377,9 @@ func TestD4KReadings(t *testing.T) {
 }
 
 // Seeded noise, as in the host runtime.
-func TestD4KNoise(t *testing.T) {
-	fw := fwtest.Firmware(t, d4k, false)
+func TestD4KNoise(t *testing.T) { inBothFw(t, d4KNoise) }
+
+func d4KNoise(t *testing.T, fw string) {
 	with := func(sigma, seed float64) []byte {
 		sc := presses(10000, 3000, clicks(4)...)
 		sc.Env = &scenario.EnvBlock{ADCNoiseLSB: sigma, Seed: seed}

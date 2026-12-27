@@ -5,8 +5,11 @@ package e2e
 import (
 	"math"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -140,8 +143,8 @@ func overflowEvery(t *testing.T, r run, prog string) {
 // A write of 0 to TCNT0 in phase-correct PWM. OPEN: the datasheet calls BOTTOM
 // the moment when the counter "becomes 0x00" (table 11-1) and sets TOV0 "each
 // time the counter reaches BOTTOM" (11.7.4), but it names writes only for the
-// compare match (11.5.2). Both emulators follow the wording, a flag with the
-// next timer clock; nobody has measured it on a chip.
+// compare match (11.5.2). Both emulators follow the wording (the user's
+// decision), a flag with the next timer clock; nobody has measured it on a chip.
 func TestAVRTCNT0Write(t *testing.T) {
 	inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {
 		vs := classicResults(prog("tcnt0", 20, scenario.Options{}))
@@ -150,6 +153,13 @@ func TestAVRTCNT0Write(t *testing.T) {
 		}
 		for i, name := range []string{"0 while counting up", "0 while counting down", "100 while counting up"} {
 			t.Logf("write of %s, at %d: TOV0 after %d clocks, the next one after %d more", name, vs[3*i], vs[3*i+1], vs[3*i+2])
+			first := []int{16, 16, 510 - 100}[i] // the loop sees the flag up to 16 clocks late
+			if d := vs[3*i+1] - first; d < -16 || d > 16 {
+				t.Errorf("tcnt0.c: write of %s: TOV0 after %d clocks, want about %d", name, vs[3*i+1], first)
+			}
+			if d := vs[3*i+2] - 510; d < -8 || d > 8 {
+				t.Errorf("tcnt0.c: write of %s: the next TOV0 after %d clocks, want 510", name, vs[3*i+2])
+			}
 		}
 	})
 }
@@ -261,6 +271,78 @@ func TestAVREEPROM(t *testing.T) {
 			}
 		}
 	})
+}
+
+// "Chip description": memories, signature, pins, vectors and every register
+// of the model against avr-libc's iotn1634.h.
+func TestAVRDescription(t *testing.T) {
+	dir := filepath.Dir(fwtest.Firmware(t, d4ky, false))
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(fwtest.Firmware(t, d4k, false)), "iotn1634.h"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	num := func(s string) int64 { n, _ := strconv.ParseInt(strings.Trim(s, "()"), 0, 64); return n }
+	want := map[string]int64{}
+	define := regexp.MustCompile(`(?m)^#define\s+(\w+)\s+(?:_SFR_(IO|MEM)(?:8|16)\()?(\(?0x[0-9A-Fa-f]+|\(?[0-9]+)\)?`)
+	for _, m := range define.FindAllStringSubmatch(string(b), -1) {
+		v := num(m[3])
+		if m[2] == "MEM" {
+			v -= 0x20 // counted from I/O register 0
+		}
+		want[m[1]] = v
+	}
+	script := filepath.Join(t.TempDir(), "describe.py")
+	if err := os.WriteFile(script, []byte(`
+import re
+from yasimavr.device_library.descriptors import DeviceDescriptor
+d = DeviceDescriptor.create_from_model('attiny1634')
+s = d.mem.data_segments
+print('RAMSTART', s['ram'].start); print('RAMEND', s['ram'].end)
+for i, b in enumerate(d.device_signature): print('SIGNATURE_%d' % i, b)
+for p in d.pins: print(p, p[2])
+for i, v in enumerate(d.interrupt_map.vectors[1:], 1): print(v + '_vect_num', i)
+for n, p in d.peripherals.items():
+    for r in p.class_descriptor.registers:
+        c = r
+        if n[:4] == 'PORT': c = r + n[4]
+        elif n[:2] == 'TC' and r not in ('TIMSK', 'TIFR'): c = re.sub('^(TCCR|TCNT|OCR|ICR)', r'\g<1>' + n[2], r)
+        print(c, p.reg_address(r))
+`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, err := exec.Command(filepath.Join(dir, "emulator", "bin", "python"), "-I", script).CombinedOutput()
+	if err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	n := 0
+	for _, l := range lines(strings.TrimSpace(string(out))) {
+		k, v, _ := strings.Cut(l, " ")
+		w, ok := want[k]
+		if len(k) == 3 && k[0] == 'P' {
+			w, ok = want["PORT"+k[1:]] // the bit of the pin
+		}
+		if !ok && k == "SP" {
+			w, ok = 0x3d, true // in common.h
+		} else if !ok && (k == "SPL" || k == "SPH" || k == "SREG") {
+			w, ok = map[string]int64{"SPL": 0x3d, "SPH": 0x3e, "SREG": 0x3f}[k], true
+		}
+		if !ok || w != num(v) {
+			t.Errorf("%s is %s in the model, %d (%v) in iotn1634.h", k, v, w, ok)
+		}
+		n++
+	}
+	if n < 27+18+3+60 {
+		t.Errorf("compared %d values", n)
+	}
+}
+
+// "Suite in yasimavr" (D11: here instead of a sixth entry of the CI matrix).
+func TestD4KSuiteYasimavr(t *testing.T) {
+	v := Asil(t, 0, "check", "--target", d4k, "--backend", "yasimavr", "--out", filepath.Join(t.TempDir(), "out"))
+	c, _ := v["counts"].(obj)
+	if c["failed"] != 0.0 || c["known"] != 1.0 || c["passed"].(float64) < 40 {
+		t.Errorf("verdict %v, want no failure and one known issue", c)
+	}
 }
 
 // "Unmodelled features of the attiny1634": yasimavr only.
