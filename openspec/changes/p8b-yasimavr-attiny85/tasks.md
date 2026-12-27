@@ -45,24 +45,24 @@ time; `/tmp` is RAM on this machine.
 - [x] 6.1 List the distance of every press from the ticks and ramp steps in both emulators. Move presses by the rule of D8. Verify with a repeated list.
 - [x] 6.2 Compare all ten scenarios with the D4K's limits. Verify "D4S on the lock commit". If other limits are needed, stop and ask.
 - [x] 6.3 Settle each difference above 1 ms by a source outside both emulators, and correct the wrong one with a patch and a program. Record whether the comparison or a program found it (D12). If a case has no source, stop and ask.
-- [ ] 6.4 **[user OK]** Present the eight goldens as a table: scenario, levels, key times, corrections that shape them. After approval record them once. Verify that a second `asil check` passes without an update.
+- [x] 6.4 **[user OK]** Present the eight goldens as a table: scenario, levels, key times, corrections that shape them. After approval record them once. Verify that a second `asil check` passes without an update.
 - [x] 6.5 Prove that the comparison finds errors. Verify that it fails without the watchdog patch and without `adc-conversion-time`; note what it does not notice, with the program that does.
 
 ## 7. CI and documents (sil-ci, D11)
 
 - [x] 7.1 Add two `sil` entries and one `compare` entry, and name the e2e tests by the rule of the split jobs. Verify with a YAML lint and that each test runs in exactly one of `make e2e-golden` and `make e2e-rest`.
-- [ ] 7.2 Measure all new parts in a clean container with 4 CPUs. Verify the budget of D11 for `test`; if it is exceeded, stop and ask.
-- [ ] 7.3 Update README (phases, targets, gaps, open points), `plant/README.md` and the Prerequisites. Verify that every command shown there runs.
+- [x] 7.2 Measure all new parts in a clean container with 4 CPUs. Verify the budget of D11 for `test`; if it is exceeded, stop and ask.
+- [x] 7.3 Update README (phases, targets, gaps, open points), `plant/README.md` and the Prerequisites. Verify that every command shown there runs.
 
 ## 8. Basis for the decision on simavr (D12)
 
-- [ ] 8.1 Fill S1 to S6 in the design. Verify that each row names the command or run it comes from.
-- [ ] 8.2 **Stop and ask:** present the numbers with a recommendation by the rule of D12, and record the user's decision in the design. Verify that nothing of simavr was removed; a removal is a change of its own.
+- [x] 8.1 Fill S1 to S6 in the design. Verify that each row names the command or run it comes from.
+- [x] 8.2 **Stop and ask:** present the numbers with a recommendation by the rule of D12, and record the user's decision in the design. Verify that nothing of simavr was removed; a removal is a change of its own. **Outcome 2026-12-27:** the user keeps both for now; the decision itself is a follow-up of its own (design, Open Questions).
 
 ## 9. Finish
 
-- [ ] 9.1 Run all checks, comparisons and tests. Verify that D4K, D3AA and X4 traces equal 1.1, and that `openspec validate p8b-yasimavr-attiny85 --strict` passes.
-- [ ] 9.2 Remove leftovers under `build/`. Verify that `git status` is clean.
+- [x] 9.1 Run all checks, comparisons and tests. Verify that D4K, D3AA and X4 traces equal 1.1, and that `openspec validate p8b-yasimavr-attiny85 --strict` passes.
+- [x] 9.2 Remove leftovers under `build/`. Verify that `git status` is clean.
 - [ ] 9.3 **[user OK]** Push the branch and open the PR to `claude/main`. Verify that CI is green, and note the time of `test` cold and warm against D11.
 
 ## Workflow follow-up

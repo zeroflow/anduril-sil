@@ -257,7 +257,13 @@ D4K's.
 
 The D4S suite in yasimavr is a matrix entry and not an e2e test, unlike the D4K's.
 `test` is at 9 min, 13 with a cold cache, of 20. New yasimavr patches make the
-cache cold once. **Stop and ask** if `test` exceeds 15 min cold or grows by more
+cache cold once.
+
+**Measured 2026-12-27** in the container: new tests in `test` 11 s warm, 71 s with
+their firmware to build (budget 90 s); `TestD4SGoldens` 12 s, `TestD4SCompare` 24 s;
+suites and comparison as in D12, S5.
+
+**Stop and ask** if `test` exceeds 15 min cold or grows by more
 than 90 s warm. The proposal is then to move the D4K suite in yasimavr to the
 matrix as well, which frees over 3 min.
 
@@ -283,6 +289,32 @@ comparison after the emulator had passed all shared programs.
 - S1 is 0 and S6 is not met: propose to drop simavr, in a change of its own.
 - S4 is not met: no recommendation until each difference has a cause.
 
+**Filled on 2026-12-27.** "Container" is a clean ubuntu:26.04 with 4 CPUs.
+
+| | Result | From |
+|---|---|---|
+| S1 | **0.** The comparison found no error in yasimavr that the programs had missed | group 6, `asil compare --target hank/emisar-d4s` |
+| S2 | 2, both on simavr's side: the ADC falls behind its prescaler (simavr itself), the watchdog loses cycles at clock changes (our `main.c`). Both hold for the D4K as well | group 6, D4; `adcrate.c`, `clkmany.c` |
+| S3 | 1: 25 ADC clocks after a change of the reference | datasheet 17.13.1, `adc.c` |
+| S4 | met: D4S 10 of 10, D4K 12 of 12, none listed; at most 0 % (D4S) and 13 % (D4K) of the tolerance used | `asil compare` of both targets |
+| S5 | D4S suite 59 s in simavr, 101 s in yasimavr, comparison 20 s, each with its image build; yasimavr's own build 80 s without the cache. In CI: see D11 | container |
+| S6 | 319 new lines in `backend/simavr` (81 removed), 142 of them in 4 patches: **not met**, the limit is 300. In all, simavr has 771 lines and 9 patches (277 lines), yasimavr 1,006 lines and 28 patches (5,662 lines) | `git diff --shortstat origin/main -- backend/simavr`, `wc -l` |
+
+**What the rule says:** S1 is 0 and S6 is not met, so it proposes to drop simavr,
+in a change of its own. It is close: S6 fails by 19 lines, and with 281 lines the
+rule would keep simavr for the comparison. What the rule does not count:
+
+- P8 found one late error in yasimavr, which had also moved an X4 golden. So it is
+  one late yasimavr error in two chips.
+- Dropping simavr moves the goldens of the D4K and the D4S to yasimavr. They must
+  be recorded again, and both suites take about 1.7 times as long.
+- The two drifts exist on simavr's side only. If simavr goes, the D4K needs no
+  correction for them.
+
+**Open, decided by nobody yet.** On 2026-12-27 the user kept both emulators for now.
+The decision is a follow-up of its own (`Open Questions`) and does not hold this
+change open. Nothing of simavr was removed.
+
 ## Decisions of the user
 
 **Decided 2026-12-27.** The user approved the plan with all recommendations:
@@ -298,8 +330,9 @@ comparison after the emulator had passed all shared programs.
 | D4S suite in yasimavr | an entry of its own in the CI matrix, D11 |
 | Rule for the later decision on simavr | D12 |
 
-**Not approved, to be asked each time:** recording goldens, pushing, the PR, the
-merge.
+**Approved 2026-12-27, after the cross-check:** the eight goldens as reported; push,
+PR and merge on green CI; the 25-clock rule and both drifts for the D4K later, as a
+change of its own.
 
 ## Risks / Trade-offs
 
@@ -323,5 +356,8 @@ if yasimavr stops at D9.
 
 ## Open Questions
 
+- **Does simavr stay?** The numbers and the rule's proposal are in D12. It is best
+  decided before the D4K's timing change, because two of its three corrections
+  concern simavr only.
 - 13 or 13.5 clocks per free-running conversion (D6): only a chip can tell. The
   difference is 8 us per conversion at 8 MHz.
