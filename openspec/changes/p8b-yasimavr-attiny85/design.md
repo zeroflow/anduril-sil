@@ -95,8 +95,12 @@ Found by the probe, and to be corrected:
    set the external value of the pin. No patch to simavr.
 3. **CLKPR unlock write (0x80)** must not count as prescaler 0 [6.5.2].
 
-**Known gap [read]:** the unlock write of WDCE and WDE does not set WDE in simavr.
-The D4S does not depend on it; the shared programs watch it.
+4. **WDCE and WDE in one write also set WDE and WDIE** [8.4.1.1, 8.5.2]; simavr sets
+   only WDCE. The plan took this for a gap without effect. It is not: Anduril's
+   `reboot()` writes 0xD8 once, and in simavr the chip never reset (2026-12-27,
+   `reset.c`, `wde.c`). A patch of 3 lines corrects it. So simavr's library gets
+   three patches for this chip: 1, 4 and the ADC rule of D6. Boot and click need
+   only the first, so the stop condition of D9 does not apply.
 
 ### D5. yasimavr: a description and two corrections
 
@@ -121,9 +125,15 @@ With the rule added to simavr, all 12 D4S traces change, for the first time at
 0.401 s, by up to 1.4 ms; every check still passes. One scenario
 (`battcheck-3c`) also gets other values on `reg.clkpr` [probed].
 
-**Decision:** correct it in both emulators, before any golden. If the attiny1634's
-datasheet has the same rule, the D4K is affected too: then stop and ask, and
-until the answer the correction applies to the attiny85 only.
+**Decision:** correct it in both emulators, before any golden.
+
+**The attiny1634 has the same rule** (checked 2026-12-27, Atmel-8303H, 19.13.1:
+"when these bits are changed, the next conversion will take 25 ADC clock cycles").
+**The D4K never triggers it [read]:** its firmware measures the battery on a
+divider (ADMUX 0x86) and the temperature (0x8E), both against 1.1 V, so the
+reference bits stay the same. The correction is therefore a setting per chip that
+only the attiny85 has. The attiny1634's models stay as they are until the user
+decides (reported as open).
 
 **Open in the datasheet:** table 17-1 gives 13.5 clocks for auto-triggered
 conversions, the text 13. Both emulators use 13, as in P8.

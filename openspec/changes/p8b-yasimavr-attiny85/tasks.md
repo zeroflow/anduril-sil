@@ -8,10 +8,10 @@ time; `/tmp` is RAM on this machine.
 ## 1. Feasibility gate in simavr (host-firmware-build, asil-cli, D1, D4)
 
 - [ ] 1.1 Save verdicts and traces of `asil check` for all targets and backends, and all `asil compare` reports, as the reference in `build/`. Verify that a second run is identical.
-- [ ] 1.2 Build exactly the target asked for. Verify the scenario "Name that other lights share" with a test, and that the image hashes of D4K, D3AA and X4 equal 1.1.
+- [x] 1.2 Build exactly the target asked for. Verify the scenario "Name that other lights share" with a test, and that the image hashes of D4K, D3AA and X4 equal 1.1.
 - [ ] 1.3 Add the attiny85 to the simavr program (chip table, 512 bytes of EEPROM, sleep bits, battery by VCC, clock unlock), to `boards.def`, `build-fw.sh` and the build record. Verify the scenarios of "Backend selection", and that all D4K traces equal 1.1.
-- [ ] 1.4 Correct the watchdog period in a simavr patch, and the button on a PWM port in our program. Verify each with a test that fails without it.
-- [ ] 1.5 Boot the unmodified image. Verify boot blink, 16 ms and 128 ms ticks, click, ramp, state readout, and that the image equals Anduril's own build. If a stop condition of D9 holds, stop and ask.
+- [x] 1.4 Correct the watchdog period in a simavr patch, and the button on a PWM port in our program. Verify each with a test that fails without it.
+- [x] 1.5 Boot the unmodified image. Verify boot blink, 16 ms and 128 ms ticks, click, ramp, state readout, and that the image equals Anduril's own build. If a stop condition of D9 holds, stop and ask.
 
 ## 2. Shared test programs, run in simavr (avr-emulator-backend, D2, D6)
 

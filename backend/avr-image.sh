@@ -11,9 +11,11 @@
 # (default anduril-build:latest).
 AVR_IMAGE="${AVR_IMAGE:-anduril-build:latest}"
 
-# an EXTRA for avr_image: copies avr-libc's iotn1634.h, the register header of
-# the attiny1634, to $OUT (the other chips have theirs in a device pack)
-HEADER_TINY1634='echo "#include <avr/io.h>" | avr-gcc -mmcu=attiny1634 -M -E - | tr " \\\\" "\n\n" | grep "/iotn1634.h$" | head -1 | xargs -I{} cp {} iotn1634.h'
+# an EXTRA for avr_image: copies avr-libc's register headers of the attiny1634
+# and the attiny85 to $OUT (the other chips have theirs in a device pack)
+HEADERS_CLASSIC='for n in 1634 85; do
+echo "#include <avr/io.h>" | avr-gcc -mmcu=attiny$n -M -E - | tr " \\\\" "\n\n" | grep "/iotn$n.h$" | head -1 | xargs -I{} cp {} iotn$n.h
+done'
 
 # runs a shell script in $OUT, which is all it can see in docker
 avr() {
@@ -45,10 +47,18 @@ $extra"
         avr "avr-gcc -mmcu=$mcu $dfp -DF_CPU=${f_cpu}UL -Os -Wall -std=gnu99 -o avr.elf test.c
 $extract" > "$OUT/avr-build.log" 2>&1 || { tail -20 "$OUT/avr-build.log" >&2; die "AVR build of $target failed"; }
     else
-        avr "(cd src && ./make $target)
+        # by the path of its anduril.h: ./make NAME builds every light whose
+        # name contains NAME, and the last one would stay in anduril.elf
+        [ -f "$OUT/src/hw/$target/anduril.h" ] || die "no target $target (no hw/$target/anduril.h)"
+        avr "(cd src && ./make hw/$target/anduril.h)
 cp src/ui/anduril/anduril.elf avr.elf
 $extract" > "$OUT/avr-build.log" 2>&1 || { tail -20 "$OUT/avr-build.log" >&2; die "AVR build of $target failed"; }
     fi
     [ -s "$OUT/avr.bin" ] || die "the AVR build of $target left no image (log: $OUT/avr-build.log)"
-    case "$extra" in *iotn1634.h*) [ -s "$OUT/iotn1634.h" ] || die "the AVR toolchain has no iotn1634.h (log: $OUT/avr-build.log)" ;; esac
+    # avr-gcc names the chip in a note of the ELF file
+    grep -aq "deviceinfo" "$OUT/avr.elf" && grep -aqw "$mcu" "$OUT/avr.elf" \
+        || die "the AVR build of $target gave an image for another chip than $mcu (log: $OUT/avr-build.log)"
+    if [ "$extra" = "$HEADERS_CLASSIC" ]; then
+        for t in iotn1634.h iotn85.h; do [ -s "$OUT/$t" ] || die "the AVR toolchain has no $t (log: $OUT/avr-build.log)"; done
+    fi
 }
