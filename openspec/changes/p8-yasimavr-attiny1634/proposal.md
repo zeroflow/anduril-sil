@@ -28,8 +28,12 @@ A throwaway probe while planning showed that the comparison pays off at once:
 - **`asil compare` takes any two backends of a target.** For the D4K it
   compares the two emulators, with tighter limits than host against AVR.
 - **The same test programs on both emulators,** each with the datasheet's value.
-- **simavr's watchdog error corrected** with a third patch. **D4K goldens
-  change**, after the user's OK.
+- **simavr's watchdog error corrected** with a third patch, and two more that
+  the comparison asked for: TOV0 after a write of 0 to TCNT0, and the time an
+  EEPROM write takes. **D4K goldens change**, after the user's OK, also because
+  presses move off the firmware's ticks.
+- **One X4 golden changes**: yasimavr's timer queue was out of order after a clock
+  change.
 - **3C from off in the Simple UI** measured on both emulators over a range of
   click timings.
 - **A decision report** against fixed criteria. The decision is the user's.
@@ -59,7 +63,8 @@ None.
   `internal/cli`, `internal/suite`, `suite/hank/emisar-d4k-3ch/`, e2e tests,
   the workflow, README, `docs/`.
 - **Fork:** no change and no push. The D4K's board data stays in this repo.
-- **Results that change:** D4K goldens with sleep. X4 and D3AA must not change.
+- **Results that change:** the D4K goldens, and one X4 golden
+  (`golden-avr/aux-config-7c`, 31 ms). Nothing else of the X4 and the D3AA.
 - **No new dependencies.** About 1,800 lines of new code.
 - **Out of scope:** removing simavr; the attiny85, which becomes a change of its
   own (`p8b-yasimavr-attiny85`, prepared in the design, D10); a host build for

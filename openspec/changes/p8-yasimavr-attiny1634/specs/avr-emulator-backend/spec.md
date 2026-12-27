@@ -91,14 +91,26 @@ a clock change at the write of CLKPR.
 #### Scenario: EEPROM write
 
 - **WHEN** the firmware writes one EEPROM byte with erase and write
-- **THEN** the busy bit stays set for 3.4 ms
+- **THEN** the busy bit stays set for 3.4 ms, in simavr and in yasimavr
+
+#### Scenario: Write of 0 to TCNT0
+
+- **WHEN** a test program writes 0 to TCNT0 in phase-correct PWM, once while the counter counts up and once while it counts down
+- **THEN** in both emulators TOV0 is set with the next timer clock, and again one period later, and the README lists this as read from the datasheet's wording and not confirmed on a chip
+
+#### Scenario: Watchdog across a clock change
+
+- **WHEN** a test program changes the CPU clock after each watchdog interrupt
+- **THEN** in both emulators the interrupts keep coming every 16 ms
 
 ### Requirement: Test programs shared by both emulators
 
 A set of small programs for the attiny1634 SHALL run in simavr and in yasimavr.
 Each program SHALL have one expected value with its datasheet or instruction
 manual chapter, and each emulator SHALL be checked against that value, not
-against the other emulator.
+against the other emulator. An error of simavr that no light depends on MAY stay
+as a known gap: the README SHALL list it, and the test SHALL fail when it is
+gone. yasimavr SHALL have none.
 
 #### Scenario: One emulator is wrong
 
@@ -138,6 +150,11 @@ unlock sequence.
 
 - **WHEN** a test program writes CLKPR without writing CCP first
 - **THEN** the run ends as a crash, and the message names CLKPR
+
+#### Scenario: Self-programming and external timer clock
+
+- **WHEN** a test program writes SPMCSR, or selects an external clock for timer 0 or timer 1
+- **THEN** the run ends as a crash, and the message names SPMCSR, TCCR0B or TCCR1B
 
 #### Scenario: The D4K stays inside the model
 

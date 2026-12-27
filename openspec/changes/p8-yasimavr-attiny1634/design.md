@@ -335,6 +335,18 @@ battery check began, and never without it. That is the mechanism P5
 described. The P5 note says "at all 8 click speeds tried"; with these speeds that is not
 so, and task 6.1 clears it up.
 
+**Result (6.1, 6.2), 8 timings with 16 start times each, both emulators:**
+
+| Press / period | Aborts, simavr and yasimavr | Fade-out when battery check begins |
+|---|---|---|
+| 40/90, 60/120, 60/150, 80/160 ms | 16 of 16 each | still running |
+| 50/100, 100/200, 100/250, 130/260 ms | none | over |
+
+The emulators agree in all 128 pairs. An abort comes 28 ms (simavr) or 31 ms
+(yasimavr) after battery check begins. With P5's correction in the firmware (a
+patched copy, not the fork) no run aborts. Written up in
+`docs/spikes/avr-emulator.md`; the upstream draft is in `docs/upstream/README.md`.
+
 Two independently written emulators agree, so an emulator error is an unlikely
 cause. It points to a **race in the firmware that depends on the click
 rhythm**. yasimavr can settle that much. It cannot say how often a real light does it:
@@ -429,6 +441,12 @@ fields, attiny84 description, attiny1634. yasimavr's test
 `test_avr_watchdog_interrupt` expects fault 5 [read] and is changed with it. The
 ATmega328 datasheet must be checked first, since the test runs on that chip. The
 simavr watchdog patch gets a draft beside the two existing ones.
+
+**At the end:** 0014 to 0025, twelve patches: also the pin change enable bit
+(0022) and the timer queue after a clock change (0025). The ATmega328P datasheet
+says the same about WDIE as the ATtiny1634's (11.9.2: it is cleared only with
+WDE set), so the test was wrong. simavr gets three drafts more: watchdog, EEPROM
+time and TCNT0.
 
 ## Open decisions for the user
 

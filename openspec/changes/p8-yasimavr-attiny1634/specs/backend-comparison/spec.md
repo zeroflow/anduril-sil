@@ -7,11 +7,19 @@
 Between two emulators, which run the same instructions, the two times of a
 change SHALL differ by at most 5 ms plus 1 % of the time the CPU was awake since
 the last button change. The other rules of the time tolerance SHALL stay the same.
+An error of one emulator that is known to pass these limits SHALL be listed in
+the README with the test program that finds it.
 
 #### Scenario: Standby tick wrong in one emulator
 
 - **WHEN** the D4K is compared with simavr's watchdog patch removed
 - **THEN** the comparison fails and names a scenario with sleep
+
+#### Scenario: Error below the limits
+
+- **GIVEN** simavr without its patch for a write of 0 to TCNT0, which the comparison does not notice
+- **WHEN** the test programs run
+- **THEN** the TCNT0 program fails for simavr and names both times
 
 #### Scenario: Slow drift
 
