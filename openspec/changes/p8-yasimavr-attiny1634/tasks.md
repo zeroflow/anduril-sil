@@ -16,17 +16,17 @@ explicit approval.
 
 - [x] 2.1 Describe the attiny1634: memories, vectors, pins, sleep masks, fuses, reused peripherals. Verify "Chip description" with a unit test against avr-libc's `iotn1634.h`.
 - [x] 2.2 Correct the core in two patches: SEI for all chips; interrupt entry and RCALL for the classic core. Verify "Instruction timing of the classic AVR core", and that all X4 and D3AA traces equal 1.1. If one changes, stop and ask.
-- [ ] 2.3 Correct interrupt controller, watchdog, ADC and clock (faults 1 to 6), and add the pull-up registers (fault 10). Verify each with a test program that fails without its patch.
+- [x] 2.3 Correct interrupt controller, watchdog, ADC and clock (faults 1 to 6), and add the pull-up registers (fault 10). Verify each with a test program that fails without its patch.
 - [x] 2.4 Run the unmodified D4K image in the bench. Verify the tick of 16 ms awake and 128 ms in standby, the boot blink, a click, and that the image equals the one in simavr.
 - [x] 2.5 Count the new lines per block against D2. If a stop condition of D9 holds, stop and ask; otherwise note the numbers in D2 and go on.
 
 ## 3. Shared test programs (avr-emulator-backend, D5)
 
-- [ ] 3.1 Make one set of attiny1634 programs from `backend/simavr/test/` and the P6 and P7 programs, with a value and chapter each. Run it in both emulators. Verify that yasimavr passes all, and that simavr fails without its watchdog patch. (Changed: simavr has four more known gaps, listed in the README; the tests watch them.)
-- [ ] 3.2 Cover ADC rate and first conversion, both timers, prescaler, pull-ups, pin change wake, EEPROM time and contents, both watchdog modes, and reset. Verify the scenarios of "Peripheral timing of the attiny1634" and "Watchdog of the attiny1634" for yasimavr.
+- [x] 3.1 Make one set of attiny1634 programs from `backend/simavr/test/` and the P6 and P7 programs, with a value and chapter each. Run it in both emulators. Verify that yasimavr passes all, and that simavr fails without its watchdog patch. (Changed: simavr has four more known gaps, listed in the README; the tests watch them.)
+- [x] 3.2 Cover ADC rate and first conversion, both timers, prescaler, pull-ups, pin change wake, EEPROM time and contents, both watchdog modes, and reset. Verify the scenarios of "Peripheral timing of the attiny1634" and "Watchdog of the attiny1634" for yasimavr.
 - [x] 3.3 End the run on unmodelled registers and modes, and on CLKPR without unlock. Verify the scenarios of "Unmodelled features of the attiny1634".
 - [x] 3.4 Compare battery and temperature readings. Verify "Same readings in both emulators".
-- [ ] 3.5 Run yasimavr's own tests on the patched build. Verify that all pass, apart from the watchdog test that D12 changes, with the ATmega328 datasheet's chapter in the patch text.
+- [x] 3.5 Run yasimavr's own tests on the patched build. Verify that all pass, apart from the watchdog test that D12 changes, with the ATmega328 datasheet's chapter in the patch text.
 
 ## 4. D4K suite in yasimavr (sil-suite, bug-replays)
 
@@ -50,14 +50,14 @@ explicit approval.
 
 ## 7. Basis for the decision (D8)
 
-- [ ] 7.1 Fill the criteria K1 to K7 and the cost table with measured numbers, in the design. Verify that each row names the command or run it comes from.
+- [x] 7.1 Fill the criteria K1 to K7 and the cost table with measured numbers, in the design. Verify that each row names the command or run it comes from.
 - [ ] 7.2 **Stop and ask:** present the three outcomes of D8 with a recommendation. Record the user's decision in the design. Verify that nothing of simavr was removed.
 - [ ] 7.3 If the user chooses yasimavr as the default: switch `avr` for the D4K, and present and record its goldens as in 5.4. Verify that `asil check` passes without `--backend`. If not, note that this task does not apply.
 
 ## 8. CI and documents (sil-ci, D11, D12)
 
 - [ ] 8.1 Add the D4K to the `compare` matrix, and name the new e2e tests by the rule of the split jobs. Verify with a YAML lint and that each test runs in exactly one of `make e2e-golden` and `make e2e-rest`.
-- [ ] 8.2 Measure emulator build, suite and comparison in a clean container with 4 CPUs. Verify that the D4K comparison stays below 5 minutes.
+- [x] 8.2 Measure emulator build, suite and comparison in a clean container with 4 CPUs. Verify that the D4K comparison stays below 5 minutes.
 - [ ] 8.3 README: both emulators of the D4K, what is modelled, what is open. Update the phase table with the attiny85 change. Verify that the documented commands run as written.
 - [ ] 8.4 Split the work into patches from 0014 on and write the drafts for yasimavr and simavr, with `check.py` covering them. Verify that they apply in order, that each step builds and passes yasimavr's tests, and that no draft holds bench code. Post nothing.
 

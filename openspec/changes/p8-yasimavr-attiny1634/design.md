@@ -357,15 +357,17 @@ attiny1634 light. The finding is documented and drafted, not posted.
 
 Group 7 fills this table. **The user decides, not the result.**
 
-| # | Criterion | Checked by | simavr can go if |
-|---|---|---|---|
-| K1 | D4K scenarios agree | `asil compare` | 12 of 12, no listed difference caused by yasimavr |
-| K2 | Datasheet values | shared test programs | yasimavr passes all |
-| K3 | Causes | list from 5.3 | every difference has a cause and a source |
-| K4 | Suite in yasimavr | `asil check` | invariants, both replays, known issue and 16-bit canary as in simavr |
-| K5 | Process contract | e2e tests | all D4K tests pass, instance and EEPROM included |
-| K6 | Time in CI | run page | the D4K entry is not slower than with simavr |
-| K7 | Late errors in yasimavr | list from 5.3 | the comparison found none that the test programs had missed |
+Filled on 2026-12-27. "Container" is a clean ubuntu:26.04 with 4 CPUs (task 8.2).
+
+| # | Criterion | simavr can go if | Result | Met | From |
+|---|---|---|---|---|---|
+| K1 | D4K scenarios agree | 12 of 12, no listed difference caused by yasimavr | 12 of 12, none listed, at most 13 % of the tolerance used | yes, at `short_us` 400 | `asil compare --target hank/emisar-d4k-3ch` |
+| K2 | Datasheet values | yasimavr passes all shared programs | all pass; simavr has four known gaps, none that the D4K depends on | yes | `go test ./e2e -run TestAVR` |
+| K3 | Causes | every difference has a cause and a source | every one, listed in D5; the meaning of a write of 0 to TCNT0 rests on the datasheet's wording only | yes, with that reservation | D5, `TestAVRTCNT0Write` |
+| K4 | Suite in yasimavr | invariants, replays, known issue and canary as in simavr | 40 passed, 1 known, 0 failed (simavr 48: its 8 goldens on top) | yes | `asil check --backend yasimavr`, `TestD4KSuiteYasimavr` |
+| K5 | Process contract | all D4K tests pass | all pass | yes | `go test ./e2e -run TestD4K` |
+| K6 | Time in CI | the D4K entry is not slower than with simavr | suite 112 s against 61 s; emulator and image build 77 s against 7 s (cached in CI) | **no** | container |
+| K7 | Late errors in yasimavr | the comparison found none that the test programs had missed | it found the timer queue out of order after a clock change (0025). It had also delayed an X4 golden by 31 ms, unnoticed since P6 | **no** | D5, C |
 
 K7 is the one that speaks for a second opinion: if the comparison still finds a
 yasimavr error after its own tests passed, the comparison has earned its place.
@@ -374,15 +376,20 @@ yasimavr error after its own tests passed, the comparison has earned its place.
 
 | | Effect |
 |---|---|
-| CI time | saves the slowest suite entry: 2 min 21 s with simavr, against 53 and 66 s for the two yasimavr entries (run of 2026-12-26). The comparison entry goes too |
-| Code | about 690 lines in `backend/simavr` without its test programs, three patches, one lock file |
-| PR #148 | open as of 2026-12-27. Our three simavr findings stay as drafts, but we could no longer check them against new simavr versions |
-| Second opinion | lost for the attiny1634. This plan alone found one simavr error with it |
+| CI time | saves the comparison (22 s in the container), but the suite gets 51 s slower |
+| Code | about 675 lines in `backend/simavr`, five patches (135 lines of patch files), one lock |
+| PR #148 | open as of 2026-12-27. Our five simavr findings stay as drafts, but we could no longer check them against new simavr versions |
+| Second opinion | lost for the attiny1634. It found three errors in simavr (watchdog period, TCNT0, EEPROM time) and one in yasimavr that also concerned the X4 |
 | Risk of one maintainer | yasimavr is pinned by commit and we carry our patches, so a stop upstream does not stop us; new chips would be ours alone |
 
 **Three outcomes:** (a) keep both as they are; (b) yasimavr becomes the D4K's
-default and simavr stays only for the comparison; (c) remove simavr. Leaning:
-**(b)** if K1 to K6 hold, and (c) after the attiny85 change. The removal is a
+default and simavr stays only for the comparison; (c) remove simavr.
+
+**Recommendation: (a), and ask again after the attiny85 change.** Before the
+measurements the leaning was (b), if K1 to K6 held. K6 does not: as the default, yasimavr
+costs 51 s per run and gives the same verdicts. K7 speaks against (c). The
+comparison costs 22 s. **The decision is the user's and still open (7.2).** Until
+then `avr` means simavr for the D4K, and nothing of simavr is removed. A removal is a
 change of its own in any case.
 
 ### D9. Feasibility gate
