@@ -280,11 +280,12 @@ HiL no longer tests the firmware; it checks that the SiL model is right.
 | P4 | attiny1616 representative `fireflies-lume-x1-attiny1616` (0461, FireflyLite Stellar X4: a real light for checks against hardware): attiny1616 register model, DAC with three UDR paths, passive RGB aux; same invariants and golden set. Acceptance: replays "broke sleep voltage measurement on attiny1616 (oops)" and the canary. Built in change `p4-attiny1616-lume-x1`; predictions for the real light in `docs/hardware-checks/x4-stellar.md` |
 | P5 | attiny1634 representative `hank-emisar-d4k-3ch` (0151): the unmodified AVR firmware in simavr as a second backend instead of a register model of our own; linear PWM driver in the plant; goldens with a time tolerance. Acceptance: replays "noctigon-kr4: broke thermal regulation (oops)" (re-created on the D4K), the canary and a 16-bit overflow that the host build cannot show. Built in change `p5-simavr-attiny1634`; background in `docs/spikes/avr-emulator.md` |
 | P6 | yasimavr as a second backend for the attiny1616: the unmodified X4 Stellar image (0461) next to its host build, with `asil compare` between the two; the host build charges the ADC interrupt. Acceptance: the sleep voltage replay and the 16-bit overflow on the X4's AVR image. Built in change `p6-yasimavr-attiny1616`; background in `docs/spikes/yasimavr-x4.md` |
-| P7 | A chip description of the avr32dd20 for yasimavr: the D3AA's AVR image as a second backend. First independent check of the D3AA's ADC and interrupt times, which P6 took from the datasheet and the disassembly |
-| P8 | The older AVR parts (attiny1634, attiny85) in yasimavr, and the decision whether it replaces simavr |
+| P7 | A chip description of the avr32dd20 for yasimavr: the D3AA's AVR image as a second backend. First independent check of the D3AA's ADC and interrupt times, which P6 took from the datasheet and the disassembly. Built in change `p7-yasimavr-avr32dd20` |
+| P8 | The attiny1634 in yasimavr: the D4K's image in two emulators, compared with each other, and the numbers for the decision whether yasimavr replaces simavr. Built in change `p8-yasimavr-attiny1634` |
+| P8b | The attiny85 in yasimavr with the Emisar D4S (`hank-emisar-d4s`) as first light, no host build. Then the removal of simavr, if the user decides so |
 | P9 | Breadth: every target of the three families in a build matrix, plant-free invariants everywhere, goldens everywhere, TWI/AW2016 mock, nightly upstream watchdog. Acceptance: the `button-led-per-state` diff |
 | P10 | Fuzzer with invariants (clicks and environment: voltage, noise, temperature); nightly long runs; acceptance: finds the aux colour chatter canary unprompted |
-| later | Web UI (light view, hold button, sliders, scope, state and EEPROM view, trace viewer); attiny85 (simavr); logic-only HiL board with differential tests; WASM build for the browser |
+| later | Web UI (light view, hold button, sliders, scope, state and EEPROM view, trace viewer); logic-only HiL board with differential tests; WASM build for the browser |
 
 Revised 2026-12-25: P6 to P8 are new, breadth and fuzzer moved from P6 and
 P7 to P9 and P10.

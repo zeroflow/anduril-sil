@@ -1,6 +1,7 @@
 # SiL bench CI (design D11): unit and end-to-end tests in two jobs, then the suite of
 # every target and backend in the matrix with its reports as artifact and job
-# summary, and the comparison of the two backends of the D3AA and the X4 Stellar.
+# summary, and the comparison of two backends for each light: the host build and
+# the AVR image of the D3AA and the X4 Stellar, the two emulators of the D4K.
 name: sil
 
 on:
@@ -74,13 +75,14 @@ jobs:
           path: sil-out/
           if-no-files-found: warn
 
-  # is the fast host build close enough to the real AVR image?
+  # is the fast host build close enough to the real AVR image, and do the two
+  # emulators of the D4K agree?
   compare:
     runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
-        target: [hank/emisar-d3aa, fireflies/lume-x1/attiny1616]
+        target: [hank/emisar-d3aa, fireflies/lume-x1/attiny1616, hank/emisar-d4k-3ch]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup

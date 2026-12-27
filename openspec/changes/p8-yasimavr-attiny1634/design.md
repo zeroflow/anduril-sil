@@ -106,6 +106,11 @@ not in the table: the pin change interrupt ignores its enable bit in GIMSK
 (patch 0022), and yasimavr reads the fuses only at a reset, so the bench resets the
 device after it has set them.
 
+**At the end:** about 1,350 new lines without tests (estimate 1,800, stop at
+2,700): patches 0014 to 0025 844, of them 699 the description; three simavr
+patches about 25; bench 220; Go 260. Tests: 450 lines of C in the shared
+programs, of which 9 existed before, and about 540 of Go.
+
 The attiny84's YAML has too many errors to inherit from (fault 12). The
 attiny1634 gets its own files, checked against the avr-libc register header.
 
@@ -193,9 +198,8 @@ tick in at least one emulator, all others at least 2 ms away. Each moved by
 | 20300 -> 20308 | `battcheck-3c` |
 | 75000 -> 75008 | `plant-lvp` |
 
-**State of the cross-check: open again, four causes.** With points 1 and 2 done,
-9 of 12 scenarios still differ. Trial changes outside the repository removed the
-causes one after the other:
+**The cross-check, closed.** With points 1 and 2 done, 9 of 12 scenarios still
+differed. Four more causes, removed one after the other:
 
 | Added | Scenarios that differ |
 |---|---|
@@ -204,6 +208,10 @@ causes one after the other:
 | B. simavr keeps EEPE set for 3.4 ms | 3, `aux-config-7c` 15 ms apart instead of 264 |
 | C. yasimavr sorts its timer queue after a clock change | 2: `ramp-stepped`, `battcheck-3c` |
 | D. `short_us` 400 instead of 200 | 0 |
+
+A, B, the stop on SPMCSR and the external timer clocks, and the start of C and D
+were decided by the coordinator (2026-12-27) while the user was away. The user
+has since approved C and D and did not object to the others.
 
 - **A. A ramp step on the tick that sees the press.** The third press, 8.360 s,
   is not on a tick but midway between two, so point 2 does not cover it. The
@@ -232,12 +240,81 @@ causes one after the other:
   interrupts. Such states last 60 to about 400 us in both emulators, and where
   one lasts 199 us in one and 201 in the other, only one is left out.
 
+**`plant-lvp`** then used 91 % of its tolerance, by a shift of 10 ms at 8.557 s.
+The cause is A once more: only in this scenario the UI state changes during the
+fade (8.514 s), and from there the fade steps every 10 ms instead of 5.4. One
+step lies next to that moment, 1.4 ms before it in simavr and 0.2 ms after it in
+yasimavr, so one emulator is a step ahead for the slow part. Its third press moved by another 16 ms (8.344 -> 8.328 s), and it uses 9 %.
+
+**The new X4 timing after C is right**, shown twice without the D4K: the periodic
+interrupts after the settings save lie on the grid of 15.625 ms (DS40001997,
+chapter 23) again, where one gap had been 62.7 ms with ticks lost; and the X4's
+comparison with its host build improves for the scenarios concerned
+(`aux-config-7c` 48 % -> 8 %, `lockout-4c` 38 % -> 37 %, `ramp-stepped` stays at 60 %).
+One X4 golden was recorded again for it, `golden-avr/aux-config-7c` (10.110 ->
+10.079 s after the save).
+
+**Moved for A:** 8360 -> 8344 in every scenario that has this press (`plant-lvp`:
+8328), 12180 -> 12164 in `battcheck-3c`, 3360 -> 3344 in `aux-chatter`.
+
+**Proof that the comparison finds errors (5.5).** One correction taken out at a
+time, at the final settings:
+
+| Taken out | Result | First difference |
+|---|---|---|
+| simavr: watchdog period | fails, 11 of 12 scenarios | 0.418 s, +111 ms |
+| simavr: ADC conversion time | fails, 12 of 12 | 0.050 s, -20 ms |
+| simavr: EEPROM busy time | fails, `aux-config-7c` | 9.451 s, +264 ms |
+| yasimavr: interrupt entry 0 instead of 4 cycles | fails, 11 of 12 | 8.367 s, -14 ms |
+| firmware on one side: 16-bit canary (`TestD4KCompare`) | fails, `ramp-stepped` | 1 s apart |
+| **simavr: TOV0 at a write of 0 to TCNT0** | **passes**, 28 % used instead of 13 % | - |
+
+**The gap at 400 us.** The comparison does not see the missing TCNT0 patch. A level
+change comes only about 0.25 ms later without it, far below 5 ms, and the short
+states that it lengthens are left out. At 200 us it would fail, but there it
+fails with all patches in as well, because of D. The user accepts the gap, since
+a test program covers it: **`TestAVRTCNT0Write`** (`tcnt0.c`) fails for simavr
+without the patch, with TOV0 524 clocks after the write instead of 16, counting
+up and down, and passes with it (checked both ways, 2026-12-27).
+
 ### D6. Correcting simavr's watchdog changes D4K goldens
 
 The new patch lets a chip without WDCE take the period bits. Expected: every
 D4K scenario with sleep changes in aux timing and sleep voltage. The user
 approves a table of old and new times before anything is recorded. This is
 worth doing even if simavr is dropped later, because the goldens stay.
+
+**What changed in the eight goldens, and why.** The causes were added one at a
+time, from the goldens of `377e956`: simavr's watchdog patch, its TCNT0 patch, the
+presses moved by 8 ms (scenarios of `818fbb3`), the third press (scenarios of
+`b76d62c`), its EEPROM patch. Without the three patches and with the old
+scenarios, the run gives the old goldens byte for byte, and the last stage gives the
+recorded ones byte for byte, so no other cause is left. Times in s; "longest
+shift" leaves out the aux LEDs in the first stage and single short states.
+
+| Golden | Watchdog: writes to `reg.puea` | TCNT0: longest shift | Presses +8 ms: longest shift | Third press | EEPROM |
+|---|---|---|---|---|---|
+| `boot` | 44 -> 8, first 0.418 -> 0.530 | -0.1 ms | - | - | - |
+| `on-off` | 50 -> 9, 0.418 -> 0.530 | +0.9 ms | - | - | - |
+| `ramp-hold` | 50 -> 11, 0.418 -> 0.530 | +1.3 ms | +16.3 ms, off 14.849 -> 14.865 | - | - |
+| `ramp-stepped` | 64 -> 21, 0.418 -> 0.530 | +2.4 ms | +0.1 ms | top level 65 -> 63 at 8.355 | +3.4 ms from 11.360 on |
+| `turbo-2c` | 62 -> 14, 0.418 -> 0.530 | +16.4 ms from 15.529 to 15.662: one tick, the press at 15.000 lay on one | on 13.529 -> 13.545 | 65 -> 63 at 8.355 | below 0.1 ms |
+| `battcheck-3c` | 136 -> 92, 0.418 -> 0.530 | +0.9 ms, readout +1 to +4 ms | below 1 ms | 65 -> 63, twice (8.355, 12.18); readout 13.551 -> 13.524 | below 0.2 ms |
+| `lockout-4c` | 78 -> 21, 0.418 -> 0.530 | +1.9 ms | +0.1 ms | 65 -> 63 at 8.355 | - |
+| `aux-config-7c` | 58 -> 14, 0.418 -> 0.530 | +1.3 ms | +0.1 ms | 65 -> 63 at 8.355 | 9.451 -> 9.716, +265 ms (79 bytes saved) |
+
+- **Watchdog.** In standby the light wakes every 128 ms instead of 16, so the aux
+  LEDs change 8 times more slowly. Nothing else moves by more than 2 ms. In
+  `battcheck-3c` the accepted 107 us level pulse at 20.606 s is gone.
+- **Third press.** The fade stops at level 63 instead of 65, so levels 64, 65, 64
+  and 63 are not passed through, and the fade-out ends 45 ms earlier.
+- **Presses.** The button events themselves move by 8 ms.
+- **`battcheck-3c`** also gains and loses states of 0.1 to 0.6 ms in three of the
+  stages, at the edges of the blinks and at the start of battery check, where
+  `channel_mode_state` now lasts long enough to be recorded. States that last
+  0.6 ms or longer keep their values and order in every stage, apart from the
+  levels named above, and the readout blinks 3, 6 and 4 times as before
+  (the press at 20.240 s ends it).
 
 ### D7. 3C from off in the Simple UI
 

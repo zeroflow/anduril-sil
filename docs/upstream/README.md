@@ -5,8 +5,9 @@ has been posted.** The maintainer decides what goes where.
 
 Checked against simavr `56ceb63` and PR #148 head `fbbc309`, with the D4K
 firmware from `anduril.lock`: each patch applies, and the PR's 18 tests pass
-with stock simavr, with each simavr patch alone and with both, each time
-with and without the PR patch. In the spike, `ramp_floor` failed once with
+with stock simavr, with the ADC and the PWM patch alone and with both, each time
+with and without the PR patch. The three later simavr patches (TCNT0, watchdog,
+EEPROM) each apply alone too, but the PR's tests were not run with them. In the spike, `ramp_floor` failed once with
 the PWM patch. That did not happen again. The test reads the PWM registers
 once near the ramp floor, where the dithered output is 0 for part of the
 time, so its result depends on the exact cycle.
@@ -46,6 +47,34 @@ This rests on the wording alone. The datasheet does not mention CPU writes
 here, as it does for the compare match (11.5.2), and neither application note
 AVR130 nor the forum threads we found do. **Not confirmed on a real chip:**
 `backend/attiny1634/test/tcnt0.c` shows it on one, so measure before posting.
+
+## simavr: the ATtiny1634's watchdog period is ignored
+
+`simavr-watchdog-without-wdce.patch`
+
+> The ATtiny1634 has no WDCE bit; its core description points `wdce` at the unused
+> bit 4 of WDTCSR. `avr_watchdog_write()` takes new WDP bits only with WDCE
+> set, so the period stays at 16 ms. Firmware that wakes up every 128 ms in
+> standby (WDP 3) wakes up every 16 ms. By the datasheet (8.5.2, table 8-3) the
+> period may change at any time as long as the WDTON fuse is not programmed.
+> With the patch, a chip without `wdce` takes the period with every write.
+
+`backend/attiny1634/test/wdt.c` shows it: five interrupts 16 ms apart, then
+three that should be 128 ms apart. Table 4-1 of the same datasheet lists WDTCSR as
+protected by CCP, which contradicts table 8-3; the firmware changes the period
+without CCP.
+
+## simavr: EEPROM writes take no time
+
+`simavr-eeprom-busy-time.patch`
+
+> `avr_eeprom_write()` clears EEPE at once, so a program that polls it writes a
+> byte in a few cycles. The chip takes 3.4 ms for erase and write, and 1.8 ms for
+> one of the two (ATtiny1634 datasheet 5.3.1, table 5-1). The patch keeps EEPE set
+> for that time. It also honours EEPM: erase only gives 0xFF, write only clears bits.
+
+`backend/attiny1634/test/eeprom.c` shows it. Saving Anduril's settings (79 bytes)
+takes 265 ms with the patch and 0.4 ms without.
 
 ## Anduril PR #148: voltage, temperature and speed
 
@@ -173,7 +202,7 @@ patches 0009 to 0013 too.
 - `m_clk_mode | PIT_Enabled` and `m_clk_mode | RTC_Enabled` in
   `configure_timers()` are always true; `&` looks intended.
 - An interrupt pending at `sei` is taken at once; the chip runs one more
-  instruction first.
+  instruction first. (Fixed since, 0014 below.)
 - A pause of `SimLoop.run()` between two reads of TCB0.CNT changes the
   difference read.
 
@@ -238,6 +267,42 @@ A mode, command or bit without a model ends the run and names the register.
 
 > Memories, fuses, pins, vectors, register addresses and the builder. The
 > peripherals that have no model are left out, so an access ends the run.
+
+@@CLASSIC@@
+## Anduril: battery check can end at once after 3C from off
+
+For the attiny1634 lights with smooth steps (seen with `hank/emisar-d4k-3ch`,
+model 0151). Not posted. **Seen in two emulators, not on a light.** Details:
+[`docs/spikes/avr-emulator.md`](../spikes/avr-emulator.md).
+
+> With factory settings (Simple UI, smooth steps on), 3C from off can enter
+> battery check and leave it again after about 30 ms, without a readout. It
+> depends on the click rhythm: with 60 ms presses every 120 ms it happens every
+> time, with 100 ms presses every 200 ms never.
+>
+> Cause, from reading the code and from the traces: while the light fades out
+> after the last click, `loop()` runs `smooth_steps_iter()`, which waits in
+> `nice_delay_ms()`. That processes the 3C event and changes the state to
+> `battcheck_state`. The delay ends early and leaves `nice_delay_interrupt` set.
+> Back in `loop()`, `battcheck_iter()` runs with all delays still interrupted:
+> the readout blinks through without waiting, and requests `off_state`.
+>
+> With `if (nice_delay_interrupt) return;` after `smooth_steps_iter()` in
+> `loop()` the readout is complete in all runs.
+
+What a real light must show before this is posted:
+
+1. An attiny1634 light, factory reset, off for a few seconds.
+2. 3C with short, quick clicks (60 ms presses every 120 ms; a tap, not a press).
+   Expected if the emulators are right: a flicker of about 30 ms after the
+   fade-out, no readout, the light is off.
+3. 3C with slow clicks (100 ms presses every 200 ms or slower). Expected: the
+   normal readout.
+4. The same with smooth steps off. Expected: always the normal readout.
+
+If 2 shows the readout every time over 20 tries, the timing of the real
+oscillators keeps the two apart, and there is nothing to report but the race in
+the code.
 
 ## Anduril: the avr32dd20's ADC runs at 3 MHz, the maximum is 2 MHz
 

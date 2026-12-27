@@ -7,7 +7,7 @@ simavr, and does that find what the x86 host build cannot?
 
 Moved here when change `p5-simavr-attiny1634` replaced the spike's code with
 `backend/simavr/`; the original files are in commit `173d432`. Text marked
-"P5" was added then.
+"P5" was added then, text marked "P8" with `p8-yasimavr-attiny1634`.
 
 **Answer: yes and yes.** `simavr-bus.c` puts an unmodified attiny1634
 image behind the sim-bus. `asil run` drives it with the existing scenario
@@ -75,11 +75,48 @@ about 13 ms, and the emulator with both fixes takes 13.2 ms. Battery check
 still ends early with that (entered at 8.720 s, left at 8.746 s). So this is a race in the code, but **not a confirmed bug**.
 Test: a real attiny1634 light with factory reset, off, 3C.
 
+### P8: the same in both emulators
+
+2026-12-27. The D4K's unmodified image at 3.7 V in simavr and in yasimavr, 3C
+from off in the Simple UI at factory settings, 16 start times 1 ms apart per
+timing, so that they cover one tick:
+
+| Press / period (ms) | Aborted, simavr | Aborted, yasimavr | Fade-out when battery check begins |
+|---|---:|---:|---|
+| 40 / 90 | 16 of 16 | 16 of 16 | running |
+| 50 / 100 | 0 | 0 | over |
+| 60 / 120 | 16 of 16 | 16 of 16 | running |
+| 60 / 150 | 16 of 16 | 16 of 16 | running |
+| 80 / 160 | 16 of 16 | 16 of 16 | running |
+| 100 / 200 | 0 | 0 | over |
+| 100 / 250 | 0 | 0 | over |
+| 130 / 260 | 0 | 0 | over |
+
+- **The emulators agree in all 128 pairs of runs.** An abort comes 28 ms after
+  the start of battery check in simavr and 31 ms in yasimavr. In between, the level
+  jumps between 0 and 50 more than 30 times.
+- **It depends only on the fade-out:** battery check ends early exactly when the
+  fade-out of the last click still runs. How long it runs depends on the level
+  the clicks reached and on the click rhythm. With 50/100 it is over 11 ms before
+  battery check begins, with 40/90 it is not. So "at all 8 click speeds" above
+  does not hold for these timings; the spike did not note which ones it used.
+- **The correction above works:** with `if (nice_delay_interrupt) return;` after
+  `smooth_steps_iter()`, all 256 runs show the readout, also those in which the
+  fade-out still runs.
+
+**Measured:** the firmware's behaviour in two emulators that were written
+independently of each other, with the CPU's clock and the watchdog exact.
+**Not measured:** a real light. There the CPU and the watchdog run on
+two separate RC oscillators, neither of them exact, which moves the fade-out
+against the clicks. The draft in [`docs/upstream/`](../upstream/README.md) says
+what a real light must show.
+
 ## yasimavr 0.2.0 for the attiny1616 (X4, 0461)
 
 The unmodified firmware boots, but the RTC periodic interrupt never fires, so
 the UI has no clock. Solved in a later spike: [yasimavr-x4.md](yasimavr-x4.md).
-`yasim_probe.py`. avr32dd20 is not supported by either emulator.
+`yasim_probe.py`. avr32dd20 is not supported by either emulator (P7 added it to yasimavr, P8 the
+attiny1634).
 
 ## Limits
 
