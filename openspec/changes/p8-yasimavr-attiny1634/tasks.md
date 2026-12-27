@@ -31,8 +31,8 @@ explicit approval.
 ## 4. D4K suite in yasimavr (sil-suite, bug-replays)
 
 - [ ] 4.1 Run the process contract tests for the D4K in yasimavr. Verify the scenario "D4K in yasimavr".
-- [ ] 4.2 Add the manifest section for yasimavr, without goldens. Verify that every invariant passes, and that the aux colour chatter is the only known issue. If a check needs a longer settle time, measure the state, then stop and ask.
-- [ ] 4.3 Run both replays and the 16-bit canary in yasimavr. Verify "Replays in yasimavr" and "Overflow on the D4K in both emulators". If yasimavr does not show the overflow, stop and ask.
+- [x] 4.2 Add the manifest section for yasimavr, without goldens. Verify that every invariant passes, and that the aux colour chatter is the only known issue. If a check needs a longer settle time, measure the state, then stop and ask.
+- [x] 4.3 Run both replays and the 16-bit canary in yasimavr. Verify "Replays in yasimavr" and "Overflow on the D4K in both emulators". If yasimavr does not show the overflow, stop and ask.
 
 ## 5. Cross-check (backend-comparison, D5, D6)
 
