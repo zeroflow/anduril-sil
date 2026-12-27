@@ -207,6 +207,19 @@ struct Unlock : IORegHandler {
 };
 static Unlock unlock;
 
+/* The chip model accepts these, but nothing behind them is modelled or
+ * checked for this chip. */
+struct Refuse : Watch {
+    void ioreg_write_handler(reg_addr_t a, const ioreg_write_t &w) override
+    {
+        for (auto &r : mcu->refused)
+            if (r.addr == data_addr(a) && (w.value & r.bits) >= r.from)
+                host_run_end(END_CRASH, "the AVR code wrote 0x%02x to %s (0x%04x), which has no model, at pc 0x%x",
+                             (unsigned)w.value, r.name, r.addr, step_pc);
+    }
+};
+static Refuse refuse;
+
 /* A handler makes yasimavr accept the address: none where the chip model has
  * no register, so that the access stays the crash it is. */
 static void handle(unsigned addr, IORegHandler &h)
@@ -244,6 +257,7 @@ static void outputs_check(void)
         var &w = vars[i];
         uint16_t v = ram[w.addr - mcu->ram];
         if (w.width == 2) v |= ram[w.addr - mcu->ram + 1] << 8;
+        if (v == w.cur && v == w.sent) continue;            /* nearly always */
         if (v != w.cur) { w.cur = v; w.pending = w.width == 2; w.due = c + SETTLE; }
         if (w.cur == w.sent || (w.pending && c < w.due)) continue;
         w.pending = false;
@@ -332,7 +346,13 @@ static void eeprom_sync(void)
 }
 
 /* ---------------------------------------------------------------- run */
-static simtime_t cycle_len(void) { return (simtime_t)std::llround(SIM_HZ / cm->reference_frequency()); }
+static simtime_t cycle_len(void)
+{
+    static double hz;                   /* asked after every instruction, changes rarely */
+    static simtime_t len;
+    if (double f = cm->reference_frequency(); f != hz) { hz = f; len = (simtime_t)std::llround(SIM_HZ / f); }
+    return len;
+}
 
 /* --isr-cycles: the cycles of each ADC result interrupt, from its entry to
  * the end of its reti */
@@ -480,6 +500,7 @@ extern "C" void yb_run(void *device, const char *elf, const char *nm)
     /* the attiny1634's model has no CCP: this adds the register */
     if (!mcu->locked.empty()) dev->add_ioreg_handler(io(mcu->ccp), unlock, bitmask_t(0xff), IORegister::RW);
     for (auto &l : mcu->locked) handle(l.addr, unlock);
+    for (auto &r : mcu->refused) handle(r.addr, refuse);
     static uint8_t sigrow[64];                                                   /* from SERNUM0 or TEMPSENSE0 on */
     for (auto &b : mcu->calibration) sigrow[b.offset - 3] = b.value;
     ctlreq_data_t q = {}; q.data = (void *)sigrow;

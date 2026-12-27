@@ -178,6 +178,20 @@ func TestAVRWatchdog(t *testing.T) {
 	})
 }
 
+// The watchdog runs on its own oscillator (8.4), so its interrupts keep their
+// 16 ms when the CPU clock changes in between.
+func TestAVRTickAcrossClockChange(t *testing.T) {
+	inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {
+		ts, _ := times(prog("clkwdt", 400, scenario.Options{}), "reg.porta")
+		if len(ts) < 24 {
+			t.Errorf("clkwdt.c: %d interrupts in 400 ms, want 24", len(ts))
+		}
+		for i := 2; i < len(ts); i++ {
+			near(t, "clkwdt.c: interrupt after a clock change", ts[i]-ts[i-1], 16000, 20)
+		}
+	})
+}
+
 // "Pull-up register" (10.2.1 to 10.2.4): port.c.
 func TestAVRPort(t *testing.T) {
 	inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {
@@ -239,9 +253,11 @@ func TestAVREEPROM(t *testing.T) {
 		}
 		for i, w := range want {
 			d := int64(vs[2*i]) - w.us
-			gap(t, d < -20 || d > 20, "eeprom.c: %s: busy for %d us, want %d", w.name, vs[2*i], w.us)
-			if i == 1 || i == 2 {
-				gap(t, vs[2*i+1] != w.v, "eeprom.c: %s: 0x%02x reads back, want 0x%02x", w.name, vs[2*i+1], w.v)
+			if d < -20 || d > 20 {
+				t.Errorf("eeprom.c: %s: busy for %d us, want %d", w.name, vs[2*i], w.us)
+			}
+			if vs[2*i+1] != w.v {
+				t.Errorf("eeprom.c: %s: 0x%02x reads back, want 0x%02x", w.name, vs[2*i+1], w.v)
 			}
 		}
 	})
@@ -258,6 +274,7 @@ func TestAVRRefuses(t *testing.T) {
 		{"CLKPR 4 instructions after the unlock", ""},
 		{"another clock source", "address: 0032"}, {"oscillator calibration", "address: 0043"},
 		{"prescaler hold", "address: 0047"}, {"power reduction", "address: 0034"},
+		{"self-programming", "SPMCSR"}, {"external clock of timer 0", "TCCR0B"}, {"external clock of timer 1", "TCCR1B"},
 	} {
 		ee := filepath.Join(t.TempDir(), "ee")
 		if err := os.WriteFile(ee, []byte{byte(n)}, 0o644); err != nil {

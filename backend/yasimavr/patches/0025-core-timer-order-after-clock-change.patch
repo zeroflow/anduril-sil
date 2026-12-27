@@ -1,0 +1,17 @@
+diff --git a/lib_core/src/core/sim_cycle_timer.cpp b/lib_core/src/core/sim_cycle_timer.cpp
+index 584d77b..28f7368 100644
+--- a/lib_core/src/core/sim_cycle_timer.cpp
++++ b/lib_core/src/core/sim_cycle_timer.cpp
+@@ -456,6 +456,12 @@ void CycleManager::update_clocks()
+             t->m_when = std::ceil(t->m_when_d);
+         }
+     }
++
++    //The timers of different domains moved against each other: restore the order
++    std::stable_sort(m_timer_slots.begin(), m_timer_slots.end(), [](const CycleTimer* a, const CycleTimer* b) {
++        bool ha = a->m_state & STATE_HALTED, hb = b->m_state & STATE_HALTED;
++        return ha != hb ? hb : !ha && a->m_when < b->m_when;
++    });
+ }
+ 
+ 

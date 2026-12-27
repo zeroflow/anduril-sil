@@ -5,7 +5,7 @@
   {"t_ms": 8060, "ch": "button", "v": 0},
   {"t_ms": 8180, "ch": "button", "v": 1},
   {"t_ms": 8248, "ch": "button", "v": 0},
-  {"t_ms": 8360, "ch": "button", "v": 1},
+  {"t_ms": 8344, "ch": "button", "v": 1},
   {"t_ms": 8420, "ch": "button", "v": 0},
   {"t_ms": 8540, "ch": "button", "v": 1},
   {"t_ms": 8600, "ch": "button", "v": 0},
@@ -25,7 +25,7 @@
   {"t_ms": 11880, "ch": "button", "v": 0},
   {"t_ms": 12000, "ch": "button", "v": 1},
   {"t_ms": 12068, "ch": "button", "v": 0},
-  {"t_ms": 12180, "ch": "button", "v": 1},
+  {"t_ms": 12164, "ch": "button", "v": 1},
   {"t_ms": 12240, "ch": "button", "v": 0},
   {"t_ms": 20240, "ch": "button", "v": 1},
   {"t_ms": 20308, "ch": "button", "v": 0}

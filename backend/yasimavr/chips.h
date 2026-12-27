@@ -31,6 +31,8 @@ struct chip {
     bool reset_for_fuses;                               /* yasimavr reads them only at a reset */
     /* registers that need the unlock sequence (CPU.CCP), checked if listed */
     std::vector<struct locked> locked;
+    /* features without a model: a write with at least this value in these bits */
+    std::vector<struct refused> refused;
     /* an analog input per accumulated sample instead of per result */
     bool noise_per_sample;
     analog (*inputs)(const board_inputs &);
@@ -38,6 +40,7 @@ struct chip {
 struct range { uint16_t lo, n; };
 struct byte_at { unsigned offset; uint8_t value; };
 struct locked { uint16_t addr; uint8_t key; const char *name; };
+struct refused { uint16_t addr; uint8_t bits, from; const char *name; };
 
 /* The line of backend/boards.def, for the chips without a host build; the
  * others have theirs in the fork's boards.def (host_board). */

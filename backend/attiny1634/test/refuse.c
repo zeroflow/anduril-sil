@@ -26,6 +26,9 @@ int main(void)
     case 8: OSCCAL0 = 100; break;
     case 9: GTCCR = 1 << TSM; break;
     case 10: PRR = 1; break;
+    case 11: SPMCSR = 1; break;
+    case 12: TCCR0B = 1 << CS02 | 1 << CS01; break;
+    case 13: TCCR1B = 1 << CS12 | 1 << CS11 | 1 << CS10; break;
     }
     __builtin_avr_delay_cycles(100);
     PORTC = 1;

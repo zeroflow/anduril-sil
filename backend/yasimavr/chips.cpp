@@ -112,6 +112,8 @@ static const chip chips[] = {
         /* WDTCSR is not here: without WDTON the firmware may change all but
          * "WDE off" at any time (datasheet table 8-3) */
         .locked = {{0x53, KEY_IOREG, "CLKPR"}},
+        .refused = {{0x57, 0xff, 1, "SPMCSR (self-programming)"},
+                    {0x3a, 7, 6, "TCCR0B (external clock)"}, {0x71, 7, 6, "TCCR1B (external clock)"}},
         .noise_per_sample = true,
         .inputs = tiny1634_inputs,
     },

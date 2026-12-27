@@ -101,4 +101,7 @@ goldens = false
 tolerance_ms = 5
 awake_percent = 1
 carry_ms = 1000
-short_us = 200
+# After a level change the firmware waits for the next overflow of timer 0, up
+# to 255 us, plus the interrupts that come in between. Such states last 60 to
+# about 400 us in both emulators; a shorter limit cuts through them.
+short_us = 400
