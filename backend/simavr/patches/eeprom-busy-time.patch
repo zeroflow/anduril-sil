@@ -1,0 +1,46 @@
+diff --git a/simavr/sim/avr_eeprom.c b/simavr/sim/avr_eeprom.c
+index 49c7b16..236cc44 100644
+--- a/simavr/sim/avr_eeprom.c
++++ b/simavr/sim/avr_eeprom.c
+@@ -43,6 +43,7 @@ static avr_cycle_count_t
+ 		void * param)
+ {
+ 	avr_eeprom_t * p = (avr_eeprom_t *)param;
++	avr_regbit_clear(avr, p->eepe);
+ 	avr_raise_interrupt(p->io.avr, &p->ready);
+ 	return 0;
+ }
+@@ -79,19 +80,30 @@ avr_eeprom_write(
+ 	}
+ 	if (eempe && avr_regbit_get(avr, p->eepe)) {	// write operation
+ 		//	printf("eeprom write %04x <- %02x\n", addr, avr->data[p->r_eedr]);
+-		p->eeprom[ee_addr] = avr->data[p->r_eedr];
++		uint8_t mode = avr_regbit_get_array(avr, p->eepm, 2);
++		if (mode == 1)			// erase only
++			p->eeprom[ee_addr] = 0xff;
++		else if (mode == 2)		// write only: clears bits
++			p->eeprom[ee_addr] &= avr->data[p->r_eedr];
++		else
++			p->eeprom[ee_addr] = avr->data[p->r_eedr];
+ 		// Automatically clears that bit (?)
+ 		avr_regbit_clear(avr, p->eempe);
+ 
+-		avr_cycle_timer_register_usec(avr, 3400, avr_eei_raise, p); // 3.4ms here
++		// 3.4ms, or 1.8ms for one of the two operations
++		avr_cycle_timer_register_usec(avr, mode ? 1800 : 3400, avr_eei_raise, p);
+ 	}
+ 	if (avr_regbit_get(avr, p->eere)) {	// read operation
+ 		avr->data[p->r_eedr] = p->eeprom[ee_addr];
+ 		//	printf("eeprom read %04x : %02x\n", addr, p->eeprom[addr]);
+ 	}
+ 
++	// EEPE stays set until the write is over
++	if (avr_cycle_timer_status(avr, avr_eei_raise, p))
++		avr_regbit_set(avr, p->eepe);
++	else
++		avr_regbit_clear(avr, p->eepe);
+ 	// autocleared
+-	avr_regbit_clear(avr, p->eepe);
+ 	avr_regbit_clear(avr, p->eere);
+ }
+ 

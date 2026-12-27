@@ -5,8 +5,9 @@ has been posted.** The maintainer decides what goes where.
 
 Checked against simavr `56ceb63` and PR #148 head `fbbc309`, with the D4K
 firmware from `anduril.lock`: each patch applies, and the PR's 18 tests pass
-with stock simavr, with each simavr patch alone and with both, each time
-with and without the PR patch. In the spike, `ramp_floor` failed once with
+with stock simavr, with the ADC and the PWM patch alone and with both, each time
+with and without the PR patch. The three later simavr patches (TCNT0, watchdog,
+EEPROM) each apply alone too, but the PR's tests were not run with them. In the spike, `ramp_floor` failed once with
 the PWM patch. That did not happen again. The test reads the PWM registers
 once near the ramp floor, where the dithered output is 0 for part of the
 time, so its result depends on the exact cycle.
@@ -31,6 +32,49 @@ time, so its result depends on the exact cycle.
 > sample factor (2, or 14 for the first conversion). With a prescaler of 128
 > it becomes 0, and a conversion takes 256 CPU clocks instead of 13 * 128 =
 > 1664. The patch stores the prescaler alone. We measure 1665 clocks.
+
+## simavr: a write of 0 to TCNT0 does not set TOV0 in phase-correct PWM
+
+`simavr-timer-tov-on-bottom-write.patch`
+
+> In phase-correct PWM, TOV0 is set "each time the counter reaches BOTTOM"
+> (ATtiny1634 datasheet 11.7.4), and "the counter reaches BOTTOM when it
+> becomes 0x00" (table 11-1). Firmware that writes 0 to TCNT0 waits one full
+> period (510 clocks) for the flag in simavr. With the patch it is set with
+> the write.
+
+This rests on the wording alone. The datasheet does not mention CPU writes
+here, as it does for the compare match (11.5.2), and neither application note
+AVR130 nor the forum threads we found do. **Not confirmed on a real chip:**
+`backend/attiny1634/test/tcnt0.c` shows it on one, so measure before posting.
+
+## simavr: the ATtiny1634's watchdog period is ignored
+
+`simavr-watchdog-without-wdce.patch`
+
+> The ATtiny1634 has no WDCE bit; its core description points `wdce` at the unused
+> bit 4 of WDTCSR. `avr_watchdog_write()` takes new WDP bits only with WDCE
+> set, so the period stays at 16 ms. Firmware that wakes up every 128 ms in
+> standby (WDP 3) wakes up every 16 ms. By the datasheet (8.5.2, table 8-3) the
+> period may change at any time as long as the WDTON fuse is not programmed.
+> With the patch, a chip without `wdce` takes the period with every write.
+
+`backend/attiny1634/test/wdt.c` shows it: five interrupts 16 ms apart, then
+three that should be 128 ms apart. Table 4-1 of the same datasheet lists WDTCSR as
+protected by CCP, which contradicts table 8-3; the firmware changes the period
+without CCP.
+
+## simavr: EEPROM writes take no time
+
+`simavr-eeprom-busy-time.patch`
+
+> `avr_eeprom_write()` clears EEPE at once, so a program that polls it writes a
+> byte in a few cycles. The chip takes 3.4 ms for erase and write, and 1.8 ms for
+> one of the two (ATtiny1634 datasheet 5.3.1, table 5-1). The patch keeps EEPE set
+> for that time. It also honours EEPM: erase only gives 0xFF, write only clears bits.
+
+`backend/attiny1634/test/eeprom.c` shows it. Saving Anduril's settings (79 bytes)
+takes 265 ms with the patch and 0.4 ms without.
 
 ## Anduril PR #148: voltage, temperature and speed
 
@@ -158,7 +202,7 @@ patches 0009 to 0013 too.
 - `m_clk_mode | PIT_Enabled` and `m_clk_mode | RTC_Enabled` in
   `configure_timers()` are always true; `&` looks intended.
 - An interrupt pending at `sei` is taken at once; the chip runs one more
-  instruction first.
+  instruction first. (Fixed since, 0014 below.)
 - A pause of `SimLoop.run()` between two reads of TCB0.CNT changes the
   difference read.
 
@@ -223,6 +267,201 @@ A mode, command or bit without a model ends the run and names the register.
 
 > Memories, fuses, pins, vectors, register addresses and the builder. The
 > peripherals that have no model are left out, so an access ends the run.
+
+## yasimavr: the classic AVR core and the ATtiny1634
+
+Written for the D4K. **Nothing here has been posted.** Twelve patches on top of
+0001 to 0013, in this order; each step builds, and yasimavr's own 158 tests pass
+after each (apart from `test_cli_gdb`, see "Seen, not fixed" below). 0014, 0015 and 0025 change `lib_core`; the traces of the ATtiny1616
+and the AVR32DD20 are the same with and without 0014 and 0015. 0025 changes what
+an ATtiny1616 program does after an EEPROM write followed by a clock change.
+"Datasheet" is the ATtiny1634's (Atmel-8303H), "manual" the AVR instruction set
+manual (DS40002198, column AVRe).
+
+Each fault has a program in `backend/attiny1634/test/` that fails without the
+patch, on an otherwise patched build:
+
+| Patch | Program | Shows | Before | After | Chip |
+|---|---|---|---|---|---|
+| 0014 | `cycles.c` | cycles from a timer read before `sei` to the handler of a pending interrupt | 9 | 10 | 10: 4.7.1, manual |
+| 0015 | `cycles.c` | the same; `rcall` | 6; 4 | 10; 3 | 10; 3 |
+| 0016 | all with an interrupt | the first interrupt | crash "reading an invalid I/O address" | runs | runs |
+| 0017 | `wdt.c` | watchdog interrupts in 1 s without a further write | 1 | 8, the first 5 every 16 ms, then every 128 ms | the same, 8.5.2 |
+| 0018 | `adc1.c` | CPU cycles of the first conversion and the next, at 1/128 | 3326, 3335 | 3197, 1670 | 25 and 13 ADC clocks: 3200, 1664 plus the start, 19.5 |
+| 0018 | `adc.c` | free-running results in 100 ms | 0 | one every 1664 cycles | the same |
+| 0019 | `clock.c` | 8000 cycles after CLKPR = 2 | 1 ms | 4 ms | 4 ms, 6.5.2 |
+| 0020 | `port.c` | a pin with PUEB set that nothing drives | 0 | 1 | 1, 10.2.1 |
+| 0022 | `wake.c` | interrupts from two pin changes while GIMSK is off | 2 | 0 | 0, 9.3.2 |
+| 0024 | all of them | the chip exists; memories, registers, vectors and pins match avr-libc's `iotn1634.h` (`e2e`, `TestAVRDescription`) | | | |
+| 0025 | `clkwdt.c` | ms between watchdog interrupts while the CPU clock changes | 15.2 and 32.8 | 16 | 16, 8.4 |
+
+0021 (fields of the builder) and 0023 (ATtiny84 description) have no program:
+nothing here runs an ATtiny84, and the D4K does not use the timer modes
+concerned. The addresses and bits in 0023 were compared with avr-libc's
+`iotnx4.h`.
+
+`check.py` shows the values of the patched build without this bench. The model has no
+CCP register (the bench adds it), so build with it mapped to a spare one:
+
+```sh
+printf '#include <avr/io.h>\n#undef CCP\n#define CCP GPIOR0\n' > noccp.h
+avr-gcc -mmcu=attiny1634 -DF_CPU=8000000UL -Os -std=gnu99 -include noccp.h -o ELF1634/NAME.elf backend/attiny1634/test/NAME.c
+python3 docs/upstream/yasimavr/check.py - - ELF1634     # needs cycles wdt adc adc1 clock port flag eeprom clkwdt
+```
+
+### The instruction after SEI
+
+`yasimavr/0014-core-sei-delay.patch`
+
+> The core runs one more instruction before a pending interrupt after CLI, where
+> it has no effect, and not after SEI. The test on the opcode is inverted. It
+> concerns all chips.
+
+### Interrupt entry and RCALL of the classic core
+
+`yasimavr/0015-core-classic-timing.patch`
+
+> On the classic core an interrupt was entered in 0 cycles. The ATmega328P
+> datasheet (7.7.1) and the ATtiny1634's (4.7.1) give 4, 5 with a 22-bit program
+> counter. RCALL takes 3 cycles there, not 4. `test_avr_spi_intflag` waited 50
+> cycles for an interrupt routine that now needs a few more; it waits 60.
+
+### Chips without a boot section stop at the first interrupt
+
+`yasimavr/0016-avr-intctrl-no-boot-section.patch`
+
+> `ArchAVR_IntCtrl` reads IVSEL on chips that have no such register, which ends
+> the run. The ATtiny24/44/84 are affected, too.
+
+### Watchdog in interrupt mode
+
+`yasimavr/0017-avr-wdt-interrupt-mode.patch`
+
+> - The interrupt cleared WDIE in every mode. By the ATmega328P datasheet
+>   (11.9.2 and table 11-1) and the ATtiny1634's (8.5.2) that happens only with WDE set
+>   (interrupt and system reset mode); in interrupt mode it comes again.
+> - Chips without WDCE could never change the period.
+> - Switching WDE off stopped the timer even with WDIE set, and WDIF could not be kept
+>   by writing a 0.
+>
+> `test_avr_watchdog_interrupt` expected the first behaviour and is changed: it
+> now checks that WDIE stays set and that a second interrupt follows, without a reset.
+
+### ADC of the classic chips
+
+`yasimavr/0018-avr-adc-timing.patch`
+
+> `1 + (m_first) ? 13 : 2` is always 13, so every conversion took 26 ADC clocks
+> instead of 13 (25 for the first one). Free running was never selected, because
+> the builder set `trig_type`, a field that the C++ structure does not have (it is
+> `trigger`). A new prescaler setting only took effect after the ADC had been off.
+
+### Clock prescaler
+
+`yasimavr/0019-avr-clock-prescaler-writes.patch`
+
+> A write to CLKPR changed the register but not the clock. The unlock sequence
+> (CLKPCE or CCP) is not checked.
+
+### Pull-up register, toggling through PINx
+
+`yasimavr/0020-avr-port-pull-up-register.patch`
+
+> Newer tiny chips have PUEx instead of the pull-up through PORTx. The patch adds
+> it as an optional register. It also stores the port's new value after a toggle
+> through PINx; the value written to PINx was stored, so a later change of
+> another pin can be missed. (The last point is read, no program shows it.)
+
+### Timer mode fields in the builder
+
+`yasimavr/0021-avr-timer-mode-fields.patch`
+
+> The builder writes `top_fixed_value` and `foc_disabled`; the C++ structure has
+> `fixed_top_exp` and `disable_foc`. Fixed 9 and 10 bit tops were ignored.
+
+### Pin change interrupts ignore their enable bit
+
+`yasimavr/0022-avr-extint-pin-change-enable.patch`
+
+> A pin change raised its interrupt with PCIEn off. Now it is pending while both
+> the flag and the enable bit are set, and a flag from before is served when the
+> interrupt is switched on.
+
+### ATtiny24/44/84 description
+
+`yasimavr/0023-attinyx4-description.patch`
+
+> Wrong in the YAML files: the addresses of GIMSK and ACSR, the bits of PCIF0 and PCIF1,
+> the order of the fuses, the ADC's pins, special channels and prescaler list,
+> the sleep modes, one missing colon, and `CLKCTRL` was not built.
+
+### ATtiny1634
+
+`yasimavr/0024-attiny1634.patch`
+
+> Memories, fuses, pins, vectors, register addresses and the builder. USART, TWI,
+> USI, comparator and self-programming have no model and are left out, so an
+> access ends the run. EEARH and DIDR0 to DIDR2 are accepted without an effect.
+
+### Timers out of order after a clock change
+
+`yasimavr/0025-core-timer-order-after-clock-change.patch`
+
+> `CycleManager::update_clocks()` gives the timers of other clock domains new due
+> times but leaves the queue in its old order, and only the front is looked at.
+> A timer that moved ahead of the front comes late, or its interrupts are lost. On
+> an ATtiny1616 the periodic interrupt was missing for 62 ms after an EEPROM write
+> and a change from 10 to 2.5 MHz. The patch sorts the queue.
+
+### Seen, not fixed
+
+- `update_clocks()` converts a delay in seconds the wrong way round
+  (`old_ref_freq / m_ref_clk_freq` instead of the inverse), so an EEPROM write during
+  which the clock drops to a quarter takes 4 times as many cycles instead of a
+  quarter. Read and seen in a debugger; no program of ours shows it.
+- `out SREG` that sets the I bit has no delay of one instruction.
+- TCNT0 reads up to one clock wrong right at its top and bottom.
+- `test_cli_gdb` fails now and then: the kill command is answered only after
+  6 to 13 s, and the test waits 10. We saw it with our first 13 patches as well.
+  `AsyncSimLoop::run()` checks for a transaction, releases the lock and then
+  starts its catch-up sleep; a notification in between is lost, and it sleeps on
+  to the end. The cause is read, not proven. This bench does not use
+  `AsyncSimLoop`.
+
+## Anduril: battery check can end at once after 3C from off
+
+For the attiny1634 lights with smooth steps (seen with `hank/emisar-d4k-3ch`,
+model 0151). Not posted. **Seen in two emulators, not on a light.** Details:
+[`docs/spikes/avr-emulator.md`](../spikes/avr-emulator.md).
+
+> With factory settings (Simple UI, smooth steps on), 3C from off can enter
+> battery check and leave it again after about 30 ms, without a readout. It
+> depends on the click rhythm: with 60 ms presses every 120 ms it happens every
+> time, with 100 ms presses every 200 ms never.
+>
+> Cause, from reading the code and from the traces: while the light fades out
+> after the last click, `loop()` runs `smooth_steps_iter()`, which waits in
+> `nice_delay_ms()`. That processes the 3C event and changes the state to
+> `battcheck_state`. The delay ends early and leaves `nice_delay_interrupt` set.
+> Back in `loop()`, `battcheck_iter()` runs with all delays still interrupted:
+> the readout blinks through without waiting, and requests `off_state`.
+>
+> With `if (nice_delay_interrupt) return;` after `smooth_steps_iter()` in
+> `loop()` the readout is complete in all runs.
+
+What a real light must show before this is posted:
+
+1. An attiny1634 light, factory reset, off for a few seconds.
+2. 3C with short, quick clicks (60 ms presses every 120 ms; a tap, not a press).
+   Expected if the emulators are right: a flicker of about 30 ms after the
+   fade-out, no readout, the light is off.
+3. 3C with slow clicks (100 ms presses every 200 ms or slower). Expected: the
+   normal readout.
+4. The same with smooth steps off. Expected: always the normal readout.
+
+If 2 shows the readout every time over 20 tries, the timing of the real
+oscillators keeps the two apart, and there is nothing to report but the race in
+the code.
 
 ## Anduril: the avr32dd20's ADC runs at 3 MHz, the maximum is 2 MHz
 

@@ -56,8 +56,7 @@ int __attribute__((noinline, OS_main)) main(void)
     TIME("ldi r30, lo8(rom)\n\tldi r31, hi8(rom)", "lpm r0, Z", "");
 
     /* a pin interrupt that waits for the sei: 3 cycles of the lds, 1 of the
-     * sei, then the entry. The chip runs one more instruction after a sei,
-     * yasimavr does not. */
+     * sei, 1 of the nop that still runs after it, then the entry. */
     IRQ_PORT.DIRSET = 1;
     IRQ_PORT.PIN0CTRL = PORT_ISC_RISING_gc;
     IRQ_PORT.OUTSET = 1;

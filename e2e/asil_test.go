@@ -75,7 +75,13 @@ type obj = map[string]any
 // status; it returns the value.
 func Asil(t *testing.T, want int, args ...string) obj {
 	t.Helper()
-	ctx, cancel := clock.WithTimeout(context.Background(), wall, 3*time.Minute)
+	return asilWithin(t, 3*time.Minute, want, args...)
+}
+
+// asilWithin is Asil with another limit for the process.
+func asilWithin(t *testing.T, limit time.Duration, want int, args ...string) obj {
+	t.Helper()
+	ctx, cancel := clock.WithTimeout(context.Background(), wall, limit)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, asilPath(t), args...)
 	var out, errb bytes.Buffer

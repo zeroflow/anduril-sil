@@ -164,9 +164,9 @@ func cycles(t *testing.T, vs []float64) {
 			t.Errorf("%s takes %d cycles, want %d", w.name, got, w.cycles)
 		}
 	}
-	// lds 3, sei 1, storing the program counter 2, jmp 3
-	if got := int(vs[len(vs)-1]) & 255; got != 9 {
-		t.Errorf("interrupt entry: %d cycles after the timer read, want 9", got)
+	// lds 3, sei 1, the instruction after it 1, storing the program counter 2, jmp 3
+	if got := int(vs[len(vs)-1]) & 255; got != 10 {
+		t.Errorf("interrupt entry: %d cycles after the timer read, want 10", got)
 	}
 }
 
@@ -488,7 +488,7 @@ func backends(t *testing.T, light string) {
 	}{
 		{"host", []string{"--target", light}},
 		{"avr", []string{"--target", light, "--backend", "avr"}},
-		{"avr", []string{"--target", d4k}},
+		{"simavr", []string{"--target", d4k}},
 	} {
 		if v := runWith(0, c.args...); v["backend"] != c.backend {
 			t.Errorf("run %v: backend %v, want %s", c.args, v["backend"], c.backend)

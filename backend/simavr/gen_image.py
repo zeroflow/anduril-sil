@@ -4,7 +4,7 @@
 
 gen_image.py BOARDS TARGET IMAGE.bin SYMBOLS.nm > image.c
 
-A target named test/NAME is a test program (backend/simavr/test): it has the
+A target named test/NAME is a test program (backend/attiny1634/test): it has the
 wiring of the first board and no UI, and reports only the variables it has.
 """
 import re
@@ -27,7 +27,7 @@ def main():
             board = f
             break
     if board is None:
-        sys.exit(f"target {target} has no line in backend/simavr/boards.def")
+        sys.exit(f"target {target} has no line in backend/boards.def")
     _, clock, switch, vbat, divider, slope, pwm = board
 
     ram, text = {}, {}

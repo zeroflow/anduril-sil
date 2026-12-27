@@ -1,0 +1,132 @@
+diff --git a/py/yasimavr/device_library/builders/dev_tinyx4.py b/py/yasimavr/device_library/builders/dev_tinyx4.py
+index f348f15..c057dba 100644
+--- a/py/yasimavr/device_library/builders/dev_tinyx4.py
++++ b/py/yasimavr/device_library/builders/dev_tinyx4.py
+@@ -36,6 +36,7 @@ class dev_tinyx4(AVR_BaseDevice):
+             'CPUINT',
+             'RSTCTRL',
+             'SLPCTRL',
++            'CLKCTRL',
+             'FUSES',
+             'NVMCTRL',
+             'MISC',
+diff --git a/py/yasimavr/device_library/configs/AVR/attiny24-44-84/attinyx4.yml b/py/yasimavr/device_library/configs/AVR/attiny24-44-84/attinyx4.yml
+index febb8c0..212fe95 100644
+--- a/py/yasimavr/device_library/configs/AVR/attiny24-44-84/attinyx4.yml
++++ b/py/yasimavr/device_library/configs/AVR/attiny24-44-84/attinyx4.yml
+@@ -32,7 +32,8 @@ core:
+ 
+ fuses:
+     size: 3
+-    factory_values: [ 0xFF, 0xDF, 0x62 ]
++    #0: Low Byte, 1: High Byte, 2: Extended Byte
++    factory_values: [ 0x62, 0xDF, 0xFF ]
+     lock_byte: 0xFF
+ 
+ access:
+@@ -154,7 +155,7 @@ peripherals:
+         file: AVR/avr_analog.yml
+         ctl_id: ACP0
+         register_map:
+-            ACSR: 0x30
++            ACSR: 0x08
+         config:
+             rb_mux: ADC/ADMUX/MUX[0:4]
+             pos_pin: PA1
+diff --git a/py/yasimavr/device_library/configs/AVR/attiny24-44-84/tiny24-44-84_analog.yml b/py/yasimavr/device_library/configs/AVR/attiny24-44-84/tiny24-44-84_analog.yml
+index 8fd0d7d..7ed9af6 100644
+--- a/py/yasimavr/device_library/configs/AVR/attiny24-44-84/tiny24-44-84_analog.yml
++++ b/py/yasimavr/device_library/configs/AVR/attiny24-44-84/tiny24-44-84_analog.yml
+@@ -29,7 +29,7 @@ ADC:
+                 LSB: 0
+                 MSB: 5
+                 values:
+-                    - { 0x40: GND, 0x41: 1V1, 0x42: TEMP }
++                    - { 0x20: GND, 0x21: 1V1, 0x22: TEMP }
+             REFS:
+                 kind: ENUM
+                 LSB: 6
+@@ -81,14 +81,14 @@ ADC:
+ 
+     config:
+         channels:
+-            0x00: [ SingleEnded, PC0 ]
+-            0x01: [ SingleEnded, PC1 ]
+-            0x02: [ SingleEnded, PC2 ]
+-            0x03: [ SingleEnded, PC3 ]
+-            0x04: [ SingleEnded, PC4 ]
+-            0x05: [ SingleEnded, PC5 ]
+-            0x06: [ SingleEnded, PC6 ]
+-            0x07: [ SingleEnded, PC7 ]
++            0x00: [ SingleEnded, PA0 ]
++            0x01: [ SingleEnded, PA1 ]
++            0x02: [ SingleEnded, PA2 ]
++            0x03: [ SingleEnded, PA3 ]
++            0x04: [ SingleEnded, PA4 ]
++            0x05: [ SingleEnded, PA5 ]
++            0x06: [ SingleEnded, PA6 ]
++            0x07: [ SingleEnded, PA7 ]
+             0x08: [ Differential, PA0, PA1 ]
+             0x09: [ Differential, PA0, PA1, 20 ]
+             0x0A: [ Differential, PA0, PA3 ]
+@@ -149,7 +149,7 @@ ADC:
+             0: AVCC
+             1: AREF
+             2: Bandgap
+-        clk_ps_factors: [ 2, 2, 4, 8, 16, 32, 128 ]
++        clk_ps_factors: [ 2, 2, 4, 8, 16, 32, 64, 128 ]
+         triggers:
+             0b000: FreeRunning
+             0b001: External
+diff --git a/py/yasimavr/device_library/configs/AVR/attiny24-44-84/tiny24-44-84_controllers.yml b/py/yasimavr/device_library/configs/AVR/attiny24-44-84/tiny24-44-84_controllers.yml
+index e6b30fa..1e7c508 100644
+--- a/py/yasimavr/device_library/configs/AVR/attiny24-44-84/tiny24-44-84_controllers.yml
++++ b/py/yasimavr/device_library/configs/AVR/attiny24-44-84/tiny24-44-84_controllers.yml
+@@ -43,10 +43,10 @@ SLPCTRL:
+ 
+     config:
+         modes:
+-            0b000: Idle
+-            0b001: ADC
+-            0b010: PowerDown
+-            0b110: Standby
++            0b00: Idle
++            0b01: ADC
++            0b10: PowerDown
++            0b11: Standby
+         rb_mode: MCUCR/SM
+         rb_enable: MCUCR/SE
+ 
+@@ -68,7 +68,7 @@ CLKCTRL:
+         rb_clkps: CLKPR/CLKPS
+         clk_configs:
+             IntHF: { ext: false, freq: 8e6, sel_lo: 0b0010, sel_hi: 0b0010 }
+-            IntLF: { ext: false, freq 128e3, sel_lo: 0b0100, sel_hi: 0b0100 }
++            IntLF: { ext: false, freq: 128e3, sel_lo: 0b0100, sel_hi: 0b0100 }
+             ExtXT: { ext: true, sel_lo: 0b1000, sel_hi: 0b1111 }
+             Ext32k: { ext: true, sel_lo: 0b0110, sel_hi: 0b0110 }
+             Ext: { ext: true, sel_lo: 0b0000, sel_hi: 0b0000 }
+diff --git a/py/yasimavr/device_library/configs/AVR/attiny24-44-84/tiny24-44-84_interfaces.yml b/py/yasimavr/device_library/configs/AVR/attiny24-44-84/tiny24-44-84_interfaces.yml
+index d6d218f..cfb6980 100644
+--- a/py/yasimavr/device_library/configs/AVR/attiny24-44-84/tiny24-44-84_interfaces.yml
++++ b/py/yasimavr/device_library/configs/AVR/attiny24-44-84/tiny24-44-84_interfaces.yml
+@@ -48,7 +48,7 @@ EXTINT:
+                 values: [ LOW, TOGGLE, FALLING, RISING ]
+ 
+         - name: GIMSK
+-          address: 0x3D
++          address: 0x3B
+           fields:
+             INT0: { kind: BIT, pos: 6, one: enabled, zero: disabled }
+             PCIE0: { kind: BIT, pos: 4, one: enabled, zero: disabled }
+@@ -58,8 +58,8 @@ EXTINT:
+           address: 0x3A
+           fields:
+             INTF0: { kind: BIT, pos: 6 }
+-            PCIF0: { kind: BIT, pos: 0, one: enabled, zero: disabled }
+-            PCIF1: { kind: BIT, pos: 1, one: enabled, zero: disabled }
++            PCIF0: { kind: BIT, pos: 4, one: enabled, zero: disabled }
++            PCIF1: { kind: BIT, pos: 5, one: enabled, zero: disabled }
+ 
+         - name: PCMSK0
+           address: 0x12

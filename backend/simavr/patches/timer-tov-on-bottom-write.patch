@@ -1,0 +1,14 @@
+diff --git a/simavr/sim/avr_timer.c b/simavr/sim/avr_timer.c
+index 3347a3a..5bba7c7 100644
+--- a/simavr/sim/avr_timer.c
++++ b/simavr/sim/avr_timer.c
+@@ -433,6 +433,9 @@ avr_timer_tcnt_write(
+ 			avr_cycle_timer_register(avr, p->tov_cycles - cycles, avr_timer_tov, p);
+ 			p->tov_base = 0;
+ 			avr_timer_tov(avr, avr->cycle - cycles, p);
++			// phase-correct: TOV is set when the counter reaches BOTTOM, also by a write
++			if (!tcnt && p->wgm_op_mode_kind == avr_timer_wgm_fc_pwm)
++				avr_raise_interrupt(avr, &p->overflow);
+ 		}
+ 
+ 		//	tcnt = ((avr->cycle - p->tov_base) * p->tov_top) / p->tov_cycles;

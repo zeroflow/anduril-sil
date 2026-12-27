@@ -71,6 +71,7 @@ type Verdict struct {
 	Target  string   `json:"target"`
 	Commit  string   `json:"commit"`
 	Backend string   `json:"backend"`
+	Goldens string   `json:"goldens,omitempty"` // only where the suite does not compare them
 	Counts  Counts   `json:"counts"`
 	Updated []string `json:"updated_goldens"`
 	Checks  []Result `json:"checks"`
@@ -202,6 +203,9 @@ func (s *Suite) LoadScenario(name string, lib plant.Library) (*scenario.Scenario
 // Run runs the suite and writes the report files to out.
 func (s *Suite) Run(ctx context.Context, out string, opt Options) (*Verdict, error) {
 	v := &Verdict{Target: s.Manifest.Target, Backend: s.Backend, Updated: []string{}, Checks: []Result{}}
+	if s.Goldens == "" {
+		v.Goldens = "not compared"
+	}
 	fw, err := opt.Firmware(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -270,7 +274,7 @@ func (s *Suite) Run(ctx context.Context, out string, opt Options) (*Verdict, err
 		for _, iv := range invariant.Check(r.lines, opt.Light, s.Manifest.meta(e, r.endUs)) {
 			v.Checks = append(v.Checks, s.judge(iv))
 		}
-		if e.Golden && !pcs[i] {
+		if e.Golden && !pcs[i] && s.Goldens != "" {
 			rel := filepath.Join(s.Goldens, e.Name+".ndjson")
 			g := golden.Check(e.Name, filepath.Join(s.dir(), rel), filepath.Join(Dir, s.Manifest.Target, rel), r.lines, int64(s.Manifest.GoldenToleranceMs*1000), opt.UpdateGolden)
 			res := Result{Kind: KindGolden, Scenario: e.Name, Name: "golden", Golden: &g}

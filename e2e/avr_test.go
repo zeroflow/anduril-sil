@@ -25,7 +25,7 @@ import (
 )
 
 // The simavr backend (change p5-simavr-attiny1634): AVR test programs from
-// backend/simavr/test, and the D4K's unmodified AVR image.
+// backend/attiny1634/test, and the D4K's unmodified AVR image.
 
 const d4k = "hank/emisar-d4k-3ch"
 
@@ -79,7 +79,14 @@ func advanced(then ...int64) []int64 {
 func avrProgram(t *testing.T, name string, endMs int64) run {
 	t.Helper()
 	sc := &scenario.Scenario{Initial: []scenario.Input{{Ch: "button", V: 0}}, EndMs: endMs}
-	return exe(t, fwtest.Firmware(t, "test/"+name, false), sc, scenario.Options{})
+	return exe(t, fwtest.Firmware(t, classicFw(t, name), false), sc, scenario.Options{})
+}
+
+// inEmulators runs a test of avrProgram once per emulator of the attiny1634.
+func inEmulators(t *testing.T, f func(t *testing.T)) {
+	for _, n := range []string{"simavr", "yasimavr"} {
+		t.Run(n, f)
+	}
 }
 
 // changes of one bit or value
@@ -91,7 +98,9 @@ func times(r run, ch string) (ts []int64, vs []float64) {
 }
 
 // "Quarter speed", "Watchdog independent of the prescaler".
-func TestAVRClock(t *testing.T) {
+func TestAVRClock(t *testing.T) { inEmulators(t, avrClock) }
+
+func avrClock(t *testing.T) {
 	r := avrProgram(t, "clock", 300)
 	ts, _ := times(r, "reg.portb")
 	if len(ts) != 4 {
@@ -112,7 +121,9 @@ func TestAVRClock(t *testing.T) {
 }
 
 // "Phase-correct PWM interrupt": 510 clocks at 8 MHz are 63.75 us.
-func TestAVRPhaseCorrectPWM(t *testing.T) {
+func TestAVRPhaseCorrectPWM(t *testing.T) { inEmulators(t, avrPhaseCorrectPWM) }
+
+func avrPhaseCorrectPWM(t *testing.T) {
 	ts, _ := times(avrProgram(t, "pwm", 100), "reg.porta")
 	n := len(ts) - 1
 	if n < 1000 {
@@ -124,7 +135,9 @@ func TestAVRPhaseCorrectPWM(t *testing.T) {
 }
 
 // A free-running conversion takes 13 ADC clocks: 1664 CPU clocks at 1/128.
-func TestAVRADCRate(t *testing.T) {
+func TestAVRADCRate(t *testing.T) { inEmulators(t, avrADCRate) }
+
+func avrADCRate(t *testing.T) {
 	ts, _ := times(avrProgram(t, "adc", 100), "reg.porta")
 	n := len(ts) - 1
 	if n < 400 {
@@ -136,7 +149,9 @@ func TestAVRADCRate(t *testing.T) {
 }
 
 // "Short strobe", "Two-byte value".
-func TestAVRWrites(t *testing.T) {
+func TestAVRWrites(t *testing.T) { inEmulators(t, avrWrites) }
+
+func avrWrites(t *testing.T) {
 	r := avrProgram(t, "writes", 10)
 	ts, vs := times(r, "reg.porta")
 	if len(vs) != 20 {
@@ -161,7 +176,9 @@ func TestAVRWrites(t *testing.T) {
 }
 
 // "Firmware reboots", and the ends of crashed and stuck code.
-func TestAVRRunEnds(t *testing.T) {
+func TestAVRRunEnds(t *testing.T) { inEmulators(t, avrRunEnds) }
+
+func avrRunEnds(t *testing.T) {
 	for _, c := range []struct {
 		prog, reason string
 		status       int
@@ -230,6 +247,16 @@ func TestD4KImage(t *testing.T) {
 			t.Errorf("build record lacks %q:\n%s", want, rec)
 		}
 	}
+	// "Same image in both emulators"
+	image := func(rec []byte) string {
+		_, v, _ := strings.Cut(string(rec), "\nimage ")
+		v, _, _ = strings.Cut(v, "\n")
+		return v
+	}
+	other, _ := os.ReadFile(filepath.Join(filepath.Dir(fwtest.Firmware(t, d4ky, false)), "build-record.txt"))
+	if a, b := image(rec), image(other); a == "" || a != b {
+		t.Errorf("image %q in simavr, %q in yasimavr", a, b)
+	}
 }
 
 // What the backend does not have is refused, not ignored.
@@ -240,7 +267,14 @@ func TestD4KRefused(t *testing.T) {
 	if _, se, err := buildFW(t, "sofirn/blf-lt1"); err == nil || !strings.Contains(se, "attiny85") {
 		t.Errorf("attiny85 target: %v, %q", err, se)
 	}
-	refusesOptions(t, fwtest.Firmware(t, d4k, false))
+	inBothFw(t, refusesOptions)
+}
+
+// inBothFw runs a test on the D4K's image in both emulators.
+func inBothFw(t *testing.T, f func(t *testing.T, fw string)) {
+	for _, n := range []struct{ name, fw string }{{"simavr", d4k}, {"yasimavr", d4ky}} {
+		t.Run(n.name, func(t *testing.T) { f(t, fwtest.Firmware(t, n.fw, false)) })
+	}
 }
 
 // refusesOptions: an emulated firmware names the option it cannot honour.
@@ -258,8 +292,9 @@ func refusesOptions(t *testing.T, fw string) {
 }
 
 // "Run a scenario", "State names", "Grant size", and two equal runs.
-func TestD4KClick(t *testing.T) {
-	fw := fwtest.Firmware(t, d4k, false)
+func TestD4KClick(t *testing.T) { inBothFw(t, d4KClick) }
+
+func d4KClick(t *testing.T, fw string) {
 	sc := presses(12000, 6000, 100, 1900, 100)
 	r := exe(t, fw, sc, scenario.Options{})
 	if r.end.Reason != "bye" || r.end.Status != 0 {
@@ -291,8 +326,14 @@ func TestD4KClick(t *testing.T) {
 
 // "Instance".
 func TestD4KInstance(t *testing.T) {
+	for _, be := range []string{"simavr", "yasimavr"} {
+		t.Run(be, func(t *testing.T) { d4kInstance(t, be) })
+	}
+}
+
+func d4kInstance(t *testing.T, backend string) {
 	isolateAsil(t)
-	Up(t, "a", "--manual", "--target", d4k, "--plant", "none")
+	Up(t, "a", "--manual", "--target", d4k, "--backend", backend, "--plant", "none")
 	Asil(t, 0, "step", "6s", "-i", "a")
 	Asil(t, 0, "press", "1C", "-i", "a")
 	Asil(t, 0, "step", "1s", "-i", "a")
@@ -310,8 +351,9 @@ func TestD4KInstance(t *testing.T) {
 
 // "Configuration survives": 10H leaves the Simple UI. 5C from off starts
 // momentary mode in the Advanced UI only, here after a restart.
-func TestD4KEEPROM(t *testing.T) {
-	fw := fwtest.Firmware(t, d4k, false)
+func TestD4KEEPROM(t *testing.T) { inBothFw(t, d4KEEPROM) }
+
+func d4KEEPROM(t *testing.T, fw string) {
 	ee := filepath.Join(t.TempDir(), "ee")
 	momentary := func(r run) bool {
 		return slices.ContainsFunc(r.lines, func(l scenario.Line) bool { return l.S == "momentary_state" })
@@ -331,8 +373,9 @@ func TestD4KEEPROM(t *testing.T) {
 
 // "Battery readings", "Temperature readings", also with the firmware asleep
 // between its measurements.
-func TestD4KReadings(t *testing.T) {
-	fw := fwtest.Firmware(t, d4k, false)
+func TestD4KReadings(t *testing.T) { inBothFw(t, d4KReadings) }
+
+func d4KReadings(t *testing.T, fw string) {
 	for _, v := range []float64{2.8, 2.9, 3.3, 3.7, 4.2} {
 		sc := presses(4000, 0)
 		sc.Initial[0].V = v
@@ -351,8 +394,9 @@ func TestD4KReadings(t *testing.T) {
 }
 
 // Seeded noise, as in the host runtime.
-func TestD4KNoise(t *testing.T) {
-	fw := fwtest.Firmware(t, d4k, false)
+func TestD4KNoise(t *testing.T) { inBothFw(t, d4KNoise) }
+
+func d4KNoise(t *testing.T, fw string) {
 	with := func(sigma, seed float64) []byte {
 		sc := presses(10000, 3000, clicks(4)...)
 		sc.Env = &scenario.EnvBlock{ADCNoiseLSB: sigma, Seed: seed}
@@ -450,12 +494,15 @@ func TestInt16Canary(t *testing.T) {
 
 // The same on both backends of one light: the stepped ramp of its suite, whose
 // hold from off begins at from.
-func TestX4Int16Canary(t *testing.T) { int16Canary(t, x4, 14820*ms) }
+func TestX4Int16Canary(t *testing.T) { int16Canary(t, x4, 14820*ms, "host", "avr") }
 
 // "Overflow on the D3AA".
-func TestD3AAInt16Canary(t *testing.T) { int16Canary(t, target, 16820*ms) }
+func TestD3AAInt16Canary(t *testing.T) { int16Canary(t, target, 16820*ms, "host", "avr") }
 
-func int16Canary(t *testing.T, light string, from int64) {
+// "Overflow on the D4K in both emulators".
+func TestD4KInt16Canary(t *testing.T) { int16Canary(t, d4k, 14820*ms, "simavr", "yasimavr") }
+
+func int16Canary(t *testing.T, light string, from int64, backends ...string) {
 	root := fwtest.RepoRoot(t)
 	b, err := os.ReadFile(filepath.Join(root, "suite", light, "scenarios", "ramp-stepped.json"))
 	if err != nil {
@@ -466,7 +513,7 @@ func int16Canary(t *testing.T, light string, from int64) {
 		t.Fatal(err)
 	}
 	patch := filepath.Join(root, "suite", "patches", "int16-canary.patch")
-	for _, be := range []string{"host", "avr"} {
+	for _, be := range backends {
 		plain, _, err := buildFW(t, light, "--backend", be)
 		if err != nil {
 			t.Fatal(err)
@@ -490,8 +537,8 @@ func int16Canary(t *testing.T, light string, from int64) {
 		if be == "host" && !bytes.Equal(p.raw, c.raw) {
 			t.Error("the canary changes the host trace")
 		}
-		if be == "avr" && slices.Equal(a, b) {
-			t.Error("the overflow changes no level on the AVR image")
+		if be != "host" && slices.Equal(a, b) {
+			t.Error("the overflow changes no level on " + be)
 		}
 	}
 }
@@ -525,7 +572,7 @@ func compareFinds(t *testing.T, light, source, cycles string, press int64) {
 	}
 	// the first difference of a channel that is not listed, nil without one
 	diff := func(fw map[string]string, scen, ch string) *compare.Difference {
-		r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Firmware: fw, Library: plant.Library{Root: root}, Only: scen})
+		r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Backends: [2]string{"host", "avr"}, Firmware: fw, Library: plant.Library{Root: root}, Only: scen})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -537,7 +584,7 @@ func compareFinds(t *testing.T, light, source, cycles string, press int64) {
 		return nil
 	}
 	// the lock commit passes, and every listed difference still occurs
-	r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Firmware: fw, Library: plant.Library{Root: root}})
+	r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Backends: [2]string{"host", "avr"}, Firmware: fw, Library: plant.Library{Root: root}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -568,7 +615,7 @@ func compareFinds(t *testing.T, light, source, cycles string, press int64) {
 		if l == cycles {
 			free := bothPatched(t, light, fmt.Sprintf("--- a/arch/host/mcu/%s\n+++ b/arch/host/mcu/%s\n@@ -%d,1 +%d,1 @@\n-%s\n+unsigned xt_adc_isr_cycles = 0;\n",
 				source, source, i+1, i+1, l))
-			if d := diff(free, "battcheck-3c", "dbg.level"); d == nil || d.Host == nil || d.Host.T >= press {
+			if d := diff(free, "battcheck-3c", "dbg.level"); d == nil || d.A == nil || d.A.T >= press {
 				t.Errorf("battcheck-3c without the interrupt time: %+v, want a difference in the readout", d)
 			} else {
 				t.Log(d.Msg)
@@ -660,7 +707,11 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 		t.Fatalf("%v: %s", err, se)
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(fw)) })
-	s, err := suite.Load(root, tgt, "avr", backends)
+	be := "avr"
+	if tgt == d4k {
+		be = "simavr" // the default of the D4K
+	}
+	s, err := suite.Load(root, tgt, be, backends)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -685,15 +736,15 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 }
 
 // golden-traces: a changed ramp value is found, a build that only runs a
-// little later is not. The D4K may start 0.3 ms later. So may the X4 in the
-// scenarios whose clicks lie between the firmware's ticks (lockout-4c and
-// ramp-stepped were moved there). In battcheck-3c, aux-config-7c and turbo-2c
-// the press at 8.36 s comes about 0.1 ms after a tick, so there it is 50
-// cycles; a change that delays the start by more moves the next changes by a
+// little later is not. The D4K may start 0.3 ms later in every
+// scenario, since its clicks lie between the firmware's ticks. So may the X4 in
+// lockout-4c and ramp-stepped, whose clicks were moved there. In its
+// battcheck-3c, aux-config-7c and turbo-2c the press at 8.36 s comes about
+// 0.1 ms after a tick, so there it is 50 cycles; a change that delays the start by more moves the next changes by a
 // whole tick (15 ms) and needs new goldens.
 func TestD4KGoldens(t *testing.T) {
-	avrGoldens(t, d4k, []string{"avr"}, ",505,", ",504,", "pwm.main2",
-		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "battcheck-3c"}})
+	avrGoldens(t, d4k, []string{"simavr", "yasimavr"}, ",505,", ",504,", "pwm.main2",
+		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "ramp-stepped", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
 }
 
 func TestX4AVRGoldens(t *testing.T) {

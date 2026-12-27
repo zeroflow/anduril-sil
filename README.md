@@ -9,7 +9,8 @@ trace every time. Three targets have a suite and a plant model: the Emisar
 D3AA (`hank/emisar-d3aa`, avr32dd20), the FireflyLite X4 Stellar
 (`fireflies/lume-x1/attiny1616`, model 0461) and the Emisar D4K with the
 3-channel driver (`hank/emisar-d4k-3ch`, attiny1634, model 0151). The D4K
-runs differently: its real AVR image runs in the emulator simavr. The D3AA
+has no host build: its real AVR image runs in the emulator simavr, or in a
+second one, yasimavr (`--backend yasimavr`). The D3AA
 and the X4 Stellar have both: the host build, and their AVR image in the
 emulator yasimavr (`--backend avr`). The plant closes the loop: the
 LED current the firmware commands drains a simulated cell and heats the
@@ -27,7 +28,8 @@ Three parts:
   unmodified AVR image and simavr into one executable with the same command
   line and bus as a host build ("AVR firmware in simavr" below). For
   attiny1616 and avr32dd20 targets, `backend/yasimavr/` does the same with
-  yasimavr, next to the host build ("AVR firmware in yasimavr").
+  yasimavr, next to the host build, and for attiny1634 targets next to simavr
+  ("AVR firmware in yasimavr").
 - **Sim-bus.** One NDJSON frame per line over a Unix socket, in lockstep:
   the simulator grants sim time with `run`, the firmware runs exactly that
   far, reports its output changes with their sim times, and answers `done`.
@@ -107,13 +109,20 @@ build/asil down d4k
 
 - `simavr.lock` pins the simavr commit. `backend/simavr/patches/` holds our
   fixes; a patch that no longer applies fails the build with its name.
-- `backend/simavr/boards.def` has one line per target. A new attiny1634 light
-  needs a line there and, for the plant, a light model.
+- `backend/boards.def` has one line per target, for both emulators. A new
+  attiny1634 light needs a line there and, for the plant, a light model.
 - Code takes sim time here, so every firmware change moves all later times by
   microseconds. Two settings in the suite manifest deal with that:
   `golden_tolerance_ms` and `settle_us` (see "Suite").
-- **What to trust:** arithmetic, UI logic and register values. Timing below
-  about 20 ms is not validated against a real chip.
+- **What to trust:** arithmetic, UI logic and register values. Both emulators
+  of the attiny1634 agree within 5 ms ("Comparing the two emulators of the
+  D4K"), but nothing here was measured on a real chip.
+- **simavr gaps**, known and left as they are. The D4K does not depend on them;
+  the tests in `e2e/avrclassic_test.go` list them and fail when one is gone:
+  timer 1 raises no overflow interrupt in the D4K's mode; a pin with a pull-up
+  that nothing drives reads low; a pin change while its interrupt is off sets
+  no flag; after a wake-up the instruction behind SLEEP runs before the
+  interrupt.
 
 The spike that led here: [`docs/spikes/avr-emulator.md`](docs/spikes/avr-emulator.md).
 Fixes prepared for simavr and Anduril PR #148:
@@ -135,6 +144,10 @@ build/asil press 1C -i x4
 build/asil down x4
 backend/yasimavr/build.sh --test        # yasimavr's own tests, with our patches
 ```
+
+For the attiny1634 (D4K) it is the second emulator: `--backend yasimavr`, built
+into `<target>@yasimavr/`. `--backend avr` means simavr there, which also is the
+default.
 
 - Both builds sit side by side; the AVR one is in `<target>@avr/`. Without
   `--backend`, `asil` uses the host build where the target has one. Every
@@ -166,6 +179,30 @@ backend/yasimavr/build.sh --test        # yasimavr's own tests, with our patches
 - On the avr32dd20 a protected clock, reset or EEPROM register must be written
   within 4 instructions of its unlock (`CCP`), as on the chip. A later write
   ends the run too; the chip would ignore it.
+- **The attiny1634** is not in yasimavr either, and its older AVR library had
+  errors; one of them ends every run at the first interrupt. Patches 0014 to 0025 correct them
+  and add the chip. The programs in `backend/attiny1634/test/` run in both
+  emulators, each against a value from the datasheet or the instruction set
+  manual: instruction and interrupt timing, ADC rate and first conversion, both
+  timers in phase-correct mode, clock prescaler, watchdog in both modes,
+  pull-ups, pin change wake-up, EEPROM time and contents. The description is
+  checked against avr-libc's `iotn1634.h`. **Not modelled:** USART, TWI, USI,
+  analog comparator, self-programming, external clocks, other clock sources,
+  oscillator calibration, power reduction, prescaler hold. An access ends the
+  run as a `crash`, and so does a write to CLKPR more than 4 instructions after its
+  unlock.
+- **Open on the attiny1634**, only a real chip can tell:
+  - A CPU write of 0 to TCNT0 in phase-correct mode sets TOV0 at once in both
+    emulators. The datasheet's wording (table 11-1, 11.7.4) says so without
+    naming CPU writes. The firmware does this at every level change.
+  - A free-running conversion takes 13 ADC clocks in the text of 19.5 and 14
+    in table 19-1. Both emulators use 13.
+  - WDTCSR: table 4-1 lists it as protected by CCP, table 8-3 and 8.5.2 describe
+    changes without it. Neither emulator checks it.
+  - A wake-up takes 6 clocks of start-up (table 6-2) and 4 more until the
+    interrupt (4.7.1). Neither emulator models them.
+- yasimavr reads TCNT0 up to one clock wrong right at its top and bottom, so
+  `cycles.c` measures in the middle of the range.
 - The start of the oscillators after sleep (24 us, and 115 us from power-down)
   is not modelled, nor is the auto-tune of the 12 MHz oscillator.
 - The D3AA runs the ADC at 3 MHz, above the datasheet's maximum of 2 MHz. The
@@ -174,7 +211,9 @@ backend/yasimavr/build.sh --test        # yasimavr's own tests, with our patches
 - ADC codes for `vbat` and `temp` are set to the host model's codes, not
   derived independently.
 - Speed: the plant scenario with 107 s of sim time takes about 13 s. The whole
-  X4 suite takes about 35 s on 16 cores, the D3AA's 13 s.
+  X4 suite takes about 35 s on 16 cores, the D3AA's 13 s, and the D4K's about
+  130 s, against 66 s in simavr. Most of that is `plant-thermal` and the
+  thermal replay, where the light is awake for minutes.
 
 The two backends differ on purpose in what they can show. The host build is
 fast and exact in its registers, but charges code no time, except the ADC
@@ -215,7 +254,7 @@ build/asil run e2e/testdata/d3aa-click.json --trace build/click.ndjson
 
 | Command | What it does |
 |---|---|
-| `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, for `--backend host\|avr`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--fresh-eeprom`, `--wall-limit` (10s); `--plant auto\|on\|none` (below); with the plant `--battery` (the light's default cell), `--soc` (0–1, default 1) and `--ambient` (−40–60 C, default 25); without it `--vbat` (3.7) and `--temp` (25). |
+| `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, for `--backend host\|avr\|simavr\|yasimavr`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--fresh-eeprom`, `--wall-limit` (10s); `--plant auto\|on\|none` (below); with the plant `--battery` (the light's default cell), `--soc` (0–1, default 1) and `--ambient` (−40–60 C, default 25); without it `--vbat` (3.7) and `--temp` (25). |
 | `down [NAME]` | Stop the instance; `stopped:false` when it was not running. |
 | `status [NAME]` | Phase (`starting`, `ready`, `halted`, `stopping`), sim time, inputs, last outputs, boots, the last firmware end, real-time lag, and `plant` (light, battery, ambient and the last `plant.*` values; `null` without a plant). |
 | `list` | The live instances. |
@@ -223,8 +262,8 @@ build/asil run e2e/testdata/d3aa-click.json --trace build/click.ndjson
 | `press SEQ` | Press the button in click notation (below). |
 | `step DURATION` | Manual mode only: advance sim time by a Go duration (`100ms`, `8s`). |
 | `watch [NAME]` | A `snapshot` line, then one line per event (`in`, `out`, `boot`, `end`, `phase`), then a `stopped` line. `--kind in,out`, `--ch PATTERN` (shell pattern), `--count N`. |
-| `check` | Run a target's suite (below): `--target` (default `hank/emisar-d3aa`), `--backend host\|avr`, `--out DIR` (required), `--update-golden`, `--only NAME` (one scenario with its replays, or one replay). Exits 0 when every check passes or is a known issue, else 1 with `checks_failed`; a target without a suite fails with `no_suite`. |
-| `compare` | Run a target's scenarios on the host build and on the AVR image and compare the traces ("Comparing the two backends"): `--target` and `--out DIR` (both required), `--only NAME`. Exits 1 with `backends_differ` when a scenario is beyond the tolerance, and with `backend_unavailable` for a target with one backend. |
+| `check` | Run a target's suite (below): `--target` (default `hank/emisar-d3aa`), `--backend host\|avr\|simavr\|yasimavr`, `--out DIR` (required), `--update-golden`, `--only NAME` (one scenario with its replays, or one replay). Exits 0 when every check passes or is a known issue, else 1 with `checks_failed`; a target without a suite fails with `no_suite`. |
+| `compare` | Run a target's scenarios on two backends and compare the traces ("Comparing the two backends"): `--target` and `--out DIR` (both required), `--only NAME`, `--backends A,B` (default: the host build and the AVR image, else the two emulators). Exits 1 with `backends_differ` when a scenario is beyond the tolerance, and with `backend_unavailable` for a backend the target does not have. |
 | `run SCENARIO --trace FILE` | Run a scenario file without an instance and write the NDJSON trace (the replacement of the former `cmd/asil-drive`). Flags: `--target`, `--backend`, `--fw`, `--grant-us`, `--eeprom`, `--test-no-adc`; the firmware's stderr goes to `FILE.stderr`. An end other than `bye` exits 1 with `firmware_ended`. |
 
 **Which instance.** An instance command takes the name as a positional
@@ -233,8 +272,9 @@ argument where it has one, or as `-i/--instance`; otherwise
 it fails with `instance_ambiguous` and lists the candidates.
 
 **Which backend.** `up`, `run` and `check` build the host build where the
-target has one, else the AVR image; `--backend host` or `--backend avr`
-chooses. One that the target does not have fails with `backend_unavailable`
+target has one, else the AVR image; `--backend` chooses. `avr` is the target's
+default emulator: simavr for the D4K, yasimavr for the others. `simavr` and
+`yasimavr` name one. One that the target does not have fails with `backend_unavailable`
 before anything is built. An instance's EEPROM belongs to the target, so it
 can go from one backend to the other.
 
@@ -299,6 +339,7 @@ build/asil check --out build/sil-out                    # the D3AA suite
 build/asil check --target fireflies/lume-x1/attiny1616 --out build/sil-x4   # the X4 Stellar suite
 build/asil check --target fireflies/lume-x1/attiny1616 --backend avr --out build/sil-x4-avr   # the same on its AVR image
 build/asil check --target hank/emisar-d4k-3ch --out build/sil-d4k           # the D4K suite, on AVR code
+build/asil check --target hank/emisar-d4k-3ch --backend yasimavr --out build/sil-d4k-yas   # the same in the second emulator
 build/asil check --out build/sil-out --only on-off      # one scenario and its replays
 build/asil check --out build/sil-out --update-golden    # rewrite differing goldens
 ```
@@ -310,7 +351,8 @@ build/asil check --out build/sil-out --update-golden    # rewrite differing gold
    action; another state first gets 5 s without input (it may be passing,
    like the power-off fade), then the default action (`1C`).
 3. Check the invariants on every trace: `level_zero` (`dbg.level` 0 means
-   no commanded LED current), `sleep_off` (boost off and no current in
+   no commanded LED current; `level_settle_us` in the manifest gives it a settle
+   time of its own), `sleep_off` (boost off and no current in
    standby and power-down), `power_off` (the enable pins drop only while
    the output clamp holds), `never_stuck` (back in `off_state` within 30 s
    after the scenario), `aux_chatter` on scenarios marked `chatter`
@@ -336,7 +378,9 @@ files.
 On a target with two backends, runs on the AVR image take the time
 tolerance and `settle_us` from the manifest's `[avr]` table and have goldens
 of their own in `golden-avr/`. `--update-golden` touches only the goldens of
-the backend it runs on. `verdict.json`, `junit.xml` and `summary.md` name the
+the backend it runs on. The D4K has goldens for simavr only: its `[yasimavr]`
+table says `goldens = false`, and `asil compare` checks the two emulators
+against each other instead. `verdict.json`, `junit.xml` and `summary.md` name the
 backend.
 
 **Goldens of the AVR image** match when a build runs a little later
@@ -410,14 +454,15 @@ the bench is: how far the fast host build is from the real AVR image.
 
 ```sh
 build/asil compare --target fireflies/lume-x1/attiny1616 --out build/cmp
+build/asil compare --target hank/emisar-d4k-3ch --out build/cmp-d4k    # simavr against yasimavr
 ```
 
 It runs every scenario of the target's suite on both, without the escape
 sequence. Every channel of the golden projection must have the same values in
 the same order, with a plant only `dbg.state` and `dbg.level`. States shorter
-than `short_us` (X4: 250 us, D3AA: 600 us, default 200) are left out. The times may differ
+than `short_us` (X4: 250 us, D3AA: 600 us, D4K: 400 us, default 200) are left out. The times may differ
 by `tolerance_ms` plus `awake_percent` of the time the CPU was awake since the
-last button change (20 ms and 5 %). For `carry_ms` (1000 ms) after a button
+last button change (20 ms and 5 %; D4K: 5 ms and 1 %). For `carry_ms` (1000 ms) after a button
 change, the tolerance from right before it still holds if it is larger: what
 runs on over a press keeps the drift it had. The numbers are in the manifest's
 `[compare]` table. A change that lies within its tolerance of the scenario's
@@ -451,8 +496,8 @@ Result for the X4 Stellar on the lock commit:
 | `ramp-stepped` | +40.1 ms | 60 % |
 | `turbo-2c` | +32.9 ms | 49 % |
 | `battcheck-3c` (known difference) | +176.5 ms | 44 % |
-| `lockout-4c` | +24.8 ms | 38 % |
-| `aux-config-7c` | +32.1 ms | 48 % |
+| `lockout-4c` | +24.5 ms | 37 % |
+| `aux-config-7c` | +10.6 ms | 8 % |
 | `sleep-voltage` | +17.1 ms | 26 % |
 | `aux-chatter` | -14.7 ms | 9 % |
 | `plant-lvp` | -14.9 ms | 22 % |
@@ -486,6 +531,52 @@ ADC's rhythm and lasts 538 us on the host build and 482 us on the AVR image, so
 the limit has to leave it out on both sides. The next levels last two ADC
 results, 683 us, and count.
 
+### Comparing the two emulators of the D4K
+
+The D4K has no host build, so `asil compare` runs its image in simavr and in
+yasimavr. Both execute the same instructions, and a difference is an error of
+one of them. It is settled by the datasheet, the instruction set manual or a
+cycle count, never by majority; a `[[compare.difference]]` between two
+emulators needs a `source`. There is none on the lock commit:
+
+| Scenario | Largest difference | Most of the tolerance used |
+|---|---:|---:|
+| `boot` | -0.6 ms | 7 % |
+| `on-off` | -0.8 ms | 8 % |
+| `ramp-hold` | -0.8 ms | 8 % |
+| `ramp-stepped` | +1.0 ms | 11 % |
+| `turbo-2c` | +1.1 ms | 11 % |
+| `battcheck-3c` | +4.5 ms | 11 % |
+| `lockout-4c` | +1.0 ms | 9 % |
+| `aux-config-7c` | -1.0 ms | 13 % |
+| `sleep-voltage` | +1.0 ms | 9 % |
+| `aux-chatter` | +1.0 ms | 11 % |
+| `plant-lvp` | +1.0 ms | 9 % |
+| `plant-thermal` | +1.0 ms | 11 % |
+
+`short_us` is 400: after a level change the firmware waits for the next overflow
+of timer 0, up to 255 us, plus interrupts, and such states last 60 to about
+400 us in both emulators.
+
+What the comparison finds, tried once per row by taking one correction out of
+one emulator:
+
+| Taken out | `asil compare` | First difference |
+|---|---|---|
+| simavr: watchdog period | fails, 11 of 12 scenarios | 0.418 s, 111 ms |
+| simavr: ADC conversion time | fails, 12 of 12 | 0.050 s, 20 ms |
+| simavr: EEPROM busy time | fails, `aux-config-7c` | 9.451 s, 264 ms |
+| yasimavr: interrupt entry (0 cycles instead of 4) | fails, 11 of 12 | 8.367 s, 14 ms |
+| **simavr: TOV0 at a write of 0 to TCNT0** | **passes** | not seen: 28 % of the tolerance used instead of 13 % |
+
+The last one stays hidden because a level change comes only about 0.25 ms later
+without it (510 clocks at 2 MHz), and because the short states it lengthens are
+left out. The test
+program `tcnt0.c` covers it instead: `TestAVRTCNT0Write` fails for simavr without
+the patch (TOV0 after 524 clocks, not 16). `TestD4KCompare` repeats the
+comparison in CI, with the 16-bit canary and a longer ADC interrupt on one side,
+which both must fail.
+
 [`docs/hardware-checks/x4-stellar.md`](docs/hardware-checks/x4-stellar.md)
 lists bench predictions to compare with a real X4 Stellar.
 
@@ -506,8 +597,10 @@ yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
   `hank/emisar-d4k-3ch` on its AVR image). The reports are
   uploaded as the artifact `sil-<target with / as ->-<backend>` and
   `summary.md` becomes the job summary, also when checks fail.
-- `compare`: `asil compare` for `fireflies/lume-x1/attiny1616` and
-  `hank/emisar-d3aa`, with report and job summary. A difference beyond the limits fails the workflow.
+  The D4K's suite in yasimavr is not an entry here: `TestD4KSuiteYasimavr` runs
+  it in the job `test`.
+- `compare`: `asil compare` for `fireflies/lume-x1/attiny1616`,
+  `hank/emisar-d3aa` and `hank/emisar-d4k-3ch`, with report and job summary. A difference beyond the limits fails the workflow.
 
 ## Plant
 

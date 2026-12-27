@@ -1,0 +1,119 @@
+diff --git a/lib_arch_avr/src/arch_avr_wdt.cpp b/lib_arch_avr/src/arch_avr_wdt.cpp
+index a6ee157..7fd18d3 100644
+--- a/lib_arch_avr/src/arch_avr_wdt.cpp
++++ b/lib_arch_avr/src/arch_avr_wdt.cpp
+@@ -100,8 +100,12 @@ void ArchAVR_WDT::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data
+     if (test_ioreg(m_config.rb_reset_flag))
+         reg_value |= m_config.bs_reset_enable;
+ 
++    //Without a WDCE bit, the period can be changed at any time. The device
++    //protects WDE by other means (CCP), which is not modelled here.
++    bool unlocked = m_lock_timer.scheduled() || !m_config.bs_chg_enable.valid();
++
+     //If the register is unlocked, force WDCE to be set
+-    if (m_lock_timer.scheduled()) {
++    if (unlocked) {
+         reg_value |= m_config.bs_chg_enable;
+     } else {
+         //If the register is locked,
+@@ -114,12 +118,12 @@ void ArchAVR_WDT::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data
+     write_ioreg(m_config.reg_wdt, reg_value);
+     ioreg_write_t data2 = { reg_value, data.old };
+ 
+-    if (m_lock_timer.scheduled()) {
++    if (unlocked) {
+         //Update the prescaler setting
+         if (data2.anyedge() & bm_wdp)
+             reschedule_timer();
+ 
+-        if (data2.negedge() & m_config.bs_reset_enable) {
++        if (!(reg_value & (m_config.bs_reset_enable | m_config.bs_int_enable))) {
+             m_wdt_timer.cancel();
+             logger().dbg("Watchdog timer stopped");
+         }
+@@ -138,9 +142,18 @@ void ArchAVR_WDT::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data
+     if (data2.posedge() & (m_config.bs_reset_enable | m_config.bs_int_enable))
+         reschedule_timer();
+ 
+-    //If WDIF is written to 1 by the CPU, we clear it
+-    if (reg_value & m_config.bs_int_flag)
++    //WDIF is cleared by writing a 1 and kept by writing a 0. The interrupt is
++    //pending while both WDIF and WDIE are set.
++    if ((data.old & m_config.bs_int_flag) && !(data.value & m_config.bs_int_flag)) {
++        set_ioreg(m_config.reg_wdt, m_config.bs_int_flag);
++        if (reg_value & m_config.bs_int_enable)
++            raise_interrupt(m_config.iv_wdt);
++        else
++            cancel_interrupt(m_config.iv_wdt);
++    } else {
+         clear_ioreg(m_config.reg_wdt, m_config.bs_int_flag);
++        cancel_interrupt(m_config.iv_wdt);
++    }
+ }
+ 
+ 
+@@ -166,9 +179,10 @@ void ArchAVR_WDT::wdt_timeout()
+ 
+     uint8_t reg_value = read_ioreg(m_config.reg_wdt);
+ 
+-    //If the interrupt is enabled but not raised yet, raise it.
+-    //If WDE is also set, restart the timer
+-    if ((reg_value & m_config.bs_int_enable) && !(reg_value & m_config.bs_int_flag)) {
++    //If the interrupt is enabled but not raised yet, raise it. Without WDE,
++    //a time-out never resets the device, even if the last interrupt still waits.
++    if ((reg_value & m_config.bs_int_enable) &&
++        !((reg_value & m_config.bs_reset_enable) && (reg_value & m_config.bs_int_flag))) {
+         logger().dbg("Raising interrupt");
+         set_ioreg(m_config.reg_wdt, m_config.bs_int_flag);
+         raise_interrupt(m_config.iv_wdt);
+@@ -177,11 +191,11 @@ void ArchAVR_WDT::wdt_timeout()
+         logger().dbg("Next timeout scheduled");
+         m_wdt_timer.delay(calculate_delay());
+     }
+-    //or else, WDE is set or WDIF is already raised so trigger the reset.
++    //or else, if WDE is set, trigger the reset.
+     //Don't call reset() itself because we want the current
+     //cycle to complete beforehand. The state of the device would be
+     //inconsistent otherwise.
+-    else if ((reg_value & m_config.bs_reset_enable) || (reg_value & m_config.bs_int_flag)) {
++    else if (reg_value & m_config.bs_reset_enable) {
+         logger().dbg("Triggering a device reset");
+         ctlreq_data_t reqdata = { .data = Device::Reset_WDT };
+         device()->ctlreq(AVR_IOCTL_CORE, AVR_CTLREQ_CORE_RESET, &reqdata);
+@@ -193,10 +207,12 @@ void ArchAVR_WDT::wdt_timeout()
+ 
+ bool ArchAVR_WDT::interrupt_ack_handler(int_vect_t vector)
+ {
+-    //Datasheet: "Executing the corresponding interrupt vector will clear WDIE and WDIF"
+     clear_ioreg(m_config.reg_wdt, m_config.bs_int_flag);
+-    clear_ioreg(m_config.reg_wdt, m_config.bs_int_enable);
+-    reschedule_timer();
++    //Only with WDE set (interrupt and system reset mode), the interrupt also
++    //clears WDIE, so that the next time-out resets the device. In interrupt mode
++    //it comes again. The timer runs on in both modes.
++    if (test_ioreg(m_config.reg_wdt, m_config.bs_reset_enable))
++        clear_ioreg(m_config.reg_wdt, m_config.bs_int_enable);
+     return true;
+ }
+ 
+diff --git a/tests/test_avr_wdt.py b/tests/test_avr_wdt.py
+index 54d8db2..f759864 100644
+--- a/tests/test_avr_wdt.py
++++ b/tests/test_avr_wdt.py
+@@ -52,9 +52,15 @@ def test_avr_watchdog_interrupt(bench):
+     CPU.SREG.I = 1
+     bench.sim_advance(100)
+     assert not WDTCSR.WDIF
+-    assert not WDTCSR.WDIE
++    assert WDTCSR.WDIE
+     assert CPU.GPIOR0 == 6
+ 
++    #In interrupt mode the interrupt comes again (ATmega48A/328P datasheet, 11.9.2)
++    CPU.GPIOR0 = 0
++    bench.sim_advance(16000)
++    assert CPU.GPIOR0 == 6
++    assert not MCUCSR.WDRF
++
+ 
+ def test_avr_watchdog_change_protection(bench):
+     WDTCSR = bench.dev.WDT.WDTCSR

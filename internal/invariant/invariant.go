@@ -60,6 +60,8 @@ type Meta struct {
 	// zero and aux colours, on a target whose code takes sim time between
 	// writes that belong together
 	SettleUs int64
+	// LevelSettleUs replaces SettleUs for level zero when it is set
+	LevelSettleUs int64
 	// Regulated, when set: the scenario is marked for the thermal check
 	Regulated *Regulated
 }
@@ -145,8 +147,12 @@ func regsOf(light *plant.Light, st *State) map[string]any {
 }
 
 // CheckLevelZero: at every frame where dbg.level is 0 the commanded LED
-// current is 0. A disagreement of at most SettleUs is no violation.
+// current is 0. A disagreement of at most LevelSettleUs or else SettleUs is no
+// violation.
 func CheckLevelZero(lines []scenario.Line, light *plant.Light, m Meta) Verdict {
+	if m.LevelSettleUs > 0 {
+		m.SettleUs = m.LevelSettleUs
+	}
 	v := pass(LevelZero, m)
 	var open *Verdict // a disagreement that has not lasted long enough yet
 	lasted := func(t int64) bool {

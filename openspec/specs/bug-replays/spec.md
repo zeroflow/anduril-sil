@@ -84,7 +84,8 @@ reference.
 ### Requirement: Replays on the attiny1634
 
 The suite of `hank/emisar-d4k-3ch` SHALL replay the thermal regulation bug
-that upstream fixed in `43c020c`, and the aux colour chatter canary. The
+that upstream fixed in `43c020c`, and the aux colour chatter canary, on each
+emulator the target has. The
 thermal replay re-creates the bug on another light than the original, and
 its reference SHALL say so.
 
@@ -99,6 +100,11 @@ its reference SHALL say so.
 - **GIVEN** the replay with the hysteresis patch applied forward, the bug on the lock commit, and the D4K chatter scenario
 - **WHEN** the suite runs it
 - **THEN** the chatter check is violated on the lock commit, holds on the patched build, and the replay passes
+
+#### Scenario: Replays in yasimavr
+
+- **WHEN** both replays run with `--backend yasimavr`
+- **THEN** each passes, with the same check violated on the same build as in simavr
 
 ### Requirement: Replays on the avr32dd20
 

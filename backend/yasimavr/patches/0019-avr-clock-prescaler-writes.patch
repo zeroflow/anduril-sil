@@ -1,0 +1,38 @@
+diff --git a/lib_arch_avr/src/arch_avr_clock.cpp b/lib_arch_avr/src/arch_avr_clock.cpp
+index d7c8550..565e76d 100644
+--- a/lib_arch_avr/src/arch_avr_clock.cpp
++++ b/lib_arch_avr/src/arch_avr_clock.cpp
+@@ -78,6 +78,13 @@ bool ArchAVR_ClkCtrl::ctlreq(ctlreq_id_t req, ctlreq_data_t* data)
+ }
+ 
+ 
++void ArchAVR_ClkCtrl::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data)
++{
++    if (data.anyedge() & m_config.rb_clkps)
++        update_clocks();
++}
++
++
+ bool ArchAVR_ClkCtrl::read_fuse(int fuse, uint8_t* value)
+ {
+     ctlreq_data_t reqdata = { .index = fuse };
+diff --git a/lib_arch_avr/src/arch_avr_clock.h b/lib_arch_avr/src/arch_avr_clock.h
+index facc020..1c03e89 100644
+--- a/lib_arch_avr/src/arch_avr_clock.h
++++ b/lib_arch_avr/src/arch_avr_clock.h
+@@ -58,6 +58,7 @@ struct ArchAVR_ClkCtrlConfig {
+    __Limitations__:
+    - Calibration settings are not supported.
+    - Clock start up time settings have no effect.
++   - The unlock sequence for the prescaler (CLKPCE or CCP) is not checked.
+ 
+    __CTLREQs supported__ :
+    - AVR_CTLREQ_CLK_SET_EXTCLK
+@@ -71,6 +72,7 @@ public:
+     virtual bool init(Device& device) override;
+     virtual void reset(int flags) override;
+     virtual bool ctlreq(ctlreq_id_t req, ctlreq_data_t* data) override;
++    virtual void ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data) override;
+ 
+ private:
+ 

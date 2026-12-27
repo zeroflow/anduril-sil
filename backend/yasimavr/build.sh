@@ -5,7 +5,8 @@
 # Usage: backend/yasimavr/build.sh TARGET --mcu MCU --src DIR --out DIR --commit SHA
 #        backend/yasimavr/build.sh --test
 #   TARGET  a target with this MCU, or test/NAME for backend/yasimavr/test/NAME.c
-#   --mcu   attiny1616 or avr32dd20; chips.cpp says how each is wired
+#           (attiny1634: backend/attiny1634/test/NAME.c)
+#   --mcu   attiny1616, avr32dd20 or attiny1634; chips.cpp says how each is wired
 #   --src   the exported Anduril tree (patched, if any)
 #   --out   gets anduril-host, build-record.txt and the files they need
 #   --test  build the emulator and run yasimavr's own tests on it
@@ -33,12 +34,14 @@ while [ $# -gt 0 ]; do
     shift 2
 done
 CXX="${CXX:-g++}" CC="${CC:-gcc}"
-# what differs between the chips here: the directory of the device pack, the
-# light whose wiring a test program borrows, and the CPU clock it is built for
+# what differs between the chips here: the directory of the device pack (none
+# for the attiny1634, whose header comes with avr-libc), the light whose wiring
+# a test program borrows, and the CPU clock it is built for
 case "$TARGET:$MCU" in
     --test:*) ;;
     *:attiny1616) PACK=attiny1616 HDR=iotn1616.h TEST_BOARD=fireflies/lume-x1/attiny1616 TEST_CLOCK=10000000 ;;
     *:avr32dd20) PACK=avrdd HDR=ioavr32dd20.h TEST_BOARD=hank/emisar-d3aa TEST_CLOCK=12000000 ;;
+    *:attiny1634) PACK="" TEST_BOARD=hank/emisar-d4k-3ch TEST_CLOCK=8000000 ;;
     *) die "no chip ${MCU:-given (--mcu)} in this backend" ;;
 esac
 
@@ -84,7 +87,7 @@ if [ ! -f "$EMU/ok" ]; then
         || { tail -40 "$W/pip.log" >&2; die "yasimavr does not compile"; }
     # for bus.cpp and --test; lib/yasimavr does not depend on the Python version
     mkdir "$W/emu/yasimavr-include"
-    cp -r "$W"/src/lib_core/src/. "$W"/src/lib_arch_xt/src/. "$W/emu/yasimavr-include/"
+    cp -r "$W"/src/lib_core/src/. "$W"/src/lib_arch_xt/src/. "$W"/src/lib_arch_avr/src/. "$W/emu/yasimavr-include/"
     cp -r "$W/src/tests" "$W/emu/yasimavr-tests"
     (cd "$W/emu/lib" && ln -s python3*/site-packages/yasimavr/lib yasimavr)
     touch "$W/emu/ok"
@@ -105,13 +108,21 @@ fi
 # ---- the board and the AVR image
 BOARD="$TARGET"
 [ "${TARGET#test/}" = "$TARGET" ] || BOARD="$TEST_BOARD"
-grep -qE "^BOARD(_INTREF)?\(\"$BOARD\"," "$SRC/arch/host/boards.def" \
-    || die "target $TARGET has no line in the fork's arch/host/boards.def (battery sensing)"
 . "$ROOT/backend/avr-image.sh"
-avr_image "$TARGET" "$HERE" "$MCU" "$TEST_CLOCK" "" "$PACK"
+HOST="$SRC/arch/host" OBJ="$OUT/obj" LINE=""
+if [ -n "$PACK" ]; then
+    grep -qE "^BOARD(_INTREF)?\(\"$BOARD\"," "$HOST/boards.def" \
+        || die "target $TARGET has no line in the fork's arch/host/boards.def (battery sensing)"
+    avr_image "$TARGET" "$HERE" "$MCU" "$TEST_CLOCK" "" "$PACK"
+    HDR="$SRC/arch/dfp/$PACK/include/avr/$HDR" DEF="$HOST/mcu/${MCU}_outputs.def"
+else
+    LINE="$(awk -v t="$BOARD" '$1 == t { $1 = ""; print substr($0, 2) }' "$ROOT/backend/boards.def")"
+    [ -n "$LINE" ] || die "target $TARGET has no line in backend/boards.def"
+    avr_image "$TARGET" "$ROOT/backend/$MCU" "$MCU" "$TEST_CLOCK" "$HEADER_TINY1634"
+    HDR="$OUT/iotn1634.h" DEF="$HERE/${MCU}_outputs.def"
+fi
 
 # ---- the executable: a launcher, and the files it loads from its directory
-HOST="$SRC/arch/host" OBJ="$OUT/obj"
 mkdir -p "$OBJ"
 ln -sfnr "$EMU" "$OUT/emulator"
 cp "$HERE/launch.py" "$OUT/launch.py"
@@ -119,12 +130,12 @@ for f in bus simbus_codec noise board; do
     "$CC" -c -O2 -g -Wall -Wextra -std=gnu11 -fPIC -DHOST_TARGET="\"$TARGET\"" -DHOST_COMMIT="\"$COMMIT\"" \
         -o "$OBJ/$f.o" "$HOST/runtime/$f.c"
 done > "$OUT/link.log" 2>&1 \
-    && "$CC" -c -O2 -g -Wall -Wextra -std=gnu11 -fPIC -DDEVICE_HEADER="\"$SRC/arch/dfp/$PACK/include/avr/$HDR\"" \
-        -DOUTPUTS_DEF="\"$HOST/mcu/${MCU}_outputs.def\"" -o "$OBJ/outputs.o" "$HERE/outputs.c" >> "$OUT/link.log" 2>&1 \
+    && "$CC" -c -O2 -g -Wall -Wextra -std=gnu11 -fPIC -DDEVICE_HEADER="\"$HDR\"" \
+        -DOUTPUTS_DEF="\"$DEF\"" -o "$OBJ/outputs.o" "$HERE/outputs.c" >> "$OUT/link.log" 2>&1 \
     || { tail -30 "$OUT/link.log" >&2; die "the bus client does not compile (log: $OUT/link.log)"; }
-"$CXX" -shared -O2 -g -Wall -Wextra -Wno-unused-parameter -std=c++20 -fPIC -DBOARD_NAME="\"$BOARD\"" -DMCU_NAME="\"$MCU\"" -DHOST_TARGET="\"$TARGET\"" \
+"$CXX" -shared -O2 -g -Wall -Wextra -Wno-unused-parameter -std=c++20 -fPIC -DBOARD_NAME="\"$BOARD\"" -DBOARD_LINE="\"$LINE\"" -DMCU_NAME="\"$MCU\"" -DHOST_TARGET="\"$TARGET\"" \
     -I"$HOST/runtime" -isystem "$EMU/yasimavr-include" -o "$OUT/libbus.so" "$HERE/bus.cpp" "$HERE/chips.cpp" "$OBJ"/*.o \
-    -L"$EMU/lib/yasimavr" -lyasimavr_core -lyasimavr_arch_xt -Wl,-rpath,'$ORIGIN/emulator/lib/yasimavr' >> "$OUT/link.log" 2>&1 \
+    -L"$EMU/lib/yasimavr" -lyasimavr_core -lyasimavr_arch_xt -lyasimavr_arch_avr -Wl,-rpath,'$ORIGIN/emulator/lib/yasimavr' >> "$OUT/link.log" 2>&1 \
     || { tail -30 "$OUT/link.log" >&2; die "the backend does not compile (log: $OUT/link.log)"; }
 cat > "$OUT/anduril-host" <<'EOF'
 #!/bin/sh
@@ -139,5 +150,5 @@ chmod +x "$OUT/anduril-host"
 {
     printf 'target %s\nmcu %s\ncommit %s\nbackend yasimavr\nyasimavr %s\n' "$TARGET" "$MCU" "$COMMIT" "$YCOMMIT"
     for p in "${PATCHES[@]}"; do printf 'yasimavr-patch %s sha256:%s\n' "$(basename "$p")" "$(sha256sum < "$p" | cut -d' ' -f1)"; done
-    printf 'avr-gcc %s\nbinary %s\n' "$(cat "$OUT/avr-gcc.version")" "$OUT/anduril-host"
+    printf 'avr-gcc %s\nimage sha256:%s\nbinary %s\n' "$(cat "$OUT/avr-gcc.version")" "$(sha256sum < "$OUT/avr.bin" | cut -d' ' -f1)" "$OUT/anduril-host"
 } > "$OUT/build-record.txt"

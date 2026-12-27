@@ -38,6 +38,7 @@
 #include "core/sim_sleep.h"
 #include "ioctrl_common/sim_vref.h"
 #include "ioctrl_common/sim_adc.h"
+#include "arch_avr_device.h"
 #include "arch_xt_device.h"
 #include "arch_xt_misc.h"
 #undef private
@@ -59,8 +60,16 @@ YASIMAVR_USING_NAMESPACE
 #ifndef BOARD_NAME
 #error "BOARD_NAME: the target's line in the fork's arch/host/boards.def"
 #endif
+#ifndef BOARD_LINE                      /* its line in backend/boards.def, if the fork has none */
+#define BOARD_LINE ""
+#endif
+/* both architectures number their EEPROM alike */
+static_assert((int)ArchAVR_Core::NVM_EEPROM == (int)ArchXT_Core::NVM_EEPROM);
 
 static const chip *mcu;
+/* yasimavr counts I/O registers from the first one */
+static unsigned io(unsigned addr) { return addr - mcu->io_base; }
+static unsigned data_addr(reg_addr_t a) { return (uint16_t)(short)a + mcu->io_base; }
 struct var { const char *name; uint16_t addr; uint8_t width, is_signed; bool pending; uint16_t cur, sent; cycle_count_t due; };
 static std::vector<var> vars;
 static std::unordered_map<unsigned, std::string> states;
@@ -117,7 +126,7 @@ extern "C" void host_wall_arm(void) { if (host_opt.wall_limit_s) alarm(host_opt.
 extern "C" void host_set_until(simtime_t t) { until = t; }
 
 /* ---------------------------------------------------------------- channels */
-static bool isr_cycles;                 /* --isr-cycles */
+static bool isr_cycles, raw_pwm;        /* --isr-cycles, --raw-pwm */
 static unsigned ch_state(void) { return state_addr ? n_outputs + vars.size() + 1 : ~0u; }
 extern "C" unsigned io_n_outputs(void) { return n_outputs + vars.size() + 1 + (state_addr != 0) + (isr_cycles != 0); }
 extern "C" const char *io_output_name(unsigned i)
@@ -164,7 +173,7 @@ static Watch watch;
 struct Commands : Watch {
     void ioreg_write_handler(reg_addr_t a, const ioreg_write_t &w) override
     {
-        if ((uint16_t)(short)a == mcu->nvm_ctrla) ee_until = now + SIM_MS(mcu->ee_write_ms);
+        if (data_addr(a) == mcu->nvm_ctrla) ee_until = now + SIM_MS(mcu->ee_write_ms);
         else if (w.value & 1) sw_reset = true;
     }
 };
@@ -173,7 +182,6 @@ static Commands commands;
 /* The unlock sequence of the chips that list protected registers: the key in
  * CPU.CCP is good for one protected write within the next 4 instructions, and
  * no interrupt comes in between. yasimavr accepts every write. */
-#define CCP 0x34
 struct Unlock : IORegHandler {
     uint8_t key = 0;
     unsigned long long at = 0;
@@ -181,14 +189,14 @@ struct Unlock : IORegHandler {
     uint8_t ioreg_peek_handler(reg_addr_t, uint8_t v) override { return v; }
     void ioreg_write_handler(reg_addr_t a, const ioreg_write_t &w) override
     {
-        if ((uint16_t)(short)a == CCP) {
+        if (data_addr(a) == mcu->ccp) {
             key = w.value;
             at = step_count;
             dev->m_core.start_interrupt_inhibit(4);
             return;
         }
         for (auto &l : mcu->locked) {
-            if (l.addr != (uint16_t)(short)a) continue;
+            if (l.addr != data_addr(a)) continue;
             if (key != l.key || step_count - at > 4)
                 host_run_end(END_CRASH, "the AVR code wrote 0x%02x to %s (0x%04x) without the unlock sequence at pc 0x%x",
                              (unsigned)w.value, l.name, l.addr, step_pc);
@@ -199,17 +207,30 @@ struct Unlock : IORegHandler {
 };
 static Unlock unlock;
 
+/* The chip model accepts these, but nothing behind them is modelled or
+ * checked for this chip. */
+struct Refuse : Watch {
+    void ioreg_write_handler(reg_addr_t a, const ioreg_write_t &w) override
+    {
+        for (auto &r : mcu->refused)
+            if (r.addr == data_addr(a) && (w.value & r.bits) >= r.from)
+                host_run_end(END_CRASH, "the AVR code wrote 0x%02x to %s (0x%04x), which has no model, at pc 0x%x",
+                             (unsigned)w.value, r.name, r.addr, step_pc);
+    }
+};
+static Refuse refuse;
+
 /* A handler makes yasimavr accept the address: none where the chip model has
  * no register, so that the access stays the crash it is. */
 static void handle(unsigned addr, IORegHandler &h)
 {
-    if (dev->m_core.m_ioregs[addr]) dev->add_ioreg_handler(addr, h, bitmask_t(), IORegister::RW);
+    if (dev->m_core.m_ioregs[io(addr)]) dev->add_ioreg_handler(io(addr), h, bitmask_t(), IORegister::RW);
 }
 
 static uint16_t rd_reg(const output &r)
 {
-    uint16_t v = dev->m_core.get_ioreg(r.addr)->value();
-    if (r.width == 2) v |= dev->m_core.get_ioreg(r.addr + 1)->value() << 8;
+    uint16_t v = dev->m_core.get_ioreg(io(r.addr))->value();
+    if (r.width == 2) v |= dev->m_core.get_ioreg(io(r.addr) + 1)->value() << 8;
     else v &= r.mask;
     return v;
 }
@@ -236,6 +257,7 @@ static void outputs_check(void)
         var &w = vars[i];
         uint16_t v = ram[w.addr - mcu->ram];
         if (w.width == 2) v |= ram[w.addr - mcu->ram + 1] << 8;
+        if (v == w.cur && v == w.sent) continue;            /* nearly always */
         if (v != w.cur) { w.cur = v; w.pending = w.width == 2; w.due = c + SETTLE; }
         if (w.cur == w.sent || (w.pending && c < w.due)) continue;
         w.pending = false;
@@ -267,12 +289,13 @@ static void adc_inputs(void)
 {
     double n = host_opt.adc_noise > 0 ? host_opt.adc_noise * host_noise_gauss24() / 16777216.0 : 0;
     analog a = mcu->inputs({in_vbat, in_temp, n});
-    if (!mcu->battery) {
+    const char *battery = mcu->adc_pins.empty() ? mcu->battery : mcu->adc_pins[board.vbat_adc];
+    if (!battery) {
         VREF::getset_t g = {VREF::Source_VCC, 0, a.vcc};
         ctlreq_data_t d = {}; d.data = &g;
         dev->ctlreq(AVR_IOCTL_VREF, AVR_CTLREQ_VREF_SET_REF, &d);
     } else {
-        dev->find_pin(mcu->battery)->set_external_state(Wire::State_Analog, a.pin / a.vcc);
+        dev->find_pin(battery)->set_external_state(Wire::State_Analog, a.pin / a.vcc);
     }
     ctlreq_data_t t = {}; t.data = a.temp;
     dev->ctlreq(AVR_IOCTL_VREF, AVR_CTLREQ_VREF_SET_TEMP, &t);
@@ -288,7 +311,7 @@ struct AdcHook : SignalHook {
 static AdcHook adc_hook;
 extern "C" int mcu_set_input(unsigned in, double v)
 {
-    if (in == 0) { dev->find_pin(mcu->button)->set_external_state(v != 0 ? 'L' : 'H'); return 1; }
+    if (in == 0) { dev->find_pin(mcu->button ? mcu->button : board.button)->set_external_state(v != 0 ? 'L' : 'H'); return 1; }
     (in == 1 ? in_vbat : in_temp) = v;
     adc_inputs();
     return 1;
@@ -323,7 +346,13 @@ static void eeprom_sync(void)
 }
 
 /* ---------------------------------------------------------------- run */
-static simtime_t cycle_len(void) { return (simtime_t)std::llround(SIM_HZ / cm->reference_frequency()); }
+static simtime_t cycle_len(void)
+{
+    static double hz;                   /* asked after every instruction, changes rarely */
+    static simtime_t len;
+    if (double f = cm->reference_frequency(); f != hz) { hz = f; len = (simtime_t)std::llround(SIM_HZ / f); }
+    return len;
+}
 
 /* --isr-cycles: the cycles of each ADC result interrupt, from its entry to
  * the end of its reti */
@@ -366,7 +395,7 @@ static void step(void)
     if (st == Device::State_Sleeping || st == Device::State_Halted) {
         outputs_check();
         /* no interrupt can wake it, and no watchdog will reset it */
-        if (st == Device::State_Sleeping && !dev->m_core.m_sreg[SREG_I] && !(dev->m_core.get_ioreg(mcu->wdt_ctrla)->value() & 0x0f))
+        if (st == Device::State_Sleeping && !dev->m_core.m_sreg[SREG_I] && !(dev->m_core.get_ioreg(io(mcu->wdt))->value() & mcu->wdt_reset))
             host_run_end(END_DEAD_SLEEP, "sleep with interrupts off at pc 0x%x", pc);
         cycle_count_t to = cm->cycle() + (now < until ? (until - now + cyc - 1) / cyc : 0), n = cm->next_when();
         if (n != INVALID_CYCLE && n < to) to = n;
@@ -386,7 +415,7 @@ static void step(void)
         host_run_end(END_CRASH, "the AVR code crashed at pc 0x%x: %s%s%s", pc,
                      sim_said[0].c_str(), sim_said[0].empty() ? "" : "; ", sim_said[1].c_str());
     if (now < ee_until) {
-        if (dev->m_core.m_ioregs[mcu->nvm_status]->value() & NVM_EEBUSY) ee_until = now + SIM_MS(mcu->ee_write_ms);
+        if (dev->m_core.m_ioregs[io(mcu->nvm_status)]->value() & NVM_EEBUSY) ee_until = now + SIM_MS(mcu->ee_write_ms);
         eeprom_sync();
     }
     outputs_check();
@@ -396,12 +425,13 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: anduril-host --bus PATH [--eeprom FILE] [--wall-limit S]\n"
-            "                    [--adc-noise SIGMA --seed N] [--isr-cycles]\n"
+            "                    [--adc-noise SIGMA --seed N] [--raw-pwm] [--isr-cycles]\n"
             "  --bus PATH       Unix socket of the simulator (sim-bus, lockstep)\n"
             "  --eeprom FILE    EEPROM image, written through (absent: erased)\n"
             "  --wall-limit S   wall seconds without progress in sim time, and to connect (default 60, 0 = off)\n"
             "  --adc-noise SIGMA  gaussian noise on every ADC result, sigma in ADC steps (default 0 = off)\n"
             "  --seed N         seed of the noise generator (default 0)\n"
+            "  --raw-pwm        also report the dithered PWM registers (reg.ocr*, attiny1634 only)\n"
             "  --isr-cycles     also report the length of the ADC interrupt (dbg.adc_isr_cycles)\n");
 }
 #define BAD(...) do { usage(); host_run_end(HOST_END_ERROR, __VA_ARGS__); } while (0)
@@ -431,6 +461,8 @@ extern "C" void yb_args(int argc, char **argv)
             unsigned long long n = strtoull(v, &end, 10);
             if (!*v || *v == '-' || *end) BAD("bad --seed %s", v);
             host_opt.seed = n; i++;
+        } else if (!strcmp(a, "--raw-pwm") && outputs[n_outputs - 1].raw) {
+            raw_pwm = true;
         } else if (!strcmp(a, "--isr-cycles")) {
             isr_cycles = true;
         } else if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
@@ -443,6 +475,7 @@ extern "C" void yb_args(int argc, char **argv)
         }
     }
     if (!host_opt.bus_path) BAD("--bus is required");
+    while (!raw_pwm && outputs[n_outputs - 1].raw) n_outputs--;
 }
 
 extern "C" void yb_run(void *device, const char *elf, const char *nm)
@@ -450,7 +483,12 @@ extern "C" void yb_run(void *device, const char *elf, const char *nm)
     dev = static_cast<Device *>(device);
     mcu = chip_find(MCU_NAME);
     if (!mcu) host_run_end(HOST_END_ERROR, "no chip %s in chips.cpp", MCU_NAME);
-    if (!host_board_select(BOARD_NAME)) host_run_end(HOST_END_ERROR, "no board %s in boards.def", BOARD_NAME);
+    if (*BOARD_LINE) {
+        if (sscanf(BOARD_LINE, "%*u %6s %u %lf %lf %127s", board.button + 1, &board.vbat_adc, &board.divider, &board.slope, board.pwm) != 5)
+            host_run_end(HOST_END_ERROR, "bad line in backend/boards.def: %s", BOARD_LINE);
+        board.button[0] = 'P';
+        if (board.vbat_adc >= mcu->adc_pins.size()) host_run_end(HOST_END_ERROR, "no ADC channel %u on the %s", board.vbat_adc, mcu->name);
+    } else if (!host_board_select(BOARD_NAME)) host_run_end(HOST_END_ERROR, "no board %s in boards.def", BOARD_NAME);
     cm = new CycleManager;
     dev->set_option(Device::Option_InfiniteLoopDetect, false);
     dev->log_handler().set_writer(said);
@@ -458,13 +496,15 @@ extern "C" void yb_run(void *device, const char *elf, const char *nm)
     if (!dev->init(*cm)) host_run_end(HOST_END_ERROR, "yasimavr cannot initialise the %s", mcu->name);
     for (auto &w : mcu->watched) for (unsigned i = 0; i < w.n; i++) handle(w.lo + i, watch);
     handle(mcu->nvm_ctrla, commands);
-    handle(mcu->swrr, commands);
-    if (!mcu->locked.empty()) handle(CCP, unlock);
+    if (mcu->swrr) handle(mcu->swrr, commands);
+    /* the attiny1634's model has no CCP: this adds the register */
+    if (!mcu->locked.empty()) dev->add_ioreg_handler(io(mcu->ccp), unlock, bitmask_t(0xff), IORegister::RW);
     for (auto &l : mcu->locked) handle(l.addr, unlock);
+    for (auto &r : mcu->refused) handle(r.addr, refuse);
     static uint8_t sigrow[64];                                                   /* from SERNUM0 or TEMPSENSE0 on */
     for (auto &b : mcu->calibration) sigrow[b.offset - 3] = b.value;
     ctlreq_data_t q = {}; q.data = (void *)sigrow;
-    dev->ctlreq("MISC", AVR_CTLREQ_WRITE_SIGROW, &q);
+    if (!mcu->calibration.empty()) dev->ctlreq("MISC", AVR_CTLREQ_WRITE_SIGROW, &q);
     ctlreq_data_t aq = {};
     if (dev->ctlreq(AVR_IOCTL_ADC('0'), AVR_CTLREQ_GET_SIGNAL, &aq)) aq.data.as_ptr<Signal>()->connect(adc_hook, 0);
     Firmware *fw = Firmware::read_elf(elf);
@@ -473,12 +513,20 @@ extern "C" void yb_run(void *device, const char *elf, const char *nm)
     ctlreq_data_t fq = {}; fq.index = ArchXT_Core::NVM_Fuses;
     dev->ctlreq(AVR_IOCTL_CORE, AVR_CTLREQ_CORE_NVM, &fq);
     for (auto &b : mcu->fuses) fq.data.as_ptr<NonVolatileMemory>()->write(b.value, b.offset);
+    if (mcu->reset_for_fuses) dev->reset();
     if (!dev->load_firmware(*fw)) host_run_end(HOST_END_ERROR, "cannot load %s", elf);
     image_len = fw->memory_size(Firmware::Area_Flash);
     host_noise_seed(host_opt.seed);
 
-    static const struct { const char *sym, *chan; uint8_t w, s; } want[] = {
-        {"actual_level", "dbg.level", 1, 0}, {"voltage", "dbg.voltage", 1, 0}, {"temperature", "dbg.temperature", 2, 1}};
+    struct wanted { std::string sym, chan; uint8_t w, s; };
+    static std::vector<wanted> want;        /* the channel names stay in use */
+    std::string pwm = board.pwm;            /* "main2=main2_dsm_lvl,...": 16-bit levels of the dithered outputs */
+    for (size_t p = 0, e; p < pwm.size(); p = e + 1) {
+        e = std::min(pwm.find(',', p), pwm.size());
+        size_t q = pwm.find('=', p);
+        want.push_back({pwm.substr(q + 1, e - q - 1), "pwm." + pwm.substr(p, q - p), 2, 0});
+    }
+    want.insert(want.end(), {{"actual_level", "dbg.level", 1, 0}, {"voltage", "dbg.voltage", 1, 0}, {"temperature", "dbg.temperature", 2, 1}});
     FILE *f = fopen(nm, "r");
     char kind, name[256]; unsigned a;
     while (f && fscanf(f, "%x %c %255s", &a, &kind, name) == 3) {
@@ -486,11 +534,11 @@ extern "C" void yb_run(void *device, const char *elf, const char *nm)
         if (!strcmp(name, "current_state")) state_addr = a & 0xffff;
         if ((kind == 't' || kind == 'T') && n.size() > 6 && n.substr(n.size() - 6) == "_state") states.emplace(a / 2, n);
         if (kind == 'b' || kind == 'd' || kind == 'B' || kind == 'D')
-            for (auto &w : want) if (n == w.sym) vars.push_back({w.chan, (uint16_t)a, w.w, w.s, false, 0, 0, 0});
+            for (auto &w : want) if (n == w.sym) vars.push_back({w.chan.c_str(), (uint16_t)a, w.w, w.s, false, 0, 0, 0});
     }
     if (f) fclose(f);
     /* a test program (backend/yasimavr/test) reports the variables it has */
-    if (strncmp(HOST_TARGET, "test/", 5) && (!state_addr || vars.size() != 3)) host_run_end(HOST_END_ERROR, "symbols missing in %s", nm);
+    if (strncmp(HOST_TARGET, "test/", 5) && (!state_addr || vars.size() != want.size())) host_run_end(HOST_END_ERROR, "symbols missing in %s", nm);
     memset(dev->m_core.m_sram, 0, mcu->ram_size);
     for (unsigned i = 0; i < n_outputs; i++) outputs[i].last = rd_reg(outputs[i]);
     eeprom_open_file(host_opt.eeprom_path);

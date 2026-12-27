@@ -1,0 +1,44 @@
+diff --git a/simavr/cores/sim_tiny1634.h b/simavr/cores/sim_tiny1634.h
+index 65d3f46..0b5f70e 100644
+--- a/simavr/cores/sim_tiny1634.h
++++ b/simavr/cores/sim_tiny1634.h
+@@ -107,11 +107,9 @@ const struct mcu_t SIM_CORENAME = {
+ 	},
+ 
+ 	AVR_EEPROM_DECLARE(EE_RDY_vect),
+-	// ATtiny1634 has no WDCE bit - simavr still needs a valid register for wdce
+-	// Point wdce to WDTCSR bit 4 (unused) to satisfy simavr's init
++	// ATtiny1634 has no WDCE bit: wdce stays empty
+ 	.watchdog = {
+ 		.wdrf = AVR_IO_REGBIT(MCUSR, WDRF),
+-		.wdce = AVR_IO_REGBIT(WDTCSR, 4),  // Dummy - bit 4 is unused in ATtiny1634
+ 		.wde = AVR_IO_REGBIT(WDTCSR, WDE),
+ 		.wdp = { AVR_IO_REGBIT(WDTCSR, WDP0), AVR_IO_REGBIT(WDTCSR, WDP1),
+ 				 AVR_IO_REGBIT(WDTCSR, WDP2), AVR_IO_REGBIT(WDTCSR, WDP3) },
+diff --git a/simavr/sim/avr_watchdog.c b/simavr/sim/avr_watchdog.c
+index 121ad75..1a29fcd 100644
+--- a/simavr/sim/avr_watchdog.c
++++ b/simavr/sim/avr_watchdog.c
+@@ -135,7 +135,14 @@ static void avr_watchdog_write(
+ 
+ 			avr_regbit_setto_raw(avr, p->watchdog.enable, v);
+ 
+-			avr_watchdog_set_cycle_count_and_timer(avr, p, was_enabled, -1);
++			int8_t old_wdp = -1;
++			if (!p->wdce.reg) {
++				// a chip without WDCE: the period may change at any time
++				old_wdp = avr_regbit_get_array(avr, p->wdp, 4);
++				for (int i = 0; i < 4; i++)
++					avr_regbit_setto_raw(avr, p->wdp[i], v);
++			}
++			avr_watchdog_set_cycle_count_and_timer(avr, p, was_enabled, old_wdp);
+ 		}
+ 	}
+ }
+@@ -213,5 +220,5 @@ void avr_watchdog_init(avr_t * avr, avr_watchdog_t * p)
+ 	avr_register_io(avr, &p->io);
+ 	avr_register_vector(avr, &p->watchdog);
+ 
+-	avr_register_io_write(avr, p->wdce.reg, avr_watchdog_write, p);
++	avr_register_io_write(avr, p->wde.reg, avr_watchdog_write, p);
+ }

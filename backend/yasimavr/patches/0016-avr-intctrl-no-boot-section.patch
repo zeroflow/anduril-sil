@@ -1,0 +1,24 @@
+diff --git a/lib_arch_avr/src/arch_avr_misc.cpp b/lib_arch_avr/src/arch_avr_misc.cpp
+index d93f9e3..8dc82e1 100644
+--- a/lib_arch_avr/src/arch_avr_misc.cpp
++++ b/lib_arch_avr/src/arch_avr_misc.cpp
+@@ -51,7 +51,9 @@ bool ArchAVR_IntCtrl::init(Device& device)
+ {
+     bool status = InterruptController::init(device);
+ 
+-    add_ioreg(m_config.reg_control, m_config.bs_ivce | m_config.bs_ivsel);
++    //Devices without a boot section have no such register
++    if (m_config.reg_control.valid())
++        add_ioreg(m_config.reg_control, m_config.bs_ivce | m_config.bs_ivsel);
+ 
+     //Obtain the pointer to the flash section manager
+     ctlreq_data_t req;
+@@ -98,7 +100,7 @@ InterruptController::IRQ_t ArchAVR_IntCtrl::get_next_irq() const
+         if (interrupt_raised(i)) {
+             flash_addr_t vector_addr = i * m_config.vector_size;
+             //If IVSEL is set, move to the start of the boot section
+-            if (test_ioreg(m_config.reg_control, m_config.bs_ivsel))
++            if (m_config.reg_control.valid() && test_ioreg(m_config.reg_control, m_config.bs_ivsel))
+                 vector_addr += m_sections->section_start(ArchAVR_Device::Section_Boot) * m_sections->page_size();
+             return { i, vector_addr, false };
+         }

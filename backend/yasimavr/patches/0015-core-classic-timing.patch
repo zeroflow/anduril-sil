@@ -1,0 +1,45 @@
+diff --git a/lib_core/src/core/sim_core.cpp b/lib_core/src/core/sim_core.cpp
+index d7d9682..0c6fc68 100644
+--- a/lib_core/src/core/sim_core.cpp
++++ b/lib_core/src/core/sim_core.cpp
+@@ -165,9 +165,11 @@ int Core::exec_cycle()
+             //Clear the GIE flag if allowed by the core options
+             if (m_config.attributes & CoreConfiguration::ClearGIEOnInt)
+                 m_sreg[SREG_I] = 0;
+-            //Storing the PC takes 2 cycles, or 3 for a 22-bits PC
+-            if (use_avrxt_timing())
+-                cycles = use_extended_addressing() ? 3 : 2;
++            //Storing the PC takes 2 cycles, or 3 for a 22-bits PC. The classic
++            //core needs 4 cycles, or 5, until it executes the vector.
++            cycles = use_avrxt_timing() ? 2 : 4;
++            if (use_extended_addressing())
++                cycles++;
+         }
+     }
+ 
+diff --git a/lib_core/src/core/sim_cpu.cpp b/lib_core/src/core/sim_cpu.cpp
+index f00a557..ed35b52 100644
+--- a/lib_core/src/core/sim_cpu.cpp
++++ b/lib_core/src/core/sim_cpu.cpp
+@@ -1017,7 +1017,7 @@ cycle_count_t Core::run_instruction()
+             get_o12(opcode);
+             cpu_push_flash_addr(new_pc >> 1);
+             TRACE_OP("rcall .%+d [%04x] SP[%04x]", o, new_pc + o, read_sp());
+-            cycle += (use_avrxt_timing() ? 1 : 3) + (use_extended_addressing() ? 1 : 0);
++            cycle += (use_avrxt_timing() ? 1 : 2) + (use_extended_addressing() ? 1 : 0);
+             new_pc = (new_pc + o) % m_config.flashsize;
+             // 'rcall .1' is used as a cheap "push 16 bits of room on the stack"
+             if (o != 0)
+diff --git a/tests/test_avr_spi.py b/tests/test_avr_spi.py
+index cea93d0..08ceafb 100644
+--- a/tests/test_avr_spi.py
++++ b/tests/test_avr_spi.py
+@@ -183,7 +183,7 @@ def test_avr_spi_intflag(bench):
+     #Check that when SPIE is set, the ISR is executed
+     SPI.SPCR.SPIE = True
+     SPI.SPDR = 0x00
+-    bench.sim_advance(50)
++    bench.sim_advance(60)
+     assert not SPI.SPSR.SPIF
+     assert bench.dev.CPU.GPIOR0 == 17 #index of the SPI interrupt vector
+ 

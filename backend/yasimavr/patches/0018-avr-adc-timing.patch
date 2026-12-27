@@ -1,0 +1,99 @@
+diff --git a/lib_arch_avr/src/arch_avr_adc.cpp b/lib_arch_avr/src/arch_avr_adc.cpp
+index 29bbddb..c8e3d66 100644
+--- a/lib_arch_avr/src/arch_avr_adc.cpp
++++ b/lib_arch_avr/src/arch_avr_adc.cpp
+@@ -99,7 +99,7 @@ bool ArchAVR_ADC::ctlreq(ctlreq_id_t req, ctlreq_data_t* data)
+     else if (req == AVR_CTLREQ_ADC_TRIGGER) {
+         if (m_state == ADC_Idle && m_trigger == CFG::Trig_External) {
+             reset_prescaler();
+-            start_conversion_cycle();
++            start_conversion_cycle(false);
+         }
+         return true;
+     }
+@@ -144,10 +144,14 @@ void ArchAVR_ADC::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data
+         }
+     }
+ 
++    //A new prescaler setting while the ADC stays on
++    if (addr == m_config.rb_prescaler && m_state != ADC_Disabled)
++        m_timer.set_prescaler(ADC_PrescalerMax, m_config.clk_ps_factors[m_config.rb_prescaler.extract(data.value)]);
++
+     if (addr == m_config.rb_start) {
+         //Writing a '1' to ADSC when it's idle starts a conversion cycle
+         if (m_config.rb_start.extract(data.value) && m_state == ADC_Idle)
+-            start_conversion_cycle();
++            start_conversion_cycle(false);
+     }
+ 
+     if (addr == m_config.rb_auto_trig || addr == m_config.rb_trig_mux) {
+@@ -179,8 +183,9 @@ void ArchAVR_ADC::reset_prescaler()
+ 
+ /*
+  * Method that starts a conversion cycle
++ * from_free_run: true if it follows a completed conversion in free-running mode
+  */
+-void ArchAVR_ADC::start_conversion_cycle()
++void ArchAVR_ADC::start_conversion_cycle(bool from_free_run)
+ {
+     logger().dbg("Starting a conversion cycle");
+ 
+@@ -191,8 +196,10 @@ void ArchAVR_ADC::start_conversion_cycle()
+     if (m_config.rb_ref_mux.valid())
+         m_latched_ref_mux = read_ioreg(m_config.rb_ref_mux);
+ 
+-    //Number of cycle to do the conversion, including the time waiting for the first ADC clock tick
+-    int adc_ticks = 1 + (m_first) ? 13 : 2;
++    //Number of ADC clocks to the sampling: 2, or 14 for the first conversion after
++    //the ADC is switched on. A conversion that starts while the prescaler is running
++    //also waits for the next ADC clock.
++    int adc_ticks = (m_first ? 14 : 2) + ((m_first || from_free_run) ? 0 : 1);
+ 
+     //Start the prescaled timer
+     m_timer.set_timer_delay(adc_ticks);
+@@ -324,8 +331,8 @@ void ArchAVR_ADC::timer_raised(const signal_data_t& sigdata, int)
+         m_state = ADC_PendingRaise;
+ 
+         //The next time this cycle timer is called is when the conversion
+-        //is complete (13 ADC clock ticks)
+-        m_timer.set_timer_delay(13);
++        //is complete, 13 ADC clocks after its start (25 for the first one)
++        m_timer.set_timer_delay(11);
+     }
+ 
+     else if (m_state == ADC_PendingRaise) {
+@@ -344,7 +351,7 @@ void ArchAVR_ADC::timer_raised(const signal_data_t& sigdata, int)
+         //If free running auto-trigger is enabled, start a new conversion cycle
+         if (m_trigger == CFG::Trig_FreeRunning) {
+             logger().dbg("In free running, starting a new conversion");
+-            start_conversion_cycle();
++            start_conversion_cycle(true);
+         }
+     }
+ }
+diff --git a/lib_arch_avr/src/arch_avr_adc.h b/lib_arch_avr/src/arch_avr_adc.h
+index 5423d83..6f59107 100644
+--- a/lib_arch_avr/src/arch_avr_adc.h
++++ b/lib_arch_avr/src/arch_avr_adc.h
+@@ -157,7 +157,7 @@ private:
+     //Interrupt flag raised at the completion of a conversion
+     InterruptFlag m_intflag;
+ 
+-    void start_conversion_cycle();
++    void start_conversion_cycle(bool from_free_run);
+     void reset_prescaler();
+     void timer_raised(const signal_data_t& sigdata, int hooktag);
+ 
+diff --git a/py/yasimavr/device_library/builders/_builders_arch_avr.py b/py/yasimavr/device_library/builders/_builders_arch_avr.py
+index adc42c0..c84d774 100644
+--- a/py/yasimavr/device_library/builders/_builders_arch_avr.py
++++ b/py/yasimavr/device_library/builders/_builders_arch_avr.py
+@@ -317,7 +317,7 @@ def _adc_convertor(cfg, attr, yml_val, per_desc):
+         for reg_value, item in yml_val.items():
+             trig_cfg = _archlib.ArchAVR_ADCConfig.trigger_config_t()
+             trig_cfg.reg_value = reg_value
+-            trig_cfg.trig_type = _archlib.ArchAVR_ADCConfig.Trigger[item]
++            trig_cfg.trigger = _archlib.ArchAVR_ADCConfig.Trigger[item]
+             py_triggers.append(trig_cfg)
+ 
+         cfg.triggers = py_triggers

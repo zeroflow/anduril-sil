@@ -19,7 +19,7 @@ type RunCmd struct {
 	Scenario  string `arg:"" help:"Scenario file (the scenario driver's JSON format)."`
 	Trace     string `required:"" help:"Write the NDJSON trace to this file."`
 	Target    string `default:"hank/emisar-d3aa" help:"Firmware target to build (fake: the fork's test firmware)."`
-	Backend   string `help:"Backend: host or avr (default: host where the target has it)."`
+	Backend   string `help:"Backend: host, avr, simavr or yasimavr (default: host where the target has it, else avr, its default emulator)."`
 	FW        string `name:"fw" help:"Use this firmware binary instead of building --target."`
 	GrantUs   int64  `name:"grant-us" help:"Longest grant in µs (0: grant to the next input change)."`
 	EEPROM    string `name:"eeprom" help:"EEPROM file passed to the firmware (absent: erased, in memory)."`
@@ -38,7 +38,7 @@ type RunResult struct {
 	End    RunEnd `json:"end"`
 	Target string `json:"target"`
 	Commit string `json:"commit"`
-	// Backend is host or avr, or empty for a --fw binary without a build record.
+	// Backend is one of the target's backends, or empty for a --fw binary without a build record.
 	Backend string `json:"backend"`
 	Trace   string `json:"trace"`
 	// Plant is the plant the scenario ran with; null without one.
