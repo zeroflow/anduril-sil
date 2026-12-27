@@ -281,14 +281,23 @@ func TestAVREEPROM(t *testing.T) {
 // "Chip description": memories, signature, pins, vectors and every register
 // of the model against avr-libc's iotn1634.h.
 func TestAVRDescription(t *testing.T) {
-	dir := filepath.Dir(fwtest.Firmware(t, d4ky, false))
-	b, err := os.ReadFile(filepath.Join(filepath.Dir(fwtest.Firmware(t, d4k, false)), "iotn1634.h"))
-	if err != nil {
-		t.Fatal(err)
+	chipDescription(t, d4k, "attiny1634", 27+18+3+60, nil, "iotn1634.h")
+}
+
+// other: names of the model that the headers do not have, with the header's
+func chipDescription(t *testing.T, light, mcu string, atLeast int, other map[string]string, headers ...string) {
+	dir := filepath.Dir(fwtest.Firmware(t, light+"@yasimavr", false))
+	var b []byte
+	for _, h := range headers {
+		part, err := os.ReadFile(filepath.Join(dir, "avr", h))
+		if err != nil {
+			t.Fatal(err)
+		}
+		b = append(b, part...)
 	}
 	num := func(s string) int64 { n, _ := strconv.ParseInt(strings.Trim(s, "()"), 0, 64); return n }
 	want := map[string]int64{}
-	define := regexp.MustCompile(`(?m)^#define\s+(\w+)\s+(?:_SFR_(IO|MEM)(?:8|16)\()?(\(?0x[0-9A-Fa-f]+|\(?[0-9]+)\)?`)
+	define := regexp.MustCompile(`(?m)^#define\s+(\w+)\s+(?:_SFR_(IO|MEM)(?:8|16) ?\()?(\(?0x[0-9A-Fa-f]+|\(?[0-9]+)\)?`)
 	for _, m := range define.FindAllStringSubmatch(string(b), -1) {
 		v := num(m[3])
 		if m[2] == "MEM" {
@@ -300,7 +309,7 @@ func TestAVRDescription(t *testing.T) {
 	if err := os.WriteFile(script, []byte(`
 import re
 from yasimavr.device_library.descriptors import DeviceDescriptor
-d = DeviceDescriptor.create_from_model('attiny1634')
+d = DeviceDescriptor.create_from_model('`+mcu+`')
 s = d.mem.data_segments
 print('RAMSTART', s['ram'].start); print('RAMEND', s['ram'].end)
 for i, b in enumerate(d.device_signature): print('SIGNATURE_%d' % i, b)
@@ -309,7 +318,7 @@ for i, v in enumerate(d.interrupt_map.vectors[1:], 1): print(v + '_vect_num', i)
 for n, p in d.peripherals.items():
     for r in p.class_descriptor.registers:
         c = r
-        if n[:4] == 'PORT': c = r + n[4]
+        if n[:4] == 'PORT' and r != 'MCUCR': c = r + n[4]
         elif n[:2] == 'TC' and r not in ('TIMSK', 'TIFR'): c = re.sub('^(TCCR|TCNT|OCR|ICR)', r'\g<1>' + n[2], r)
         print(c, p.reg_address(r))
 `), 0o644); err != nil {
@@ -322,9 +331,14 @@ for n, p in d.peripherals.items():
 	n := 0
 	for _, l := range lines(strings.TrimSpace(string(out))) {
 		k, v, _ := strings.Cut(l, " ")
+		if o := other[k]; o != "" {
+			k = o
+		}
 		w, ok := want[k]
 		if len(k) == 3 && k[0] == 'P' {
-			w, ok = want["PORT"+k[1:]] // the bit of the pin
+			if w, ok = want["PORT"+k[1:]]; !ok { // the bit of the pin
+				w, ok = want[k]
+			}
 		}
 		if !ok && k == "SP" {
 			w, ok = 0x3d, true // in common.h
@@ -332,11 +346,11 @@ for n, p in d.peripherals.items():
 			w, ok = map[string]int64{"SPL": 0x3d, "SPH": 0x3e, "SREG": 0x3f}[k], true
 		}
 		if !ok || w != num(v) {
-			t.Errorf("%s is %s in the model, %d (%v) in iotn1634.h", k, v, w, ok)
+			t.Errorf("%s is %s in the model, %d (%v) in %v", k, v, w, ok, headers)
 		}
 		n++
 	}
-	if n < 27+18+3+60 {
+	if n < atLeast {
 		t.Errorf("compared %d values", n)
 	}
 }
@@ -430,7 +444,7 @@ func TestD4KCompare(t *testing.T) {
 // "Unmodelled features of the attiny1634": yasimavr only.
 func TestAVRRefuses(t *testing.T) {
 	fw := fwtest.Firmware(t, "yasimavr-test/attiny1634/refuse", false)
-	for n, c := range []struct{ what, msg string }{
+	refusals(t, fw, "reg.portc", []refusal{
 		// I/O addresses, as the datasheet's register summary counts them
 		{"USART1", "address: 0058"}, {"USART0", "address: 0020"}, {"TWI", "address: 005f"}, {"USI", "address: 002a"},
 		{"CLKPR without unlock", "CLKPR"},
@@ -439,14 +453,22 @@ func TestAVRRefuses(t *testing.T) {
 		{"another clock source", "address: 0032"}, {"oscillator calibration", "address: 0043"},
 		{"prescaler hold", "address: 0047"}, {"power reduction", "address: 0034"},
 		{"self-programming", "SPMCSR"}, {"external clock of timer 0", "TCCR0B"}, {"external clock of timer 1", "TCCR1B"},
-	} {
+	})
+}
+
+type refusal struct{ what, msg string }
+
+// refusals starts fw once per case, chosen by EEPROM byte 0; mark changes if
+// the program ran on.
+func refusals(t *testing.T, fw, mark string, cases []refusal) {
+	for n, c := range cases {
 		ee := filepath.Join(t.TempDir(), "ee")
 		if err := os.WriteFile(ee, []byte{byte(n)}, 0o644); err != nil {
 			t.Fatal(err)
 		}
 		sc := &scenario.Scenario{Initial: []scenario.Input{{Ch: "button", V: 0}}, EndMs: 20}
 		r := exe(t, fw, sc, scenario.Options{EEPROM: ee})
-		went := len(series(r.lines, "reg.portc")) > 0
+		went := len(series(r.lines, mark)) > 0
 		if c.msg == "" {
 			if !went || r.end.Reason == "crash" {
 				t.Errorf("%s: end %+v, want no objection", c.what, r.end)

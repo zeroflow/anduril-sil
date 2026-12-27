@@ -12,9 +12,9 @@
 AVR_IMAGE="${AVR_IMAGE:-anduril-build:latest}"
 
 # an EXTRA for avr_image: copies avr-libc's register headers of the attiny1634
-# and the attiny85 to $OUT (the other chips have theirs in a device pack)
-HEADERS_CLASSIC='for n in 1634 85; do
-echo "#include <avr/io.h>" | avr-gcc -mmcu=attiny$n -M -E - | tr " \\\\" "\n\n" | grep "/iotn$n.h$" | head -1 | xargs -I{} cp {} iotn$n.h
+# and the attiny85 to $OUT/avr (the other chips have theirs in a device pack)
+HEADERS_CLASSIC='mkdir -p avr; for n in 1634 85; do
+echo "#include <avr/io.h>" | avr-gcc -mmcu=attiny$n -M -E - | tr " \\\\" "\n\n" | grep "/iotn[0-9x]*.h$" | xargs -I{} cp {} avr/
 done'
 
 # runs a shell script in $OUT, which is all it can see in docker
@@ -59,6 +59,6 @@ $extract" > "$OUT/avr-build.log" 2>&1 || { tail -20 "$OUT/avr-build.log" >&2; di
     grep -aq "deviceinfo" "$OUT/avr.elf" && grep -aqw "$mcu" "$OUT/avr.elf" \
         || die "the AVR build of $target gave an image for another chip than $mcu (log: $OUT/avr-build.log)"
     if [ "$extra" = "$HEADERS_CLASSIC" ]; then
-        for t in iotn1634.h iotn85.h; do [ -s "$OUT/$t" ] || die "the AVR toolchain has no $t (log: $OUT/avr-build.log)"; done
+        for t in avr/iotn1634.h avr/iotn85.h avr/iotnx5.h; do [ -s "$OUT/$t" ] || die "the AVR toolchain has no $t (log: $OUT/avr-build.log)"; done
     fi
 }

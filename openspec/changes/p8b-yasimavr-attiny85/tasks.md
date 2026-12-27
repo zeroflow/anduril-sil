@@ -7,25 +7,25 @@ time; `/tmp` is RAM on this machine.
 
 ## 1. Feasibility gate in simavr (host-firmware-build, asil-cli, D1, D4)
 
-- [ ] 1.1 Save verdicts and traces of `asil check` for all targets and backends, and all `asil compare` reports, as the reference in `build/`. Verify that a second run is identical.
+- [x] 1.1 Save verdicts and traces of `asil check` for all targets and backends, and all `asil compare` reports, as the reference in `build/`. Verify that a second run is identical.
 - [x] 1.2 Build exactly the target asked for. Verify the scenario "Name that other lights share" with a test, and that the image hashes of D4K, D3AA and X4 equal 1.1.
-- [ ] 1.3 Add the attiny85 to the simavr program (chip table, 512 bytes of EEPROM, sleep bits, battery by VCC, clock unlock), to `boards.def`, `build-fw.sh` and the build record. Verify the scenarios of "Backend selection", and that all D4K traces equal 1.1.
+- [x] 1.3 Add the attiny85 to the simavr program (chip table, 512 bytes of EEPROM, sleep bits, battery by VCC, clock unlock), to `boards.def`, `build-fw.sh` and the build record. Verify the scenarios of "Backend selection", and that all D4K traces equal 1.1.
 - [x] 1.4 Correct the watchdog period in a simavr patch, and the button on a PWM port in our program. Verify each with a test that fails without it.
 - [x] 1.5 Boot the unmodified image. Verify boot blink, 16 ms and 128 ms ticks, click, ramp, state readout, and that the image equals Anduril's own build. If a stop condition of D9 holds, stop and ask.
 
 ## 2. Shared test programs, run in simavr (avr-emulator-backend, D2, D6)
 
 - [ ] 2.1 Write the programs in `backend/attiny85/test/`, reusing those of the attiny1634: watchdog period in both directions, both watchdog modes, WDE after the unlock write, CLKPR with and without unlock, EEPROM above address 255 and write time, pin change wake with PWM on the port, sleep modes, PWM period. Verify that each names its value and chapter, and list simavr's gaps in the README.
-- [ ] 2.2 Add the ADC programs: conversion rate, first conversion, conversion after a reference change, bandgap and temperature reading. Verify that the third fails in simavr as it is.
-- [ ] 2.3 Check the attiny1634's datasheet for the rule of D6, then correct simavr. Verify that the program passes, and that all D4K traces equal 1.1. **Stop and ask** if the rule holds for the attiny1634 too.
+- [x] 2.2 Add the ADC programs: conversion rate, first conversion, conversion after a reference change, bandgap and temperature reading. Verify that the third fails in simavr as it is.
+- [x] 2.3 Check the attiny1634's datasheet for the rule of D6, then correct simavr. Verify that the program passes, and that all D4K traces equal 1.1. **Stop and ask** if the rule holds for the attiny1634 too. (It does; corrected for the attiny85 only, the question goes to the user: D6.)
 
 ## 3. attiny85 in yasimavr (avr-emulator-backend, D5, D9)
 
-- [ ] 3.1 Describe the chip. Verify "Chip description" of the attiny85 with a unit test against avr-libc's `iotn85.h`.
-- [ ] 3.2 Boot the D4S. Verify what 1.5 lists, with the same image hash. Count the lines against D9; if a stop condition holds, stop and ask.
-- [ ] 3.3 Correct the clock unlock and the ADC rule, one patch each. Verify that each has a program that fails without it, and that all D4K, D3AA and X4 traces equal 1.1.
-- [ ] 3.4 End the run on everything that is not modelled, timer 1 included. Verify the scenarios of "Unmodelled features of the attiny85".
-- [ ] 3.5 Run yasimavr's own tests on the patched build. Verify that all pass, apart from the known time-out of `test_cli_gdb` (P8, D12).
+- [x] 3.1 Describe the chip. Verify "Chip description" of the attiny85 with a unit test against avr-libc's `iotn85.h`.
+- [x] 3.2 Boot the D4S. Verify what 1.5 lists, with the same image hash. Count the lines against D9; if a stop condition holds, stop and ask.
+- [x] 3.3 Correct the clock unlock and the ADC rule, one patch each. Verify that each has a program that fails without it, and that all D4K, D3AA and X4 traces equal 1.1.
+- [x] 3.4 End the run on everything that is not modelled, timer 1 included. Verify the scenarios of "Unmodelled features of the attiny85".
+- [x] 3.5 Run yasimavr's own tests on the patched build. Verify that all pass, apart from the known time-out of `test_cli_gdb` (P8, D12).
 
 ## 4. Both emulators against the datasheet (avr-emulator-backend, D6)
 

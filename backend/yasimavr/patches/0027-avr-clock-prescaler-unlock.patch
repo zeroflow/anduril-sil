@@ -1,0 +1,98 @@
+diff --git a/bindings/src/lib_arch_avr/arch_avr_clock.sip b/bindings/src/lib_arch_avr/arch_avr_clock.sip
+index 2d9540d..f0ab8de 100644
+--- a/bindings/src/lib_arch_avr/arch_avr_clock.sip
++++ b/bindings/src/lib_arch_avr/arch_avr_clock.sip
+@@ -37,6 +37,7 @@ struct ArchAVR_ClkCtrlConfig {
+     std::vector<ArchAVR_ClkCtrlConfig::clk_config_t> clk_configs;
+ 
+     regbit_t rb_clkps;
++    regbit_t rb_clkps_unlock;
+ 
+ };
+ 
+diff --git a/lib_arch_avr/src/arch_avr_clock.cpp b/lib_arch_avr/src/arch_avr_clock.cpp
+index 565e76d..5ce7920 100644
+--- a/lib_arch_avr/src/arch_avr_clock.cpp
++++ b/lib_arch_avr/src/arch_avr_clock.cpp
+@@ -33,6 +33,7 @@ YASIMAVR_USING_NAMESPACE
+ ArchAVR_ClkCtrl::ArchAVR_ClkCtrl(const ArchAVR_ClkCtrlConfig& config)
+ :Peripheral(AVR_IOCTL_CLOCK)
+ ,m_config(config)
++,m_unlock_end(INVALID_CYCLE)
+ {}
+ 
+ 
+@@ -41,6 +42,7 @@ bool ArchAVR_ClkCtrl::init(Device& device)
+     bool status = Peripheral::init(device);
+ 
+     add_ioreg(m_config.rb_clkps);
++    add_ioreg(m_config.rb_clkps_unlock);
+ 
+     for (auto& cfg : m_config.clk_configs) {
+         device.cycle_manager()->add_clock_source(cfg.id);
+@@ -56,6 +58,7 @@ void ArchAVR_ClkCtrl::reset(int)
+     read_fuse(ArchAVR_Fuses::Fuse_ClkDiv8, &fuse_clkdiv8);
+     write_ioreg(m_config.rb_clkps, fuse_clkdiv8 ? 0x00 : 0x03);
+ 
++    m_unlock_end = INVALID_CYCLE;
+     update_clocks();
+ }
+ 
+@@ -80,6 +83,26 @@ bool ArchAVR_ClkCtrl::ctlreq(ctlreq_id_t req, ctlreq_data_t* data)
+ 
+ void ArchAVR_ClkCtrl::ioreg_write_handler(reg_addr_t addr, const ioreg_write_t& data)
+ {
++    //With an unlock bit: writing it alone, with the prescaler bits at zero, opens
++    //the prescaler for 4 cycles and leaves it as it is. The next write without
++    //that bit changes it. All other writes have no effect.
++    if (m_config.rb_clkps_unlock.valid()) {
++        cycle_count_t now = device()->cycle_manager()->cycle();
++        if (m_config.rb_clkps_unlock.extract(data.value)) {
++            write_ioreg(m_config.rb_clkps, m_config.rb_clkps.extract(data.old));
++            clear_ioreg(m_config.rb_clkps_unlock);
++            if (!m_config.rb_clkps.extract(data.value))
++                m_unlock_end = now + 4;
++            return;
++        }
++        bool unlocked = m_unlock_end != INVALID_CYCLE && now <= m_unlock_end;
++        m_unlock_end = INVALID_CYCLE;
++        if (!unlocked) {
++            write_ioreg(m_config.rb_clkps, m_config.rb_clkps.extract(data.old));
++            return;
++        }
++    }
++
+     if (data.anyedge() & m_config.rb_clkps)
+         update_clocks();
+ }
+diff --git a/lib_arch_avr/src/arch_avr_clock.h b/lib_arch_avr/src/arch_avr_clock.h
+index 1c03e89..1651e61 100644
+--- a/lib_arch_avr/src/arch_avr_clock.h
++++ b/lib_arch_avr/src/arch_avr_clock.h
+@@ -48,6 +48,8 @@ struct ArchAVR_ClkCtrlConfig {
+     std::vector<clk_config_t> clk_configs;
+ 
+     regbit_t rb_clkps;
++    /// Regbit for the unlock bit of the prescaler (CLKPCE), checked if it is set
++    regbit_t rb_clkps_unlock;
+ 
+ };
+ 
+@@ -58,7 +60,8 @@ struct ArchAVR_ClkCtrlConfig {
+    __Limitations__:
+    - Calibration settings are not supported.
+    - Clock start up time settings have no effect.
+-   - The unlock sequence for the prescaler (CLKPCE or CCP) is not checked.
++   - The unlock sequence for the prescaler (CLKPCE) is checked only if
++     rb_clkps_unlock is configured, the one with CCP is not.
+ 
+    __CTLREQs supported__ :
+    - AVR_CTLREQ_CLK_SET_EXTCLK
+@@ -77,6 +80,7 @@ public:
+ private:
+ 
+     const ArchAVR_ClkCtrlConfig& m_config;
++    cycle_count_t m_unlock_end;
+ 
+     bool read_fuse(int fuse, uint8_t* value);
+     void update_clocks();

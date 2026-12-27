@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* WDTCR read back: right after the unlock write (WDCE and WDE set, 8.4.1,
  * 8.5.2), 5 cycles after it (WDCE is gone, WDE stays), and after the watchdog
- * is switched off with the sequence. */
+ * is switched off with the sequence, again 5 cycles later: the datasheet does
+ * not say whether the write that switches off also ends WDCE. */
 #include "test.h"
 
 int main(void)
@@ -12,6 +13,7 @@ int main(void)
     RESULT(a);
     RESULT(b);
     wdt_set(0);
+    __builtin_avr_delay_cycles(5);
     RESULT(WDTCR);
     for (;;) {}
 }

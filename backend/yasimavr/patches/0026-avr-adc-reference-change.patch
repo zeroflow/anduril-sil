@@ -1,0 +1,43 @@
+diff --git a/bindings/src/lib_arch_avr/arch_avr_adc.sip b/bindings/src/lib_arch_avr/arch_avr_adc.sip
+index 0bf6dfa..f07435c 100644
+--- a/bindings/src/lib_arch_avr/arch_avr_adc.sip
++++ b/bindings/src/lib_arch_avr/arch_avr_adc.sip
+@@ -59,6 +59,8 @@ struct ArchAVR_ADCConfig {
+     int_vect_t iv_adc;
+ 
+     unsigned int result_width;
++
++    bool ref_change_first;
+ };
+ 
+ 
+diff --git a/lib_arch_avr/src/arch_avr_adc.cpp b/lib_arch_avr/src/arch_avr_adc.cpp
+index c8e3d66..8292db5 100644
+--- a/lib_arch_avr/src/arch_avr_adc.cpp
++++ b/lib_arch_avr/src/arch_avr_adc.cpp
+@@ -194,7 +194,12 @@ void ArchAVR_ADC::start_conversion_cycle(bool from_free_run)
+     //Backup the channel and reference mux values (as per the datasheet)
+     m_latched_ch_mux = read_ioreg(m_config.rb_chan_mux);
+     if (m_config.rb_ref_mux.valid())
++    {
++        uint8_t old_ref_mux = m_latched_ref_mux;
+         m_latched_ref_mux = read_ioreg(m_config.rb_ref_mux);
++        if (m_config.ref_change_first && m_latched_ref_mux != old_ref_mux)
++            m_first = true;
++    }
+ 
+     //Number of ADC clocks to the sampling: 2, or 14 for the first conversion after
+     //the ADC is switched on. A conversion that starts while the prescaler is running
+diff --git a/lib_arch_avr/src/arch_avr_adc.h b/lib_arch_avr/src/arch_avr_adc.h
+index 6f59107..9268f3f 100644
+--- a/lib_arch_avr/src/arch_avr_adc.h
++++ b/lib_arch_avr/src/arch_avr_adc.h
+@@ -90,6 +90,8 @@ struct ArchAVR_ADCConfig {
+     int_vect_t iv_adc;
+     /// Width of the result in bits
+     unsigned int result_width;
++    /// A conversion after a change of the reference takes as long as the first one
++    bool ref_change_first = false;
+ 
+ };
+ 

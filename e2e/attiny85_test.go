@@ -325,6 +325,26 @@ func TestTiny85RunEnds(t *testing.T) {
 	})
 }
 
+// "Timer 1", "Clock change without unlock on the attiny85".
+func TestTiny85Refuses(t *testing.T) {
+	refusals(t, fwtest.Firmware(t, "yasimavr-test/attiny85/refuse", false), "reg.portb", []refusal{
+		// I/O addresses, as the datasheet's register summary counts them
+		{"timer 1", "address: 0030"}, {"timer 1, general", "address: 002c"}, {"PLL", "address: 0027"}, {"USI", "address: 000d"},
+		{"CLKPR without unlock", "CLKPR"},
+		{"CLKPR 6 cycles after the unlock", "CLKPR"},
+		{"CLKPR in the cycle after the unlock", ""},
+		{"oscillator calibration", "address: 0031"}, {"power reduction", "address: 0020"}, {"self-programming", "SPMCSR"},
+		{"external clock of timer 0", "TCCR0B"}, {"analog comparator", "address: 0008"}, {"interrupt of timer 1", "TIMSK"},
+		{"reference of 2.56 V", "ADMUX"}, {"differential channel", "Invalid channel"},
+		{"trigger of the ADC", "ADCSRB"}, {"pull-ups off", "PUD"},
+	})
+}
+
+// "Chip description" of the attiny85.
+func TestTiny85Description(t *testing.T) {
+	chipDescription(t, d4s, "attiny85", 14+6+3+30, map[string]string{"WDTCSR": "WDTCR"}, "iotn85.h", "iotnx5.h")
+}
+
 // The D4S's unmodified image, with the D4K's tests.
 const d4s = "hank/emisar-d4s"
 

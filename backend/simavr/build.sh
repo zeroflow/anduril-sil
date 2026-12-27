@@ -46,7 +46,7 @@ lockval() { sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" "$ROOT/simavr.lock" | tai
 URL="$(lockval url)" SCOMMIT="$(lockval commit)"
 [ -n "$URL" ] && [ -n "$SCOMMIT" ] || die "simavr.lock needs url and commit"
 PATCHES=("$HERE"/patches/*.patch)
-KEY="$(cat "${PATCHES[@]}" "$OUT/iotn1634.h" "$OUT/iotn85.h" "$HERE/build.sh" | sha256sum | cut -c1-8)"
+KEY="$(cat "${PATCHES[@]}" "$OUT"/avr/iot*.h "$HERE/build.sh" | sha256sum | cut -c1-8)"
 LIB="$ROOT/build/simavr/${SCOMMIT:0:12}-$KEY"
 if [ ! -f "$LIB/libsimavr.a" ]; then
     mkdir -p "$ROOT/build/simavr"
@@ -66,7 +66,7 @@ if [ ! -f "$LIB/libsimavr.a" ]; then
         patch -d "$W/src" -p1 --batch --forward --no-backup-if-mismatch -r - < "$p" > "$W/patch.log" 2>&1 \
             || { cat "$W/patch.log" >&2; die "simavr patch $(basename "$p") does not apply to simavr ${SCOMMIT:0:12}"; }
     done
-    cp "$OUT/iotn1634.h" "$OUT/iotn85.h" "$W/inc/avr/"
+    cp "$OUT"/avr/iot*.h "$W/inc/avr/"
     # what simavr's Makefile generates, for these two cores
     printf '#pragma once\n#define CONFIG_SIMAVR_VERSION "%s"\n#define CONFIG_TINY1634 1\n#define CONFIG_TINY85 1\n' "${SCOMMIT:0:12}" > "$W/inc/sim_core_config.h"
     printf '#pragma once\n#include "sim_core_config.h"\nextern avr_kind_t tiny1634;\nextern avr_kind_t tiny85;\nextern avr_kind_t * avr_kind[];\n#ifdef AVR_KIND_DECL\navr_kind_t * avr_kind[] = { &tiny1634, &tiny85, NULL };\n#endif\n' > "$W/inc/sim_core_decl.h"

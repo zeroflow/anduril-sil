@@ -24,6 +24,10 @@ int main(void)
     case 10: TCCR0B = 1 << CS02 | 1 << CS01; break;
     case 11: ACSR = 1 << ACBG; break;
     case 12: TIMSK = 1 << TOIE1; break;
+    case 13: ADMUX = 1 << REFS2 | 1 << REFS1; break;
+    case 14: ADMUX = 6; ADCSRA = 1 << ADEN | 1 << ADSC; __builtin_avr_delay_cycles(100); break;
+    case 15: ADCSRB = 1 << ADTS2; break;
+    case 16: MCUCR = 1 << PUD; break;
     }
     __builtin_avr_delay_cycles(100);
     PORTB |= 1 << PB2;
