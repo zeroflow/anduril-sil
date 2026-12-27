@@ -242,20 +242,23 @@ comparison after the emulator had passed all shared programs.
 - S1 is 0 and S6 is not met: propose to drop simavr, in a change of its own.
 - S4 is not met: no recommendation until each difference has a cause.
 
-## Open decisions for the user
+## Decisions of the user
 
-The plan follows the defaults. A different answer changes the tasks named.
+**Decided 2026-12-27.** The user approved the plan with all recommendations:
 
-| Decision | Default | Changes |
-|---|---|---|
-| First light | `hank/emisar-d4s`, D1 | all |
-| Default emulator of the D4S, and so where its goldens live | simavr, D10 | 1.3, 6.4 |
-| ADC rule corrected in both emulators before the goldens | yes, D6 | 2.3, 4.3 |
-| Plant with estimates and without new code for the FET | yes, D7 | 5.1 |
-| Diode drop 0.20 V, so that the firmware reads the true cell voltage | yes, D7 | 1.3, 4.2 |
-| Checks for the single aux LED | not in this change, D8 | adds a group |
-| D4S suite in yasimavr as a CI matrix entry | yes, D11 | 7.1 |
-| Criteria and rule for simavr | D12 | 8.1 |
+| Decision | Outcome |
+|---|---|
+| First light | `hank/emisar-d4s`, D1 |
+| Default emulator of the D4S, and home of its goldens | simavr, D10 |
+| ADC rule | corrected in both emulators before any golden, D6 |
+| Plant | with estimates, each marked as one; no new code for the FET, D7 |
+| Diode drop | 0.20 V, D7 |
+| Checks for the single aux LED | not in this change, D8 |
+| D4S suite in yasimavr | an entry of its own in the CI matrix, D11 |
+| Rule for the later decision on simavr | D12 |
+
+**Not approved, to be asked each time:** recording goldens, pushing, the PR, the
+merge.
 
 ## Risks / Trade-offs
 
