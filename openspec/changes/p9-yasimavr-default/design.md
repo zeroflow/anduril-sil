@@ -203,6 +203,10 @@ yasimavr against today's files). "With D11" is with the proposed patch:
 A trial recording of all 16 in a copy passed, with and without D11, also with the light
 started 2,400 cycles later.
 
+**Recorded 2026-12-28** with patch 0031. The files equal the column "With D11": the same
+states appear and disappear, and no other golden left its tolerance. A second check without
+an update passes.
+
 **The 25-clock rule changes nothing** in any of the 46 traces of the four lights
 [probed], because the D4K never changes the reference.
 
