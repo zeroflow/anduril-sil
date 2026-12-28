@@ -267,19 +267,19 @@ func TestLoadBackendSettings(t *testing.T) {
 			t.Errorf("[avr] for a target with only the backend %s: %v", only, err)
 		}
 	}
-	if _, err := load("", "simavr", "simavr", "yasimavr"); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), "avr:") {
+	if _, err := load("", "yasimavr", "yasimavr", "simavr"); errCode(err) != "invalid_argument" || !strings.Contains(err.Error(), "avr:") {
 		t.Errorf("[avr] for a target with two emulators: %v", err)
 	}
 }
 
-// sil-suite "Suite in yasimavr": goldens belong to the default emulator.
+// sil-suite "Suite in simavr": goldens belong to the default emulator.
 func TestLoadWithoutGoldens(t *testing.T) {
 	root := t.TempDir()
 	tree := baseTree()
-	tree["suite/fake/suite.toml"] = "golden_tolerance_ms = 5\n" + tree["suite/fake/suite.toml"] + "\n[yasimavr]\nsettle_us = 200\ngoldens = false\n"
+	tree["suite/fake/suite.toml"] = "golden_tolerance_ms = 5\n" + tree["suite/fake/suite.toml"] + "\n[simavr]\nsettle_us = 200\ngoldens = false\n"
 	writeTree(t, root, tree)
-	for be, want := range map[string]string{"simavr": "golden", "yasimavr": ""} {
-		if s, err := Load(root, "fake", be, []string{"simavr", "yasimavr"}); err != nil || s.Goldens != want {
+	for be, want := range map[string]string{"yasimavr": "golden", "simavr": ""} {
+		if s, err := Load(root, "fake", be, []string{"yasimavr", "simavr"}); err != nil || s.Goldens != want {
 			t.Errorf("%s: %+v, %v; want goldens %q", be, s, err, want)
 		}
 	}

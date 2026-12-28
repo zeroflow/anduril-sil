@@ -21,7 +21,7 @@ type CompareCmd struct {
 	Target   string   `required:"" help:"Target with two backends, whose suite's scenarios run on both."`
 	Out      string   `required:"" help:"Directory for compare.json, summary.md and traces/."`
 	Only     string   `help:"Compare only this scenario."`
-	Backends []string `placeholder:"A,B" help:"The two backends (default: host and avr where the target has them, else simavr and yasimavr)."`
+	Backends []string `placeholder:"A,B" help:"The two backends (default: host and avr where the target has them, else yasimavr and simavr)."`
 }
 
 // CompareResult is what `asil compare` prints when the backends agree.

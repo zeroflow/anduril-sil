@@ -264,7 +264,7 @@ type UpCmd struct {
 	Name string `arg:"" optional:"" help:"Instance name."`
 	InstanceFlag
 	Target      string   `default:"hank/emisar-d3aa" help:"Firmware target (fake: the fork's test firmware)."`
-	Backend     string   `help:"Backend: host, avr, simavr or yasimavr (default: host where the target has it, else avr, its default emulator)."`
+	Backend     string   `help:"Backend: host, avr, simavr or yasimavr (default: host where the target has it, else yasimavr, which avr means too)."`
 	FW          string   `name:"fw" help:"Use this firmware binary instead of building --target."`
 	Manual      bool     `help:"Manual time: sim time moves only on step and press."`
 	Speed       float64  `default:"1" help:"Real-time speed factor (0.01 to 1000)."`

@@ -532,7 +532,9 @@ func backends(t *testing.T, light string) {
 	}{
 		{"host", []string{"--target", light}},
 		{"avr", []string{"--target", light, "--backend", "avr"}},
-		{"simavr", []string{"--target", d4k}},
+		{"yasimavr", []string{"--target", d4k}},
+		{"yasimavr", []string{"--target", d4k, "--backend", "avr"}},
+		{"simavr", []string{"--target", d4k, "--backend", "simavr"}},
 	} {
 		if v := runWith(0, c.args...); v["backend"] != c.backend {
 			t.Errorf("run %v: backend %v, want %s", c.args, v["backend"], c.backend)

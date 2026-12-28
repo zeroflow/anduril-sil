@@ -40,10 +40,10 @@ type Manifest struct {
 	SettleUs int64 `toml:"settle_us"`
 	// LevelSettleUs: the same for level_zero alone, on every backend; 0: SettleUs
 	LevelSettleUs int64 `toml:"level_settle_us"`
-	// AVR and Yasimavr replace the two for runs on that backend, on a target
+	// AVR and Simavr replace the two for runs on that backend, on a target
 	// where it is not the default one.
-	AVR      *BackendSettings `toml:"avr"`
-	Yasimavr *BackendSettings `toml:"yasimavr"`
+	AVR    *BackendSettings `toml:"avr"`
+	Simavr *BackendSettings `toml:"simavr"`
 	// Compare holds the limits of `asil compare`, on a target with two
 	// backends.
 	Compare *CompareSettings `toml:"compare"`
@@ -84,7 +84,7 @@ type ListedDifference struct {
 	Source string `toml:"source" json:"source,omitempty"`
 }
 
-// BackendSettings is the manifest's [avr] or [yasimavr] table.
+// BackendSettings is the manifest's [avr] or [simavr] table.
 type BackendSettings struct {
 	GoldenToleranceMs float64 `toml:"golden_tolerance_ms"`
 	SettleUs          int64   `toml:"settle_us"`
@@ -226,7 +226,7 @@ func Load(root, target, backend string, backends []string) (*Suite, error) {
 	for _, t := range []struct {
 		name string
 		set  *BackendSettings
-	}{{"avr", m.AVR}, {"yasimavr", m.Yasimavr}} {
+	}{{"avr", m.AVR}, {"simavr", m.Simavr}} {
 		if t.set == nil {
 			continue
 		}

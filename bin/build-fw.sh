@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Build a firmware for the bench from the fork commit pinned in anduril.lock.
 # The target's MCU selects the backend: the fork's host build (avr32dd20,
-# attiny1616), or the AVR image in an emulator (attiny1634 and attiny85 in
-# simavr, backend/simavr; all four on request in yasimavr, backend/yasimavr).
+# attiny1616), or the AVR image in the emulator yasimavr, backend/yasimavr (all
+# four), or on request in simavr, backend/simavr (attiny1634 and attiny85).
 #
 # Usage: bin/build-fw.sh TARGET [--backend NAME] [--ubsan] [--patch FILE [--reverse]]
 #        bin/build-fw.sh TARGET --backends
@@ -12,10 +12,10 @@
 #        bin/build-fw.sh --simavr-test [MCU/]NAME | --yasimavr-test [MCU/]NAME
 #   TARGET   e.g. hank/emisar-d3aa
 #   --backend  host: the host build; simavr or yasimavr: the AVR image in that
-#            emulator; avr: in the default one, which is simavr for the
-#            attiny1634 and the attiny85. Default: the host build where the MCU has one, else
-#            avr. The others are built into build/<sha>/<target>@NAME/, with
-#            NAME avr where the target has one emulator
+#            emulator; avr: the same as yasimavr. Default: the host build where
+#            the MCU has one, else yasimavr. The other one is built into
+#            build/<sha>/<target>@NAME/, with NAME simavr, or avr where the
+#            target has one emulator
 #   --backends  print the backends of TARGET and exit, the default first
 #   --fake   the runtime with the fork's test firmware (arch/host/test/fake_fw.c)
 #   --ubsan  the UBSan variant (abort on the first report)
@@ -105,13 +105,13 @@ if [ "$FAKE$TEST" = 00 ]; then
         *) MCU="$(git -C "$REPO" show "$SHA:hw/$TARGET/arch" 2>/dev/null | head -1)" || true ;;
     esac
     if [ "$LIST" = 1 ]; then
-        case "$MCU" in attiny1634|attiny85) echo simavr yasimavr ;; attiny1616|avr32dd20) echo host avr ;; ?*) echo host ;; esac
+        case "$MCU" in attiny1634|attiny85) echo yasimavr simavr ;; attiny1616|avr32dd20) echo host avr ;; ?*) echo host ;; esac
         exit 0
     fi
     case "$MCU:$WANT" in
         attiny1634:host|attiny85:host) die "MCU $MCU ($TARGET) has no host build, only the AVR image" ;;
-        attiny1634:yasimavr|attiny85:yasimavr) BACKEND=yasimavr; [ "${TARGET#test/}" != "$TARGET" ] || DIR="$TARGET@yasimavr" ;;
-        attiny1634:*|attiny85:*) BACKEND=simavr ;;
+        attiny1634:simavr|attiny85:simavr) BACKEND=simavr; [ "${TARGET#test/}" != "$TARGET" ] || DIR="$TARGET@simavr" ;;
+        attiny1634:*|attiny85:*) BACKEND=yasimavr ;;
         attiny1616:*avr|avr32dd20:*avr) BACKEND=yasimavr; [ "${TARGET#test/}" != "$TARGET" ] || DIR="$TARGET@avr"
             [ "$WANT" != simavr ] || die "MCU $MCU ($TARGET) is not in simavr, only in yasimavr" ;;
         attiny1616:*|avr32dd20:*|:*) ;;

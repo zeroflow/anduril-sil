@@ -183,10 +183,10 @@ func TestRunGoldensPerBackend(t *testing.T) {
 	}
 }
 
-// "Suite in yasimavr": no golden check, and the reports say so.
+// "Suite in simavr": no golden check, and the reports say so.
 func TestRunWithoutGoldens(t *testing.T) {
 	s, opt := fakeSuite(t)
-	s.Backend, s.Goldens = "yasimavr", ""
+	s.Backend, s.Goldens = "simavr", ""
 	out := t.TempDir()
 	v, err := s.Run(context.Background(), out, opt)
 	if err != nil {
