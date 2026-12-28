@@ -47,10 +47,10 @@ time; `/tmp` is RAM on this machine.
 - [x] 7.1 Run the D4K and D4S suites in yasimavr only in `sil`, and remove `TestD4KSuiteYasimavr`. Verify with a YAML lint, and that each e2e test runs in exactly one of `make e2e-golden` and `make e2e-rest`.
 - [x] 7.2 Update README (default, comparison, gaps, open points). Verify that every command shown runs.
 - [x] 7.3 Run all checks, comparisons and tests. Verify that X4 and D3AA traces equal those of 6.2a, and that `openspec validate p9-yasimavr-default --strict` passes.
-- [ ] 7.4 **[user OK 2026-12-28]** Push and open the PR. Verify that CI is green, and enter the job times in D10. **Stop and ask** if the D4K entry takes over 5 minutes.
+- [x] 7.4 **[user OK 2026-12-28]** Push and open the PR. Verify that CI is green, and enter the job times in D10. **Stop and ask** if the D4K entry takes over 5 minutes.
 
 ## Workflow follow-up
 
 - **[user OK 2026-12-28]** Merge the PR on green CI; not if the D4K entry takes over 300 s.
-- Archive the change and sync the specs.
+- Archive the change and sync the specs (in the PR, as for P8 and P8b).
 - Possible next change: the test programs on a real attiny1634 and attiny85.

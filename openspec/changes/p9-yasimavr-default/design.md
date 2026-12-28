@@ -323,6 +323,18 @@ up to 288 s): the D4K may then reach **about 320 s**. Proposed remedy, if 7.4 sh
 job builds yasimavr and fills the cache, the others wait for it. That takes the build,
 about 70 s [assumed], out of every entry, and costs nothing when warm.
 
+**Measured, 2026-12-28, PR #14, three cold runs** (patch 0031 made every cache stale), in seconds:
+
+| Job | Runs |
+|---|---|
+| `test` | 504, 595, 610 |
+| `e2e-golden` | 383, 602, 667 |
+| `sil` D4K in yasimavr | 221, 222, 263 |
+| `sil` D4S in yasimavr | 214, 246, **329** (the suite itself 172, 207, 295) |
+| `compare` D4K; D4S | 195, 200, 201; 157, 158, 213 |
+
+The D4K stays below 300 s. The D4S went over once, cold; the remedy above would apply to it.
+
 ### D11. Rounded periods in yasimavr: patch 0031
 
 `CycleManager::delay()` counts a timer that restarts itself in its callback from the cycle
