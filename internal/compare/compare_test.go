@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -87,7 +88,7 @@ func TestTraces(t *testing.T) {
 			if c.end == 0 {
 				c.end = end
 			}
-			d, largest, tightest, _ := Traces(Sides{"host", "avr"}, c.host, c.avr, c.plant, c.end, tol)
+			d, largest, tightest, _, _ := Traces(Sides{"host", "avr"}, c.host, c.avr, c.plant, c.end, tol)
 			switch {
 			case c.want == nil && len(d) > 0:
 				t.Fatalf("differences %+v", d)
@@ -127,7 +128,7 @@ func TestCarry(t *testing.T) {
 	} {
 		h := append(append([]scenario.Line{}, btn...), out(c.at, "dbg.level", 30))
 		a := append(append([]scenario.Line{}, btn...), out(c.at+c.us, "dbg.level", 30))
-		if d, l, _, _ := Traces(Sides{"host", "avr"}, h, a, false, 100*sec1, c.tol); (len(d) == 0) != c.ok {
+		if d, l, _, _, _ := Traces(Sides{"host", "avr"}, h, a, false, 100*sec1, c.tol); (len(d) == 0) != c.ok {
 			t.Errorf("%d us after the press, %d us apart: %+v, allowed %d", c.at-press, c.us, d, l.AllowedUs)
 		}
 	}
@@ -172,7 +173,7 @@ func TestThermal(t *testing.T) {
 		{"no step-down", with(level(15*sec1+100*ms, 150), level(100*sec1+100*ms, 0)), "missing", 0},
 		{"state", append(steps(first), scenario.Line{T: 30 * sec1, K: "out", Ch: "dbg.state", S: "off_state"}), "missing", 0},
 	} {
-		d, _, _, reg := Traces(Sides{"host", "avr"}, host, c.avr, true, 110*sec1, th)
+		d, _, _, reg, _ := Traces(Sides{"host", "avr"}, host, c.avr, true, 110*sec1, th)
 		if (c.kind == "") != (len(d) == 0) || (c.kind != "" && d[0].Kind != c.kind) {
 			t.Errorf("%s: %+v, want %q", c.name, d, c.kind)
 			continue
@@ -182,7 +183,7 @@ func TestThermal(t *testing.T) {
 		}
 	}
 	// without the entry the usual time limit holds
-	if d, _, _, _ := Traces(Sides{"host", "avr"}, host, steps(first, -1000*ms), true, 110*sec1, tol); len(d) != 1 || d[0].Kind != "time" {
+	if d, _, _, _, _ := Traces(Sides{"host", "avr"}, host, steps(first, -1000*ms), true, 110*sec1, tol); len(d) != 1 || d[0].Kind != "time" {
 		t.Errorf("without thermal limits: %+v", d)
 	}
 }
@@ -210,7 +211,7 @@ func TestCovers(t *testing.T) {
 // The state is a string channel.
 func TestTracesState(t *testing.T) {
 	st := func(t int64, s string) scenario.Line { return scenario.Line{T: t, K: "out", Ch: "dbg.state", S: s} }
-	d, _, _, _ := Traces(Sides{"host", "avr"}, []scenario.Line{st(ms, "off_state")}, []scenario.Line{st(ms, "lockout_state")}, false, sec1, tol)
+	d, _, _, _, _ := Traces(Sides{"host", "avr"}, []scenario.Line{st(ms, "off_state")}, []scenario.Line{st(ms, "lockout_state")}, false, sec1, tol)
 	if len(d) != 1 || !strings.Contains(d[0].Msg, "off_state") || !strings.Contains(d[0].Msg, "lockout_state") {
 		t.Errorf("%+v", d)
 	}
@@ -270,6 +271,7 @@ func TestVerdict(t *testing.T) {
 		{Name: "b", Status: Known, Differences: []Difference{{Channel: "reg.x", Msg: "reg.x: late", Known: "because"}}},
 		{Name: "c", Status: Differs, Differences: []Difference{{Channel: "reg.y", Msg: "reg.y: late"}}},
 	}}
+	r.Scenarios[0].MedianUs = new(int64)
 	r.Scenarios[0].Regulation = &Regulation{FromUs: 23 * sec1, ToUs: 105 * sec1, FirstUs: -1015 * ms, FirstMaxUs: 2500 * ms, LargestUs: 3626 * ms, Levels: 3, LevelsMax: 3}
 	if f := r.Failures(); len(f) != 1 || f[0] != "c" {
 		t.Errorf("failures %v", f)
@@ -278,7 +280,7 @@ func TestVerdict(t *testing.T) {
 		t.Errorf("largest %s %+v", n, l)
 	}
 	sum := Summary(r)
-	for _, want := range []string{"@ 0123456789ab\n", "| `a` | same | +250.0 ms | 6.000 s | `dbg.level` | 80 % (`dbg.level` at 6.000 s) |",
+	for _, want := range []string{"@ 0123456789ab\n", "| `a` | same | +250.0 ms | 6.000 s | `dbg.level` | 80 % (`dbg.level` at 6.000 s) | 0 us |",
 		"### Thermal regulation\n\n- `a`, 23.000 to 105.000 s: first step-down -1015.0 ms apart (2500 ms allowed), levels at most 3 apart (3 allowed), changes up to +3626.0 ms (no limit)\n",
 		"### Differences\n\n- `c`: reg.y: late", "### Known differences\n\n- `b`: reg.x: late (because)"} {
 		if !strings.Contains(sum, want) {
@@ -295,7 +297,7 @@ func TestTwoEmulators(t *testing.T) {
 	out := func(at int64) scenario.Line { return scenario.Line{T: at, K: "out", Ch: "dbg.level", V: 50} }
 	tol := Tolerance{Us: 5 * ms, AwakePercent: 1, ShortUs: 200}
 	for late, ok := range map[int64]bool{64 * ms: true, 80 * ms: false} {
-		d, _, _, _ := Traces(sides, []scenario.Line{in(sec1, 1), out(7 * sec1)}, []scenario.Line{in(sec1, 1), out(7*sec1 + late)}, false, 20*sec1, tol)
+		d, _, _, _, _ := Traces(sides, []scenario.Line{in(sec1, 1), out(7 * sec1)}, []scenario.Line{in(sec1, 1), out(7*sec1 + late)}, false, 20*sec1, tol)
 		if (len(d) == 0) != ok {
 			t.Fatalf("%d us late: %+v", late, d)
 		}
@@ -317,7 +319,49 @@ func TestTwoEmulators(t *testing.T) {
 	}
 	sum, _ := os.ReadFile(filepath.Join(dir, "summary.md"))
 	js, _ := os.ReadFile(filepath.Join(dir, "compare.json"))
-	if !strings.HasPrefix(string(sum), "## yasimavr against simavr: test/light") || strings.Contains(string(sum), "host") || !strings.Contains(string(js), `"backends": [`) {
+	if !strings.HasPrefix(string(sum), "## yasimavr against simavr: test/light") || strings.Contains(string(sum), "host") || !strings.Contains(string(js), `"backends": [`) ||
+		!strings.Contains(string(js), `"median_allowed_us": 100`) || !strings.Contains(string(sum), "differences may be 100 us.") {
 		t.Errorf("%s\n%s", sum, js)
+	}
+}
+
+// backend-comparison "Small error in many places": every change is inside its
+// own limit, but half of them are more than 100 us apart. One late change is not.
+func TestMedian(t *testing.T) {
+	sides := Sides{"yasimavr", "simavr"}
+	trace := func(late func(i int64) int64) (l []scenario.Line) {
+		for i := range int64(9) {
+			l = append(l, scenario.Line{T: (i+1)*sec1 + late(i), K: "out", Ch: "dbg.level", V: float64(i + 1)})
+		}
+		return l
+	}
+	first := trace(func(int64) int64 { return 0 })
+	for _, c := range []struct {
+		what   string
+		late   func(i int64) int64
+		limit  int64
+		median int64
+		ok     bool
+	}{
+		{"all at the limit", func(int64) int64 { return -100 }, 100, 100, true},
+		{"all just above it", func(int64) int64 { return -101 }, 100, 101, false},
+		{"five of nine above it", func(i int64) int64 { return i%2*2*-1 + (1-i%2)*600 }, 100, 600, false},
+		{"four of nine above it", func(i int64) int64 { return i % 2 * 600 }, 100, 0, true},
+		{"no limit, with a host build", func(int64) int64 { return 600 }, 0, 600, true},
+	} {
+		d, _, _, _, m := Traces(sides, first, trace(c.late), false, 20*sec1, Tolerance{Us: 5 * ms, ShortUs: 200, MedianUs: c.limit})
+		if m == nil || *m != c.median || (len(d) == 0) != c.ok {
+			t.Errorf("%s: median %v, differences %+v; want %d, passes %v", c.what, m, d, c.median, c.ok)
+			continue
+		}
+		if !c.ok {
+			b, err := json.Marshal(d[0])
+			if want := `{"kind":"median","msg":"half of its 9 changes are ` + strconv.FormatInt(c.median, 10) + ` us or more apart; 100 us are allowed"}`; len(d) != 1 || err != nil || string(b) != want {
+				t.Errorf("%s: %s, %v; want %s", c.what, b, err, want)
+			}
+		}
+	}
+	if d, _, _, _, m := Traces(sides, nil, nil, false, sec1, Tolerance{MedianUs: 100}); m != nil || len(d) != 0 {
+		t.Errorf("without a change: %v, %v", m, d)
 	}
 }

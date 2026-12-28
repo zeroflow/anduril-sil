@@ -35,6 +35,10 @@ type Tolerance struct {
 	// time on the AVR image between writes that share one sim time on the host.
 	ShortUs int64
 	Thermal *Thermal // nil: every change has the time limit above
+	// MedianUs: the median of all shifts of a scenario may be so large; 0: no
+	// limit. One small shift can grow to a PWM period and more, so the limits
+	// above are wide; a systematic error moves most changes.
+	MedianUs int64
 }
 
 // Thermal are the limits of dbg.level while the thermal regulation sets the
@@ -83,8 +87,8 @@ type Shift struct {
 
 // Difference is the first change of a channel that is beyond the tolerance.
 type Difference struct {
-	Channel string
-	Kind    string // value, missing, time or level
+	Channel string // empty for a median
+	Kind    string // value, missing, time, level or median
 	Sides   Sides
 	A, B    *Change // on the first and the second side; nil: no such change there
 	Msg     string
@@ -105,7 +109,7 @@ func (d Difference) MarshalJSON() ([]byte, error) {
 		sep = ","
 		return err
 	}
-	err := errors.Join(add("channel", d.Channel, false), add("kind", d.Kind, false), add(d.Sides[0], d.A, d.A == nil),
+	err := errors.Join(add("channel", d.Channel, d.Channel == ""), add("kind", d.Kind, false), add(d.Sides[0], d.A, d.A == nil),
 		add(d.Sides[1], d.B, d.B == nil), add("msg", d.Msg, false), add("known", d.Known, d.Known == ""))
 	b.WriteString("}")
 	return b.Bytes(), err
@@ -143,8 +147,10 @@ func (s Sides) on(i int) string {
 // state and the level count, because plant values react to microseconds. It
 // returns the first difference of each channel, the largest shift and the
 // shift that used most of its tolerance (nil without any change), and what
-// tol.Thermal was applied to (nil without it).
-func Traces(sides Sides, first, second []scenario.Line, withPlant bool, endUs int64, tol Tolerance) (diffs []Difference, largest, tightest *Shift, reg *Regulation) {
+// tol.Thermal was applied to (nil without it), and the median of the shifts' sizes
+// (nil without any change).
+func Traces(sides Sides, first, second []scenario.Line, withPlant bool, endUs int64, tol Tolerance) (diffs []Difference, largest, tightest *Shift, reg *Regulation, median *int64) {
+	var shifts []int64
 	h, a := changes(first, withPlant, tol.ShortUs), changes(second, withPlant, tol.ShortUs)
 	ha, aa := newAwake(first), newAwake(second)
 	buttons := buttonTimes(first)
@@ -236,6 +242,7 @@ func Traces(sides Sides, first, second []scenario.Line, withPlant bool, endUs in
 				}
 				s.AllowedUs = reg.FirstMaxUs
 			}
+			shifts = append(shifts, abs(s.Us))
 			s.Share = float64(abs(s.Us)) / float64(max(1, s.AllowedUs))
 			if largest == nil || abs(s.Us) > abs(largest.Us) {
 				largest = &s
@@ -261,7 +268,15 @@ func Traces(sides Sides, first, second []scenario.Line, withPlant bool, endUs in
 	}
 	// the earliest difference first: later ones often follow from it
 	slices.SortStableFunc(diffs, func(x, y Difference) int { return cmp.Compare(x.at(), y.at()) })
-	return diffs, largest, tightest, reg
+	if len(shifts) > 0 {
+		slices.Sort(shifts)
+		median = &shifts[len(shifts)/2]
+		if tol.MedianUs > 0 && *median > tol.MedianUs {
+			diffs = append(diffs, Difference{Kind: "median", Sides: sides,
+				Msg: fmt.Sprintf("half of its %d changes are %d us or more apart; %d us are allowed", len(shifts), *median, tol.MedianUs)})
+		}
+	}
+	return diffs, largest, tightest, reg, median
 }
 
 // stepDown is the index of the first change after from and before to that
