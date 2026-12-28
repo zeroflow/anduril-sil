@@ -43,3 +43,16 @@ Seconds. "Begins" is when the e2e tests of `test` begin, counted from the start 
 | Whole run | 510–839 | 718 | 573–622 |
 
 The high ends are runs whose jobs had to wait for a free runner.
+
+## Measured, warm cache
+
+| | before | after |
+|---|---|---|
+| Runs | 6 | 7 |
+| `test` begins, runs without a queue | 60–66 | 45–54 |
+| `e2e-golden` begins, the same runs | 26–38 | 43–46 |
+| Whole run | 478–650, mean 590 | 477–746, mean 576 |
+
+Three runs of each kind were started one at a time and in turn: 545, 583, 646 before and
+489, 494, 663 after. The tests in `test` take 380 to 615 s depending on the runner, much
+more than the change saves. So a warm run is not slower; that it is faster is not proven.

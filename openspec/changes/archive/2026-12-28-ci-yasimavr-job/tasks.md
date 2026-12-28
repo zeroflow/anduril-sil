@@ -9,5 +9,5 @@
 
 - [x] 2.1 Local gate: `make test`, `make test-c`, `make e2e-rest`, `make e2e-golden`, yasimavr's own tests.
 - [x] 2.2 A broken patch on a temporary branch: `yasimavr` and every waiting job are red.
-- [ ] 2.3 CI times cold and warm, per job and in total. **Stop and report** if the total gets worse.
-- [ ] 2.4 **[user OK 2026-12-28]** Merge on green CI.
+- [x] 2.3 CI times cold and warm, per job and in total. **Stop and report** if the total gets worse.
+- [x] 2.4 **[user OK 2026-12-28]** Total not worse, cold or warm: archive in the PR, merge on green CI.
