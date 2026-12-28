@@ -19,6 +19,10 @@ each job gets shorter. That is measured, cold and warm, before the merge.
 - **What does not need yasimavr does not wait:** `unit` and `sil-host`. Without the unit
   tests, 18 to 34 s, `test` makes up for the wait when the cache is warm.
 - **A packed tar file,** because artifacts keep neither symbolic links nor file modes.
+- **The build uses all cores.** With one core, the first cold run was not faster in
+  total: `test` waited 118 s for the build and saved about 100 s. setuptools compiles one
+  file after another; `build.sh` puts a parallel version in front of yasimavr's `setup.py`.
+  On four cores 40 s instead of 74 s, with the same machine code in all libraries.
 - **YAML anchor** for the steps that `sil-host` and `sil` share.
 
 ## Risks / Trade-offs

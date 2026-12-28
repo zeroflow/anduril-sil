@@ -2,7 +2,8 @@
 
 - [x] 1.1 `build.sh`: `--key`, `--emulator`, compiler in the key. Verify that another compiler gives another name.
 - [x] 1.2 Workflow and setup action. Verify with actionlint, and that every test, suite and comparison still runs once.
-- [x] 1.3 README, Makefile comment, spec.
+- [x] 1.3 README, spec.
+- [x] 1.4 `build.sh` compiles in parallel. Verify that the libraries stay the same and a compile error still stops the build.
 
 ## 2. Verification
 

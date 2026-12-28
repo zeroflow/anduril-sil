@@ -88,6 +88,30 @@ if [ ! -f "$EMU/ok" ]; then
     PIP=("$W/emu/bin/python" -I -m pip --disable-pip-version-check --no-cache-dir -q install)
     "${PIP[@]}" --only-binary :all: --require-hashes -r "$HERE/requirements.txt" \
         || die "cannot install the packages of backend/yasimavr/requirements.txt"
+    # setuptools compiles one file after another. Compile the files of a library at the
+    # same time; libraries and links keep their order.
+    cat > "$W/setup.py" <<'EOF'
+import concurrent.futures, os
+import setuptools
+from distutils.ccompiler import CCompiler
+
+def compile(self, sources, output_dir=None, macros=None, include_dirs=None, debug=False,
+            extra_preargs=None, extra_postargs=None, depends=None):
+    macros, objects, extra_postargs, pp_opts, build = self._setup_compile(
+        output_dir, macros, include_dirs, sources, depends, extra_postargs)
+    cc_args = self._get_cc_args(pp_opts, debug, extra_preargs)
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        jobs = [pool.submit(self._compile, obj, *build[obj], cc_args, extra_postargs, pp_opts)
+                for obj in objects if obj in build]
+        for job in jobs:
+            job.result()
+    return objects
+
+CCompiler.compile = compile
+
+EOF
+    cat "$W/src/setup.py" >> "$W/setup.py"
+    mv "$W/setup.py" "$W/src/setup.py"
     "${PIP[@]}" --no-index --no-deps --no-build-isolation "$W/src" > "$W/pip.log" 2>&1 \
         || { tail -40 "$W/pip.log" >&2; die "yasimavr does not compile"; }
     # for bus.cpp and --test; lib/yasimavr does not depend on the Python version
