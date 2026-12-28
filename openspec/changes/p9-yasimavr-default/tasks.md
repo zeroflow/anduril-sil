@@ -46,7 +46,7 @@ time; `/tmp` is RAM on this machine.
 
 - [x] 7.1 Run the D4K and D4S suites in yasimavr only in `sil`, and remove `TestD4KSuiteYasimavr`. Verify with a YAML lint, and that each e2e test runs in exactly one of `make e2e-golden` and `make e2e-rest`.
 - [x] 7.2 Update README (default, comparison, gaps, open points). Verify that every command shown runs.
-- [ ] 7.3 Run all checks, comparisons and tests. Verify that X4 and D3AA traces equal those of 6.2a, and that `openspec validate p9-yasimavr-default --strict` passes.
+- [x] 7.3 Run all checks, comparisons and tests. Verify that X4 and D3AA traces equal those of 6.2a, and that `openspec validate p9-yasimavr-default --strict` passes.
 - [ ] 7.4 **[user OK 2026-12-28]** Push and open the PR. Verify that CI is green, and enter the job times in D10. **Stop and ask** if the D4K entry takes over 5 minutes.
 
 ## Workflow follow-up
