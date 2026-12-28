@@ -569,6 +569,11 @@ the comparison therefore also fails when half of a scenario's changes are more t
 back it exceeds 100 us in 5 to 11 of the 12 scenarios. A small error in few changes
 stays below it: a pin change interrupt that simavr forgot moved it by nothing.
 
+**Known and not corrected:** in yasimavr a watchdog period gets up to one CPU cycle too long
+after clock changes, about 13 ppm. The comparison passes with it. `clkmany.c` shows it over
+600 periods (137 us); the test in the suite runs 30 and passes. The correction would change
+the traces of the X4 and the D3AA, too.
+
 `short_us` is 400: after a level change the firmware waits for the next overflow
 of timer 0, up to 255 us, plus interrupts, and such states last 60 to about
 400 us in both emulators.

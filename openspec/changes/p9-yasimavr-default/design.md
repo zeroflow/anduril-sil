@@ -185,6 +185,24 @@ The same sweep over the other goldens changes only `lockout-4c` (its 0.14 ms sta
 in 5 of 16 phases). Such states are repeatable in the bench, but a firmware change of a few
 us can make them come or go.
 
+**Final table for 6.2** (2026-12-28, the bench's own 5 ms check, states of 100 us and more,
+yasimavr against today's files). "With D11" is with the proposed patch:
+
+| Golden | Now | With D11 |
+|---|---|---|
+| D4K `boot` | match, -0.65 ms | the same |
+| D4K `on-off`, `ramp-hold` | match, -1.17 ms | the same |
+| D4K `ramp-stepped` | match, -1.20 ms | the same |
+| D4K `turbo-2c` | match, +0.77 ms | the same |
+| D4K `aux-config-7c` | match, +0.68 ms | the same |
+| D4K `lockout-4c` | **mismatch**, +0.68 ms; new: aux LED state of 0.14 ms at 11.009 s | the same |
+| D4K `battcheck-3c` | **mismatch**, +4.6 ms; new: aux pins 0.28 ms at 20.150 s; gone: aux pins 0.22 ms at 20.607 s, level 50 for 0.12 ms at 17.177 s and 0.11 ms at 20.604 s | the same states, +4.1 ms |
+| D4S, seven goldens | match, 1 us | the same |
+| D4S `battcheck-3c` | match, -0.32 ms | match, 1 us |
+
+A trial recording of all 16 in a copy passed, with and without D11, also with the light
+started 2,400 cycles later.
+
 **The 25-clock rule changes nothing** in any of the 46 traces of the four lights
 [probed], because the D4K never changes the reference.
 
