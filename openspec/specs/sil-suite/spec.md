@@ -123,7 +123,7 @@ The suite SHALL have a manifest for `hank/emisar-d4k-3ch` that covers the
 same scenarios as the X4 Stellar manifest, each adapted to the light, plus
 the stepped ramp. Every X4 Stellar scenario with a golden SHALL have a D4K
 golden. The manifest SHALL give the golden time tolerance. The suite SHALL also run
-in yasimavr, with the same invariants, replays and known issues; goldens SHALL
+in simavr, with the same invariants, replays and known issues; goldens SHALL
 be compared only for the default emulator.
 
 #### Scenario: Suite on the lock commit
@@ -134,7 +134,7 @@ be compared only for the default emulator.
 #### Scenario: Suite in yasimavr
 
 - **WHEN** the same suite runs with `--backend yasimavr`
-- **THEN** the exit status is 0, the known issue is the same, and the report says that goldens were not compared
+- **THEN** the exit status is 0, the goldens are compared, and the verdict is the same as without the flag
 
 #### Scenario: Duration
 
@@ -145,6 +145,11 @@ be compared only for the default emulator.
 
 - **WHEN** the suites of the D3AA and the X4 Stellar run after this change
 - **THEN** their goldens match without an update
+
+#### Scenario: Suite in simavr
+
+- **WHEN** the same suite runs with `--backend simavr`
+- **THEN** the exit status is 0, and the report says that goldens were not compared
 
 ### Requirement: Backend settings in the manifest
 
@@ -199,7 +204,7 @@ The suite SHALL have a manifest for `hank/emisar-d4s` with the D4K's scenarios
 that apply to a light without RGB aux LEDs, each adapted to the light. Boot,
 on-off, smooth and stepped ramp, turbo, battery check, lockout and aux
 configuration SHALL have a golden for the default emulator. The suite SHALL
-also run in yasimavr, with the same invariants and replays and without goldens.
+also run in simavr, with the same invariants and replays and without goldens.
 
 #### Scenario: Suite on the lock commit
 
@@ -209,7 +214,7 @@ also run in yasimavr, with the same invariants and replays and without goldens.
 #### Scenario: Suite in yasimavr
 
 - **WHEN** the same suite runs with `--backend yasimavr`
-- **THEN** the exit status is 0, and the report says that goldens were not compared
+- **THEN** the exit status is 0, the goldens are compared, and the verdict is the same as without the flag
 
 #### Scenario: Stepped ramp
 
@@ -225,3 +230,8 @@ also run in yasimavr, with the same invariants and replays and without goldens.
 
 - **WHEN** the suites of the D4K, the D3AA and the X4 Stellar run after this change
 - **THEN** their goldens match without an update
+
+#### Scenario: Suite of the D4S in simavr
+
+- **WHEN** the same suite runs with `--backend simavr`
+- **THEN** the exit status is 0, and the report says that goldens were not compared

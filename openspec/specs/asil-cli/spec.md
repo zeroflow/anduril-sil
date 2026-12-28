@@ -138,9 +138,8 @@ every other command.
 ### Requirement: Backend selection
 
 `asil up`, `run` and `check` SHALL take `--backend` with `host`, `avr`,
-`simavr` or `yasimavr`. `avr` SHALL mean the target's default emulator, which is
-simavr for the D4K and the D4S, and yasimavr for the X4 and the D3AA. Without the flag they
-SHALL use the host build where the target has one, else the default emulator. A backend the target does not have SHALL fail with
+`simavr` or `yasimavr`. `avr` SHALL mean yasimavr on every target. Without the flag they
+SHALL use the host build where the target has one, else yasimavr. A backend the target does not have SHALL fail with
 `backend_unavailable` before anything is built. `--backend` together with
 `--fw` SHALL fail with `invalid_argument`.
 
@@ -152,12 +151,12 @@ SHALL use the host build where the target has one, else the default emulator. A 
 #### Scenario: Default for the D4K
 
 - **WHEN** `asil check` runs for `hank/emisar-d4k-3ch` without `--backend`
-- **THEN** it uses the AVR image in simavr
+- **THEN** it uses the AVR image in yasimavr
 
 #### Scenario: Emulator by name
 
-- **WHEN** `asil run` runs a scenario for `hank/emisar-d4k-3ch` with `--backend yasimavr`
-- **THEN** it uses the AVR image in yasimavr, and stdout names the backend `yasimavr`
+- **WHEN** `asil run` runs a scenario for `hank/emisar-d4k-3ch` with `--backend simavr`
+- **THEN** it uses the AVR image in simavr, and stdout names the backend `simavr`
 
 #### Scenario: Emulator the target does not have
 
@@ -177,7 +176,7 @@ SHALL use the host build where the target has one, else the default emulator. A 
 #### Scenario: Default for the D4S
 
 - **WHEN** `asil check` runs for `hank/emisar-d4s` without `--backend`, and again with `--backend avr`
-- **THEN** both runs use the AVR image in simavr
+- **THEN** both runs use the AVR image in yasimavr
 
 ### Requirement: Compare command flags
 

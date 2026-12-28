@@ -65,8 +65,8 @@ the two jobs. Any failure SHALL fail its job.
 
 A `sil` job SHALL run `asil check` once per entry of its matrix, which is
 `hank/emisar-d3aa` and `fireflies/lume-x1/attiny1616`, each on the host build
-and on the AVR image, `hank/emisar-d4k-3ch` in simavr, and
-`hank/emisar-d4s` in simavr and in yasimavr.
+and on the AVR image, and `hank/emisar-d4k-3ch` and `hank/emisar-d4s` in yasimavr. No other job SHALL
+run a whole suite, apart from the comparison.
 An entry's failure SHALL leave the others running.
 
 #### Scenario: D3AA entry
@@ -97,7 +97,7 @@ An entry's failure SHALL leave the others running.
 #### Scenario: D4S entries
 
 - **WHEN** the workflow runs
-- **THEN** the `sil` job has one entry for `hank/emisar-d4s` per emulator, each with its own artifact and job summary
+- **THEN** the `sil` job has one entry for `hank/emisar-d4s`, with its own artifact and job summary
 
 ### Requirement: Artifacts and job summary
 
