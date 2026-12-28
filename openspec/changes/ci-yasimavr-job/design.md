@@ -29,3 +29,17 @@ each job gets shorter. That is measured, cold and warm, before the merge.
 
 - Two more jobs per run → they are short.
 - When the cache is cold, `test` waits as long as it used to build → measured below.
+
+## Measured, cold cache
+
+Seconds. "Begins" is when the e2e tests of `test` begin, counted from the start of the run.
+
+| | before | one core | all cores |
+|---|---|---|---|
+| Runs | 4 | 1 | 3 |
+| `yasimavr` | – | 118 | 64–69 |
+| `sil` D4S | 214–329 | 203 | 182–218 |
+| `test` begins | 48–280 | 166 | 98–142 |
+| Whole run | 510–839 | 718 | 573–622 |
+
+The high ends are runs whose jobs had to wait for a free runner.
