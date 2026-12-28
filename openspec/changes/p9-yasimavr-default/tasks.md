@@ -27,9 +27,9 @@ time; `/tmp` is RAM on this machine.
 
 ## 4. Decision on part B
 
-- [ ] 4.1 **[user OK]** **Stop and ask:** present the open decisions of the design. Verify that the answers are recorded there. Groups 5 to 7 start only after that.
+- [x] 4.1 **[user OK]** **Stop and ask:** present the open decisions of the design. Verify that the answers are recorded there. Groups 5 to 7 start only after that.
 
-# Part B: yasimavr is the default (second PR, not approved yet)
+# Part B: yasimavr is the default (second PR, approved 2026-12-28 up to 6.2)
 
 ## 5. simavr as second opinion (backend-comparison, D4, D9)
 

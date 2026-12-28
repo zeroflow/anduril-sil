@@ -280,14 +280,16 @@ The D4K suite in yasimavr becomes the D4K's `sil` entry and leaves `test`. The l
 | Part A | approved, with push and merge on green CI |
 | D3AA traces move (D2) | accepted; golden files unchanged |
 
-**Open, for part B**
+**Decided 2026-12-28, for part B** (task 4.1)
 
-| | Decision | Recommendation |
+| | Decision | Outcome |
 |---|---|---|
-| 1 | Goldens: all 16, or only the two that fail (D5) | all 16, once |
-| 2 | Corrections in simavr (D9) | yes |
-| 3 | Limit for the typical shift (D4) | yes |
-| 4 | D4S suite in simavr leaves CI (D7) | yes |
+| 1 | Goldens (D5) | all 16 recorded once, after the user has seen the final table |
+| 2 | Corrections in simavr (D9) | approved |
+| 3 | Limit for the typical shift (D4) | approved: 100 us |
+| 4 | D4S suite in simavr leaves CI (D7) | approved |
+
+**Not yet approved:** the recording itself (6.2), push, PR and merge of part B (7.4).
 
 ## Risks / Trade-offs
 
