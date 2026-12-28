@@ -619,11 +619,18 @@ lists bench predictions to compare with a real X4 Stellar.
 `.github/workflows/sil.yml` runs on every push and pull request. All jobs
 check out the fork commit from the lock's `url` into `anduril/`, restore or
 install the Atmel DFP, check out the emulator commits from `simavr.lock` and
-`yasimavr.lock`, install avr-gcc and what yasimavr needs, restore a built
-yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
+`yasimavr.lock`, install avr-gcc and what yasimavr needs, take over the
+built yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
 (`.github/actions/setup`).
 
-- `test`: `make test`, `make test-c`, `make e2e-rest`.
+- `yasimavr`: builds the emulator once per run, or takes it from the cache, and
+  hands it to the other jobs as an artifact. `test`, `e2e-golden`, `compare` and the
+  AVR entries of `sil` wait for it. They use it only if
+  `backend/yasimavr/build.sh --key` gives the same name on their runner (lock, patches,
+  package list, build script, Python, compiler), else they build their own and show a
+  warning. If the build fails, all of them fail, too.
+- `unit`: `make test`, `make test-c`. Does not wait.
+- `test`: `make e2e-rest`.
 - `e2e-golden`: `make e2e-golden`. The name of an e2e test decides its job
   (`E2E_GOLDEN` in the Makefile), so every test runs in exactly one of the two.
 - `sil`: `asil check` for every entry of the matrix
@@ -631,6 +638,7 @@ yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
   `hank/emisar-d4k-3ch` and `hank/emisar-d4s` in yasimavr). The reports are
   uploaded as the artifact `sil-<target with / as ->-<backend>` and
   `summary.md` becomes the job summary, also when checks fail.
+  The two entries on the host build are the job `sil-host` and do not wait.
   The two suites in simavr do not run in CI; `compare` covers the same scenarios.
 - `compare`: `asil compare` for `fireflies/lume-x1/attiny1616`,
   `hank/emisar-d3aa`, `hank/emisar-d4k-3ch` and `hank/emisar-d4s`, with report and job summary. A difference beyond the limits fails the workflow.

@@ -3,18 +3,20 @@
 # Build the yasimavr backend for one target (called by bin/build-fw.sh).
 #
 # Usage: backend/yasimavr/build.sh TARGET --mcu MCU --src DIR --out DIR --commit SHA
-#        backend/yasimavr/build.sh --test
+#        backend/yasimavr/build.sh --test | --emulator | --key
 #   TARGET  a target with this MCU, or test/NAME for backend/yasimavr/test/NAME.c
 #           (attiny1634, attiny85: backend/MCU/test/NAME.c)
 #   --mcu   attiny1616, avr32dd20, attiny1634 or attiny85; chips.cpp says how each is wired
 #   --src   the exported Anduril tree (patched, if any)
 #   --out   gets anduril-host, build-record.txt and the files they need
 #   --test  build the emulator and run yasimavr's own tests on it
+#   --emulator  only build the emulator, if it is not there yet
+#   --key   print the name of the emulator build that this machine needs, and build nothing
 #
 # 1. The AVR image: Anduril's own ./make (backend/avr-image.sh).
 # 2. yasimavr at the commit in yasimavr.lock with patches/*.patch, in a venv
 #    under build/yasimavr/, built once per lock, patches, package list,
-#    Python version and version of this script.
+#    Python and compiler version and version of this script.
 # 3. bus.cpp and chips.cpp with the fork's bus client, codec, noise generator and board
 #    table as libbus.so, and the launcher anduril-host. yasimavr describes
 #    its chips in Python, so the launcher starts the venv's Python with
@@ -38,7 +40,7 @@ CXX="${CXX:-g++}" CC="${CC:-gcc}"
 # for the classic chips, whose headers come with avr-libc), the light whose wiring
 # a test program borrows, and the CPU clock it is built for
 case "$TARGET:$MCU" in
-    --test:*) ;;
+    --test:*|--emulator:*|--key:*) ;;
     *:attiny1616) PACK=attiny1616 HDR=iotn1616.h TEST_BOARD=fireflies/lume-x1/attiny1616 TEST_CLOCK=10000000 ;;
     *:avr32dd20) PACK=avrdd HDR=ioavr32dd20.h TEST_BOARD=hank/emisar-d3aa TEST_CLOCK=12000000 ;;
     *:attiny85) PACK="" HDR=iotn85.h TEST_BOARD=hank/emisar-d4s TEST_CLOCK=8000000 ;;
@@ -50,18 +52,20 @@ esac
 command -v "$CXX" >/dev/null || die "no C++ compiler $CXX (Debian/Ubuntu: install g++)"
 command -v "$CC" >/dev/null || die "no C compiler $CC (Debian/Ubuntu: install gcc)"
 command -v python3 >/dev/null || die "no python3 (Debian/Ubuntu: install python3)"
-python3 -I -c 'import venv, ensurepip' 2>/dev/null || die "python3 cannot make a venv (Debian/Ubuntu: install python3-venv)"
-echo '#include <Python.h>' | "$CC" -E $(python3 -I -c 'import sysconfig; print("-I" + sysconfig.get_path("include"))') - >/dev/null 2>&1 \
-    || die "no Python headers (Debian/Ubuntu: install python3-dev)"
-echo '#include <libelf.h>' | "$CXX" -E -x c++ - >/dev/null 2>&1 || die "no libelf.h (Debian/Ubuntu: install libelf-dev)"
 
 # ---- yasimavr
 lockval() { sed -n "s/^$1[[:space:]]*=[[:space:]]*//p" "$ROOT/yasimavr.lock" | tail -1; }
 URL="$(lockval url)" YCOMMIT="$(lockval commit)"
 [ -n "$URL" ] && [ -n "$YCOMMIT" ] || die "yasimavr.lock needs url and commit"
 PATCHES=("$HERE"/patches/*.patch)
-KEY="$({ cat "${PATCHES[@]}" "$HERE/requirements.txt" "$HERE/build.sh"; python3 -I -c 'import sys; print(sys.version)'; } | sha256sum | cut -c1-8)"
+KEY="$({ cat "${PATCHES[@]}" "$HERE/requirements.txt" "$HERE/build.sh"; python3 -I -c 'import sys; print(sys.version)'
+         "$CXX" --version; "$CC" --version; } | sha256sum | cut -c1-8)"
 EMU="$ROOT/build/yasimavr/${YCOMMIT:0:12}-$KEY"
+if [ "$TARGET" = --key ]; then echo "${EMU##*/}"; exit; fi
+python3 -I -c 'import venv, ensurepip' 2>/dev/null || die "python3 cannot make a venv (Debian/Ubuntu: install python3-venv)"
+echo '#include <Python.h>' | "$CC" -E $(python3 -I -c 'import sysconfig; print("-I" + sysconfig.get_path("include"))') - >/dev/null 2>&1 \
+    || die "no Python headers (Debian/Ubuntu: install python3-dev)"
+echo '#include <libelf.h>' | "$CXX" -E -x c++ - >/dev/null 2>&1 || die "no libelf.h (Debian/Ubuntu: install libelf-dev)"
 if [ ! -f "$EMU/ok" ]; then
     mkdir -p "$ROOT/build/yasimavr"
     W="$(mktemp -d "$ROOT/build/yasimavr/tmp.XXXXXX")"; trap 'rm -rf "$W"' EXIT
@@ -84,6 +88,30 @@ if [ ! -f "$EMU/ok" ]; then
     PIP=("$W/emu/bin/python" -I -m pip --disable-pip-version-check --no-cache-dir -q install)
     "${PIP[@]}" --only-binary :all: --require-hashes -r "$HERE/requirements.txt" \
         || die "cannot install the packages of backend/yasimavr/requirements.txt"
+    # setuptools compiles one file after another. Compile the files of a library at the
+    # same time; libraries and links keep their order.
+    cat > "$W/setup.py" <<'EOF'
+import concurrent.futures, os
+import setuptools
+from distutils.ccompiler import CCompiler
+
+def compile(self, sources, output_dir=None, macros=None, include_dirs=None, debug=False,
+            extra_preargs=None, extra_postargs=None, depends=None):
+    macros, objects, extra_postargs, pp_opts, build = self._setup_compile(
+        output_dir, macros, include_dirs, sources, depends, extra_postargs)
+    cc_args = self._get_cc_args(pp_opts, debug, extra_preargs)
+    with concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:
+        jobs = [pool.submit(self._compile, obj, *build[obj], cc_args, extra_postargs, pp_opts)
+                for obj in objects if obj in build]
+        for job in jobs:
+            job.result()
+    return objects
+
+CCompiler.compile = compile
+
+EOF
+    cat "$W/src/setup.py" >> "$W/setup.py"
+    mv "$W/setup.py" "$W/src/setup.py"
     "${PIP[@]}" --no-index --no-deps --no-build-isolation "$W/src" > "$W/pip.log" 2>&1 \
         || { tail -40 "$W/pip.log" >&2; die "yasimavr does not compile"; }
     # for bus.cpp and --test; lib/yasimavr does not depend on the Python version
@@ -94,6 +122,7 @@ if [ ! -f "$EMU/ok" ]; then
     touch "$W/emu/ok"
     mv -T "$W/emu" "$EMU" 2>/dev/null || [ -f "$EMU/ok" ] || die "cannot store $EMU"
 fi
+[ "$TARGET" != --emulator ] || exit 0
 
 if [ "$TARGET" = --test ]; then
     # pytest goes to a directory of its own: the emulator stays as it is in use

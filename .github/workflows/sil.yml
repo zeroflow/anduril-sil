@@ -1,8 +1,14 @@
-# SiL bench CI (design D11): unit and end-to-end tests in two jobs, then the suite of
+# SiL bench CI (design D11): unit tests and end-to-end tests, the suite of
 # every target and backend in the matrix with its reports as artifact and job
 # summary, and the comparison of two backends for each light: the host build and
 # the AVR image of the D3AA and the X4 Stellar, the two emulators of the D4K and the
 # D4S. The suites of these two run in yasimavr only.
+#
+# The job yasimavr builds that emulator once per run, or takes it from the cache.
+# Every job that runs an AVR image in it waits for that job and gets the result as
+# an artifact of the run, so it does not matter whether a cache can be read or saved.
+# These jobs start also when the build failed, and fail in their setup step: GitHub
+# would otherwise skip them, and a skipped job does not look like a failure.
 name: sil
 
 on:
@@ -14,7 +20,52 @@ permissions:
   contents: read
 
 jobs:
-  test:
+  yasimavr:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      # lock, patches, package list, build script, Python and compiler
+      - name: Name of the emulator build
+        id: want
+        run: echo "build=$(backend/yasimavr/build.sh --key)" >> "$GITHUB_OUTPUT"
+      - name: Look for it in the cache
+        id: cache
+        uses: actions/cache/restore@v6
+        with:
+          path: build/yasimavr/${{ steps.want.outputs.build }}
+          key: yasimavr-${{ runner.os }}-${{ steps.want.outputs.build }}
+      - name: Install what the build needs
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: .github/actions/setup/apt-install.sh g++ python3-dev python3-venv libelf-dev
+      - name: Build yasimavr
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: backend/yasimavr/build.sh --emulator
+      # again: the installation can have brought another Python or compiler
+      - name: Pack it
+        id: have
+        run: |
+          build=$(backend/yasimavr/build.sh --key)
+          test -f "build/yasimavr/$build/ok"
+          tar -czf yasimavr.tar.gz -C build/yasimavr "$build"
+          echo "build=$build" >> "$GITHUB_OUTPUT"
+      - name: Hand it to the other jobs
+        uses: actions/upload-artifact@v7
+        with:
+          name: yasimavr
+          path: yasimavr.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Save it for later runs
+        if: steps.cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: build/yasimavr/${{ steps.have.outputs.build }}
+          key: yasimavr-${{ runner.os }}-${{ steps.have.outputs.build }}
+
+  # needs no emulator, so it does not wait
+  unit:
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
@@ -23,33 +74,49 @@ jobs:
         run: make test
       - name: C unit tests and codec vectors
         run: make test-c
+
+  test:
+    needs: yasimavr
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          yasimavr: ${{ needs.yasimavr.result }}
       - name: End-to-end tests outside the golden and comparison group
         run: make e2e-rest
 
   # about half of the e2e time; the Makefile's E2E_GOLDEN splits the two groups
   e2e-golden:
+    needs: yasimavr
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+        with:
+          yasimavr: ${{ needs.yasimavr.result }}
       - name: End-to-end tests of the golden and comparison group
         run: make e2e-golden
 
-  sil:
+  # the suites on the host build need no emulator, so they do not wait
+  sil-host:
+    name: sil (${{ matrix.target }}, ${{ matrix.backend }})
     runs-on: ubuntu-26.04
+    env:
+      YASIMAVR: not needed
     strategy:
       fail-fast: false
       matrix:
         include:
           - { target: hank/emisar-d3aa, backend: host }
-          - { target: hank/emisar-d3aa, backend: avr }
           - { target: fireflies/lume-x1/attiny1616, backend: host }
-          - { target: fireflies/lume-x1/attiny1616, backend: avr }
-          - { target: hank/emisar-d4k-3ch, backend: avr }
-          - { target: hank/emisar-d4s, backend: avr }
-    steps:
+    steps: &suite
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+        with:
+          yasimavr: ${{ env.YASIMAVR }}
       - name: Artifact name
         id: name
         env:
@@ -77,9 +144,27 @@ jobs:
           path: sil-out/
           if-no-files-found: warn
 
+  sil:
+    needs: yasimavr
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    env:
+      YASIMAVR: ${{ needs.yasimavr.result }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: hank/emisar-d3aa, backend: avr }
+          - { target: fireflies/lume-x1/attiny1616, backend: avr }
+          - { target: hank/emisar-d4k-3ch, backend: avr }
+          - { target: hank/emisar-d4s, backend: avr }
+    steps: *suite
+
   # is the fast host build close enough to the real AVR image, and do the two
   # emulators of the D4K and of the D4S agree?
   compare:
+    needs: yasimavr
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
@@ -88,6 +173,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
+        with:
+          yasimavr: ${{ needs.yasimavr.result }}
       - name: Artifact name
         id: name
         env:

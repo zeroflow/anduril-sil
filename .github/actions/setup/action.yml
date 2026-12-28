@@ -3,11 +3,26 @@ description: >-
   Check out the Anduril fork commit pinned in anduril.lock into anduril/ and
   the emulator commits pinned in simavr.lock and yasimavr.lock into simavr/ and
   yasimavr/, install the Atmel DFP (cached), avr-gcc and what yasimavr needs to
-  build, restore a built yasimavr, set up Go and export ANDURIL_DIR, SIMAVR_DIR
+  build, take over the yasimavr that the job of that name built, set up Go and export ANDURIL_DIR, SIMAVR_DIR
   and YASIMAVR_DIR.
+inputs:
+  yasimavr:
+    description: >-
+      The result of the job yasimavr. Anything but "success" fails the setup, unless
+      it is "not needed": then no built yasimavr is taken over.
+    default: not needed
 runs:
   using: composite
   steps:
+    - name: Did the job yasimavr succeed?
+      if: inputs.yasimavr != 'not needed' && inputs.yasimavr != 'success'
+      shell: bash
+      env:
+        RESULT: ${{ inputs.yasimavr }}
+      run: |
+        echo "::error title=no yasimavr::The job yasimavr ended with '$RESULT', see its log."
+        exit 1
+
     - name: Read the lock files
       id: lock
       shell: bash
@@ -51,13 +66,27 @@ runs:
       shell: bash
       run: '"$GITHUB_ACTION_PATH/apt-install.sh" gcc-avr avr-libc g++ python3-dev python3-venv libelf-dev'
 
-    # backend/yasimavr/build.sh checks the content itself and builds yasimavr
-    # when it does not fit, for example after a new Python on the runner
-    - name: Cache the built yasimavr
-      uses: actions/cache@v6
+    - name: Download the built yasimavr
+      if: inputs.yasimavr == 'success'
+      uses: actions/download-artifact@v8
       with:
+        name: yasimavr
         path: build/yasimavr
-        key: yasimavr-${{ runner.os }}-${{ hashFiles('yasimavr.lock', 'backend/yasimavr/patches/*.patch', 'backend/yasimavr/requirements.txt', 'backend/yasimavr/build.sh') }}
+
+    # backend/yasimavr/build.sh uses only the build of this name, and builds yasimavr
+    # itself when it is missing: the two jobs can get different runner images
+    - name: Unpack it
+      if: inputs.yasimavr == 'success'
+      shell: bash
+      run: |
+        tar -xzf build/yasimavr/yasimavr.tar.gz -C build/yasimavr
+        rm build/yasimavr/yasimavr.tar.gz
+        want=$(backend/yasimavr/build.sh --key)
+        if [ -f "build/yasimavr/$want/ok" ]; then
+          echo "yasimavr: $want"
+        else
+          echo "::warning title=yasimavr::This job needs the build $want but got $(ls build/yasimavr), so it builds its own. Another Python or compiler on this runner?"
+        fi
 
     - name: Cache the Atmel DFP
       id: dfp
