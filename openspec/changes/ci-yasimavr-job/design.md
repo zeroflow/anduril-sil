@@ -1,0 +1,27 @@
+## Context
+
+`test` decides how long a run lasts. It waits now, so the total may get worse although
+each job gets shorter. That is measured, cold and warm, before the merge.
+
+## Decisions
+
+- **Artifact of the run, not the cache, between the jobs.** A cache entry can be missing,
+  belong to another branch, or fail to be saved, and pull requests from forks have fewer
+  rights. An artifact belongs to the run. The cache only saves the build between runs, and a
+  failure to save it is ignored.
+- **One name for the build.** `backend/yasimavr/build.sh --key` prints it: lock commit and a
+  hash of patches, package list, build script, Python and compiler version. The cache key,
+  the directory and the check in every job use it. A build of another name is never used:
+  the job then builds its own and shows a warning. This can happen when two jobs of a run get
+  different runner images.
+- **Red, not skipped.** GitHub skips jobs whose needed job failed. The waiting jobs therefore
+  run with `!cancelled()`, and their setup fails with a message when `yasimavr` did not succeed.
+- **What does not need yasimavr does not wait:** `unit` and `sil-host`. Without the unit
+  tests, 18 to 34 s, `test` makes up for the wait when the cache is warm.
+- **A packed tar file,** because artifacts keep neither symbolic links nor file modes.
+- **YAML anchor** for the steps that `sil-host` and `sil` share.
+
+## Risks / Trade-offs
+
+- Two more jobs per run → they are short.
+- When the cache is cold, `test` waits as long as it used to build → measured below.
