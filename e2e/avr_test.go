@@ -227,20 +227,26 @@ func hexImage(t *testing.T, dir string) []byte {
 	return img
 }
 
-// "Same image as Anduril's build": the .hex that ./make wrote is in the
-// executable, byte for byte. "Build record".
+// "Same image as Anduril's build": the .hex that ./make wrote is what
+// both emulators run, byte for byte. "Build record".
 func TestD4KImage(t *testing.T) { emulatedImage(t, d4k) }
 
 func emulatedImage(t *testing.T, light string) {
 	fw := fwtest.Firmware(t, light, false)
 	dir := filepath.Dir(fw)
 	img := hexImage(t, dir)
-	bin, err := os.ReadFile(fw)
-	if err != nil {
-		t.Fatal(err)
+	sim := fwtest.Firmware(t, light+"@simavr", false)
+	if elf, err := os.ReadFile(filepath.Join(dir, "avr.elf")); err != nil || !bytes.Contains(elf, img[:0x1000]) {
+		t.Errorf("avr.elf, which yasimavr loads, does not hold the image (%v)", err)
 	}
-	if len(img) < 8000 || !bytes.Contains(bin, img) {
-		t.Errorf("the %d bytes from ./make are not in the executable", len(img))
+	for _, file := range []string{filepath.Join(dir, "avr.bin"), sim} { // simavr has the image built in
+		bin, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(img) < 8000 || !bytes.Contains(bin, img) {
+			t.Errorf("the %d bytes from ./make are not in %s", len(img), file)
+		}
 	}
 	rec, _ := os.ReadFile(filepath.Join(dir, "build-record.txt"))
 	for _, want := range []string{"target " + light, "commit " + lockCommit(t), "backend yasimavr", "yasimavr 4b6c7c5",
@@ -255,7 +261,7 @@ func emulatedImage(t *testing.T, light string) {
 		v, _, _ = strings.Cut(v, "\n")
 		return v
 	}
-	other, _ := os.ReadFile(filepath.Join(filepath.Dir(fwtest.Firmware(t, light+"@simavr", false)), "build-record.txt"))
+	other, _ := os.ReadFile(filepath.Join(filepath.Dir(sim), "build-record.txt"))
 	if a, b := image(rec), image(other); a == "" || a != b {
 		t.Errorf("image %q in yasimavr, %q in simavr", a, b)
 	}
