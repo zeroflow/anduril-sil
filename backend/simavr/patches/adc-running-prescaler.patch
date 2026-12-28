@@ -1,10 +1,20 @@
 In free-running mode each conversion started when simavr got round to it, up
 to an instruction after the end of the one before, and the delays added up:
 8 cycles in 1000 conversions. On the chip the prescaler runs on while ADEN is
-set, and every conversion starts on its edge (ATtiny25/45/85 datasheet, 17.5).
-Take the delay off again, for the cores that set exact_rate. The ATtiny1634's
-datasheet says the same, but its core is left as it is here.
+set, and every conversion starts on its edge (ATtiny25/45/85 datasheet, 17.5;
+ATtiny1634, 19.5).
+Take the delay off again, for the cores that set exact_rate.
 
+--- a/simavr/cores/sim_tiny1634.h
++++ b/simavr/cores/sim_tiny1634.h
+@@ -245,6 +245,7 @@
+ 		},
+ 
+ 		.ref_change_long = 1,
++		.exact_rate = 1,
+ 		.adlar = AVR_IO_REGBIT(ADCSRB, ADLAR),
+ 		.r_adcsra = ADCSRA,
+ 		.aden = AVR_IO_REGBIT(ADCSRA, ADEN),
 --- a/simavr/cores/sim_tinyx5.h
 +++ b/simavr/cores/sim_tinyx5.h
 @@ -126,6 +126,7 @@

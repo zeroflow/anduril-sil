@@ -122,7 +122,7 @@ takes 265 ms with the patch and 0.4 ms without.
 
 ## simavr: an interrupt flag set before its enable bit is forgotten
 
-No patch here yet.
+`simavr-timer-pending-on-enable.patch`, `simavr-pin-change-pending-on-enable.patch`
 
 > `avr_raise_interrupt()` marks an interrupt as pending only if its enable bit is
 > set at that moment. If the firmware enables it later, with the flag still set,
@@ -130,7 +130,7 @@ No patch here yet.
 > while the corresponding interrupt enable bit is cleared, the Interrupt Flag will be
 > set and remembered until the interrupt is enabled, or the flag is cleared by
 > software" (ATtiny1634 datasheet, 4.7). Firmware that switches TOIE0 on with TOV0 set
-> waits up to a full timer period.
+> waits up to a full timer period. The patches cover the timers and the pin changes.
 
 `backend/attiny1634/test/ovfflag.c` shows it for timer 0: the handler starts up to 40
 clocks after the write on the chip, and after more than 300 in simavr.

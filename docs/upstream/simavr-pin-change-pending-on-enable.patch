@@ -1,0 +1,45 @@
+The same for the pin change interrupts as for the timers' in
+timer-pending-on-enable.patch: a pin change while PCIEn is clear sets PCIFn, and "the
+Interrupt Flag will be set and remembered until the interrupt is enabled, or the
+flag is cleared by software" (ATtiny1634 datasheet, 4.7; PCIF in 9.3.3; ATtiny25/45/85
+the same, 4.8). Anduril switches the interrupt on only for standby, so the
+release of the button before gives it one interrupt there.
+
+--- a/simavr/sim/avr_ioport.c
++++ b/simavr/sim/avr_ioport.c
+@@ -37,6 +37,24 @@
+ 
+ 	if (avr_regbit_from_value(avr, p->pcint.raised, v))
+ 		avr_clear_interrupt(avr, &p->pcint);
++}
++
++/*
++ * A pin change flag that was set while its enable bit was clear is remembered:
++ * the interrupt comes as soon as the bit is set.
++ */
++static void
++avr_ioport_enable_write(
++		struct avr_t * avr,
++		avr_io_addr_t addr,
++		uint8_t v,
++		void * param)
++{
++	avr_ioport_t * p = (avr_ioport_t *)param;
++
++	avr_core_watch_write(avr, addr, v);
++	if (avr_regbit_get(avr, p->pcint.enable) && avr_regbit_get(avr, p->pcint.raised))
++		avr_raise_interrupt(avr, &p->pcint);
+ }
+ 
+ static int
+@@ -399,5 +417,8 @@
+ 		}
+ 		avr_register_io_write(avr, p->pcint.raised.reg,
+ 							  avr_ioport_flag_write, p);
+-	}
+-}
++		if (p->pcint.enable.reg)
++			avr_register_io_write(avr, p->pcint.enable.reg,
++								  avr_ioport_enable_write, p);
++	}
++}

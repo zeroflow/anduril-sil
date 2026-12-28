@@ -51,7 +51,7 @@ static const struct wide tiny85_wide[] = { { 0 } };
 #define LIST(a) .regs = a, .n_regs = sizeof a / sizeof a[0]
 static const struct chip chips[] = {
     { .name = "attiny1634", LIST(tiny1634_regs), .wide = tiny1634_wide,
-      .eecr = 0x3c, .wdt = 0x50, .clkpr = 0x53, .mcusr = 0x55, .mcucr = 0x56, .sm_bit = 5, .ee_size = 256 },
+      .eecr = 0x3c, .wdt = 0x50, .clkpr = 0x53, .mcusr = 0x55, .mcucr = 0x56, .sm_bit = 5, .ee_size = 256, .exact_wdt = 1 },
     { .name = "attiny85", LIST(tiny85_regs), .wide = tiny85_wide,
       .eecr = 0x3c, .wdt = 0x41, .clkpr = 0x46, .mcusr = 0x54, .mcucr = 0x55, .sm_bit = 3, .clkpce = 1, .ee_size = 512, .exact_wdt = 1 },
 };
