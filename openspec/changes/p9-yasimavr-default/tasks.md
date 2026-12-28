@@ -39,17 +39,18 @@ time; `/tmp` is RAM on this machine.
 ## 6. Default and goldens (asil-cli, host-firmware-build, sil-suite, D5, D6)
 
 - [x] 6.1 Make yasimavr the default of the D4K and the D4S. Verify the scenarios of "Backend selection" and "MCU family chosen per target", and that both suites pass, apart from the two goldens named in D5.
-- [ ] 6.2 **[user OK]** Present the 16 goldens as in D5, with the shifts measured again. **Stop and ask** if one differs from D5 without a cause. **Stop and ask** about D11 first. After approval delete the 16 files and record them once, in a commit of their own. Verify that a second `asil check` passes without an update, and that the golden files of X4 and D3AA are unchanged.
+- [ ] 6.2a **[user OK 2026-12-28]** Apply yasimavr patch 0031 (D11). Verify that `clkmany.c` over 600 periods fails without it and passes with it, that yasimavr's own tests pass, that the suites, goldens and host comparisons of X4 and D3AA pass with their files unchanged, and that their traces move by at most 0.45 ms and 1.8 ms. **Stop** beyond that.
+- [ ] 6.2 **[user OK 2026-12-28]** Present the 16 goldens as in D5, with the shifts measured again. **Stop and ask** if one differs from D5 without a cause. **Stop and ask** about D11 first. After approval delete the 16 files and record them once, in a commit of their own. Verify that a second `asil check` passes without an update, and that the golden files of X4 and D3AA are unchanged.
 
 ## 7. CI, documents and finish (sil-ci, D7, D10)
 
 - [x] 7.1 Run the D4K and D4S suites in yasimavr only in `sil`, and remove `TestD4KSuiteYasimavr`. Verify with a YAML lint, and that each e2e test runs in exactly one of `make e2e-golden` and `make e2e-rest`.
 - [x] 7.2 Update README (default, comparison, gaps, open points). Verify that every command shown runs.
-- [ ] 7.3 Run all checks, comparisons and tests. Verify that X4 and D3AA traces equal those of 2.2, and that `openspec validate p9-yasimavr-default --strict` passes.
-- [ ] 7.4 **[user OK]** Push and open the PR. Verify that CI is green, and enter the job times in D10. **Stop and ask** if the D4K entry takes over 5 minutes.
+- [ ] 7.3 Run all checks, comparisons and tests. Verify that X4 and D3AA traces equal those of 6.2a, and that `openspec validate p9-yasimavr-default --strict` passes.
+- [ ] 7.4 **[user OK 2026-12-28]** Push and open the PR. Verify that CI is green, and enter the job times in D10. **Stop and ask** if the D4K entry takes over 5 minutes.
 
 ## Workflow follow-up
 
-- **[user OK]** Merge the PR.
+- **[user OK 2026-12-28]** Merge the PR on green CI; not if the D4K entry takes over 300 s.
 - Archive the change and sync the specs.
 - Possible next change: the test programs on a real attiny1634 and attiny85.

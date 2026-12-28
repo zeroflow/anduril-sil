@@ -358,7 +358,13 @@ the goldens after that. Recording before it would record them twice.
 | 3 | Limit for the typical shift (D4) | approved: 100 us |
 | 4 | D4S suite in simavr leaves CI (D7) | approved |
 
-**Not yet approved:** the recording itself (6.2), push, PR and merge of part B (7.4).
+**Decided 2026-12-28, after the golden table**
+
+| Decision | Outcome |
+|---|---|
+| yasimavr patch 0031 (D11) although the X4 and D3AA traces move | approved |
+| Recording of the 16 goldens, old files deleted first | approved |
+| Push, PR and merge of part B | approved on green CI; stop if the D4K entry takes over 300 s |
 
 ## Risks / Trade-offs
 
