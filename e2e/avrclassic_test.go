@@ -206,7 +206,7 @@ func TestAVRTickAcrossClockChange(t *testing.T) {
 	})
 }
 
-// Neither the watchdog (8.4) nor the ADC (19.5) loses time to the CPU: after 30
+// Neither the watchdog (8.4) nor the ADC (19.5) loses time to the CPU: after 600
 // periods of 16 ms with clock changes, and 1000 conversions of 1664 cycles, only
 // the interrupt's own delay is left.
 func TestAVRNoDrift(t *testing.T) {
@@ -214,10 +214,11 @@ func TestAVRNoDrift(t *testing.T) {
 		prog   string
 		n      int
 		period int64
-	}{{"clkmany", 30, 16000}, {"adcrate", 10, 20800}} {
+		endMs  int64
+	}{{"clkmany", 600, 16000, 10000}, {"adcrate", 10, 20800, 550}} {
 		t.Run(c.prog, func(t *testing.T) {
 			inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {
-				ts, _ := times(prog(c.prog, 550, scenario.Options{}), "reg.porta")
+				ts, _ := times(prog(c.prog, c.endMs, scenario.Options{}), "reg.porta")
 				if len(ts) <= c.n {
 					t.Fatalf("%s.c: %d interrupts", c.prog, len(ts))
 				}

@@ -44,8 +44,8 @@ take no time off the running period.
 
 #### Scenario: No drift of the attiny1634 over clock changes
 
-- **WHEN** a test program changes the CPU clock about every millisecond for 30 periods of 16 ms
-- **THEN** in both emulators the last interrupt comes 480 ms after the first, apart from the interrupt's own delay
+- **WHEN** a test program changes the CPU clock about every millisecond for 600 periods of 16 ms
+- **THEN** in both emulators the last interrupt comes 9.6 s after the first, apart from the interrupt's own delay
 
 ### Requirement: Peripheral timing of the attiny1634
 

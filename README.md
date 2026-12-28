@@ -501,17 +501,17 @@ Result for the X4 Stellar on the lock commit:
 | `on-off` | +32.8 ms | 49 % |
 | `ramp-hold` | +16.9 ms | 25 % |
 | `ramp-stepped` | +40.1 ms | 60 % |
-| `turbo-2c` | +32.9 ms | 49 % |
-| `battcheck-3c` (known difference) | +176.5 ms | 44 % |
+| `turbo-2c` | +32.6 ms | 49 % |
+| `battcheck-3c` (known difference) | +176.4 ms | 44 % |
 | `lockout-4c` | +24.5 ms | 37 % |
 | `aux-config-7c` | +10.6 ms | 8 % |
 | `sleep-voltage` | +17.1 ms | 26 % |
-| `aux-chatter` | -14.7 ms | 9 % |
+| `aux-chatter` | -15.1 ms | 9 % |
 | `plant-lvp` | -14.9 ms | 22 % |
 | `plant-thermal` (thermal limits) | -1015.0 ms at the first step-down, later up to +3.6 s, 3 levels | 41 % |
 
 `battcheck-3c` is the one known difference, on four channels from 16.3 s on.
-The press at 16 s ends the battery readout, which the host build is 176.5 ms
+The press at 16 s ends the battery readout, which the host build is 176.4 ms
 ahead with. The mode ends only when the click has timed out, and by then the
 host build has begun one more blink.
 
@@ -521,7 +521,7 @@ Result for the D3AA, without a listed difference:
 |---|---:|---:|
 | `boot` | +3.0 ms | 6 % |
 | `on-off` | +16.2 ms | 24 % |
-| `ramp-hold` | +32.6 ms | 49 % |
+| `ramp-hold` | +32.5 ms | 49 % |
 | `ramp-stepped` | +24.0 ms | 35 % |
 | `turbo-2c` | +32.9 ms | 47 % |
 | `battcheck-3c` | +135.4 ms | 34 % |
@@ -549,30 +549,25 @@ emulators needs a `source`. There is none on the lock commit:
 | Scenario | Largest difference | Most of the tolerance used |
 |---|---:|---:|
 | `boot` | below 0.1 ms | 0 % |
-| `on-off` | +0.1 ms | 0 % |
-| `ramp-hold` | -0.7 ms | 3 % |
-| `ramp-stepped` | +0.5 ms | 2 % |
-| `turbo-2c` | -0.8 ms | 2 % |
-| `battcheck-3c` | +0.3 ms | 0 % |
+| `on-off` | below 0.1 ms | 0 % |
+| `ramp-hold` | -0.4 ms | 3 % |
+| `ramp-stepped` | +0.8 ms | 2 % |
+| `turbo-2c` | below 0.1 ms | 0 % |
+| `battcheck-3c` | +0.2 ms | 0 % |
 | `lockout-4c` | below 0.1 ms | 0 % |
 | `aux-config-7c` | below 0.1 ms | 0 % |
 | `sleep-voltage` | below 0.1 ms | 0 % |
 | `aux-chatter` | below 0.1 ms | 0 % |
-| `plant-lvp` | +0.7 ms | 1 % |
-| `plant-thermal` | +0.3 ms | 0 % |
+| `plant-lvp` | below 0.1 ms | 0 % |
+| `plant-thermal` | below 0.1 ms | 0 % |
 
 **The median.** These limits passed four errors of up to 4.5 ms: a shift of a few
 microseconds can put a level change behind a PWM overflow instead of before it, so
 the largest shift is much the same with and without an error. Between two emulators
 the comparison therefore also fails when half of a scenario's changes are more than
-100 us apart. Without an error the median is at most 36 us; with one of the four put
-back it exceeds 100 us in 5 to 11 of the 12 scenarios. A small error in few changes
+100 us apart. The median is at most 1 us. With one of the four put
+back, before patch 0031, it exceeded 100 us in 5 to 11 of the 12 scenarios. A small error in few changes
 stays below it: a pin change interrupt that simavr forgot moved it by nothing.
-
-**Known and not corrected:** in yasimavr a watchdog period gets up to one CPU cycle too long
-after clock changes, about 13 ppm. The comparison passes with it. `clkmany.c` shows it over
-600 periods (137 us); the test in the suite runs 30 and passes. The correction would change
-the traces of the X4 and the D3AA, too.
 
 `short_us` is 400: after a level change the firmware waits for the next overflow
 of timer 0, up to 255 us, plus interrupts, and such states last 60 to about
@@ -599,8 +594,8 @@ which both must fail.
 
 ### Comparing the two emulators of the D4S
 
-The same command and limits as for the D4K. The largest difference is 0.3 ms
-(`battcheck-3c`), all others are below 0.1 ms. The comparison found two errors
+The same command and limits as for the D4K. All differences
+are below 0.1 ms. The comparison found two errors
 that all test programs had passed until then, both on simavr's side: the ADC fell
 behind its prescaler, and our own clock switch took up to 3 cycles off the
 watchdog each time. Each now has a program (`adcrate.c`, `clkmany.c`). Before,

@@ -319,13 +319,13 @@ up to 288 s): the D4K may then reach **about 320 s**. Proposed remedy, if 7.4 sh
 job builds yasimavr and fills the cache, the others wait for it. That takes the build,
 about 70 s [assumed], out of every entry, and costs nothing when warm.
 
-### D11. Rounded periods in yasimavr: proposed, not applied
+### D11. Rounded periods in yasimavr: patch 0031
 
 `CycleManager::delay()` counts a timer that restarts itself in its callback from the cycle
 it was called at, which is the due time rounded up. A timer in another clock domain gains
-up to one CPU cycle per period: +13 ppm in the D4K. The correction is one line and lies in
-`proposed/0031-core-timer-exact-period.patch`, **outside the build**, because it changes all
-12 AVR traces of the X4 and of the D3AA, and those must not change without the user's OK.
+up to one CPU cycle per period: +13 ppm in the D4K. The correction is one line,
+`0031-core-timer-exact-period.patch`. It changes all 12 AVR traces of the X4 and of the D3AA.
+**Approved by the user, 2026-12-28.**
 
 | | Without | With |
 |---|---|---|
@@ -336,8 +336,7 @@ up to one CPU cycle per period: +13 ppm in the D4K. The correction is one line a
 | X4, D3AA: AVR traces | - | all change; up to 0.45 ms and 1.8 ms; X4 plant values shift by one step |
 | X4, D3AA: suites with their goldens, host comparison | pass | pass, no golden file changes |
 
-If accepted: apply it, run `clkmany.c` over 600 periods, repeat the runs of 2.2, and record
-the goldens after that. Recording before it would record them twice.
+The goldens are recorded after it, so that they are recorded only once.
 
 ## Decisions of the user
 

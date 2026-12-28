@@ -1,0 +1,26 @@
+yasimavr: a timer of another clock domain keeps its exact period
+
+CycleManager::delay() counts from the cycle the timer's callback ran at. That
+is the exact time it was due, rounded up to a whole CPU cycle. A timer that
+restarts itself in its callback, such as the watchdog of the ATtiny1634 and
+ATtiny85, therefore gets up to one CPU cycle too much in every period once a
+clock change has left a fraction: +13 ppm in a firmware that switches CLKPR
+2000 times a second. The watchdog runs from an oscillator of its own
+(ATtiny1634, 8.4), so its period does not depend on the CPU clock.
+
+Test: backend/attiny1634/test/clkmany.c, 600 periods.
+
+--- a/lib_core/src/core/sim_cycle_timer.cpp
++++ b/lib_core/src/core/sim_cycle_timer.cpp
+@@ -518,7 +518,10 @@
+             domain_factor = 0.0;
+ 
+         if (domain_factor) {
+-            timer.m_when_d = ref_cycle + count * domain_factor;
++            //A timer that restarts itself goes on from the exact time it was due, not from
++            //the cycle it was called at: rounding each period up would make it run late
++            double from = (timer.m_state & STATE_PROCESSING) ? timer.m_when_d : ref_cycle;
++            timer.m_when_d = from + count * domain_factor;
+             timer.m_when = std::ceil(timer.m_when_d);
+         } else {
+             timer.m_state |= STATE_NOCLOCK;

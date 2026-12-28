@@ -39,7 +39,7 @@ time; `/tmp` is RAM on this machine.
 ## 6. Default and goldens (asil-cli, host-firmware-build, sil-suite, D5, D6)
 
 - [x] 6.1 Make yasimavr the default of the D4K and the D4S. Verify the scenarios of "Backend selection" and "MCU family chosen per target", and that both suites pass, apart from the two goldens named in D5.
-- [ ] 6.2a **[user OK 2026-12-28]** Apply yasimavr patch 0031 (D11). Verify that `clkmany.c` over 600 periods fails without it and passes with it, that yasimavr's own tests pass, that the suites, goldens and host comparisons of X4 and D3AA pass with their files unchanged, and that their traces move by at most 0.45 ms and 1.8 ms. **Stop** beyond that.
+- [x] 6.2a **[user OK 2026-12-28]** Apply yasimavr patch 0031 (D11). Verify that `clkmany.c` over 600 periods fails without it and passes with it, that yasimavr's own tests pass, that the suites, goldens and host comparisons of X4 and D3AA pass with their files unchanged, and that their traces move by at most 0.45 ms and 1.8 ms. **Stop** beyond that.
 - [ ] 6.2 **[user OK 2026-12-28]** Present the 16 goldens as in D5, with the shifts measured again. **Stop and ask** if one differs from D5 without a cause. **Stop and ask** about D11 first. After approval delete the 16 files and record them once, in a commit of their own. Verify that a second `asil check` passes without an update, and that the golden files of X4 and D3AA are unchanged.
 
 ## 7. CI, documents and finish (sil-ci, D7, D10)
