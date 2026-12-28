@@ -19,7 +19,7 @@ import (
 // CheckCmd is `asil check` (design D10): the target's whole suite.
 type CheckCmd struct {
 	Target       string `default:"hank/emisar-d3aa" help:"Target whose suite (suite/<target>/suite.toml) runs."`
-	Backend      string `help:"Backend: host, avr, simavr or yasimavr (default: host where the target has it, else avr, its default emulator)."`
+	Backend      string `help:"Backend: host, avr, simavr or yasimavr (default: host where the target has it, else yasimavr, which avr means too)."`
 	Out          string `required:"" help:"Directory for verdict.json, junit.xml, summary.md and traces/."`
 	UpdateGolden bool   `name:"update-golden" help:"Rewrite goldens that differ or are missing (reported as updated)."`
 	Only         string `help:"Run only this scenario (with its replays) or this replay."`

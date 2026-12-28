@@ -1,7 +1,8 @@
 # SiL bench CI (design D11): unit and end-to-end tests in two jobs, then the suite of
 # every target and backend in the matrix with its reports as artifact and job
 # summary, and the comparison of two backends for each light: the host build and
-# the AVR image of the D3AA and the X4 Stellar, the two emulators of the D4K and the D4S.
+# the AVR image of the D3AA and the X4 Stellar, the two emulators of the D4K and the
+# D4S. The suites of these two run in yasimavr only.
 name: sil
 
 on:
@@ -45,8 +46,7 @@ jobs:
           - { target: fireflies/lume-x1/attiny1616, backend: host }
           - { target: fireflies/lume-x1/attiny1616, backend: avr }
           - { target: hank/emisar-d4k-3ch, backend: avr }
-          - { target: hank/emisar-d4s, backend: simavr }
-          - { target: hank/emisar-d4s, backend: yasimavr }
+          - { target: hank/emisar-d4s, backend: avr }
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup

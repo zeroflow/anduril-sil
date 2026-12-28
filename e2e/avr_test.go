@@ -227,24 +227,30 @@ func hexImage(t *testing.T, dir string) []byte {
 	return img
 }
 
-// "Same image as Anduril's build": the .hex that ./make wrote is in the
-// executable, byte for byte. "Build record".
+// "Same image as Anduril's build": the .hex that ./make wrote is what
+// both emulators run, byte for byte. "Build record".
 func TestD4KImage(t *testing.T) { emulatedImage(t, d4k) }
 
 func emulatedImage(t *testing.T, light string) {
 	fw := fwtest.Firmware(t, light, false)
 	dir := filepath.Dir(fw)
 	img := hexImage(t, dir)
-	bin, err := os.ReadFile(fw)
-	if err != nil {
-		t.Fatal(err)
+	sim := fwtest.Firmware(t, light+"@simavr", false)
+	if elf, err := os.ReadFile(filepath.Join(dir, "avr.elf")); err != nil || !bytes.Contains(elf, img[:0x1000]) {
+		t.Errorf("avr.elf, which yasimavr loads, does not hold the image (%v)", err)
 	}
-	if len(img) < 8000 || !bytes.Contains(bin, img) {
-		t.Errorf("the %d bytes from ./make are not in the executable", len(img))
+	for _, file := range []string{filepath.Join(dir, "avr.bin"), sim} { // simavr has the image built in
+		bin, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(img) < 8000 || !bytes.Contains(bin, img) {
+			t.Errorf("the %d bytes from ./make are not in %s", len(img), file)
+		}
 	}
 	rec, _ := os.ReadFile(filepath.Join(dir, "build-record.txt"))
-	for _, want := range []string{"target " + light, "commit " + lockCommit(t), "backend simavr", "simavr 56ceb63",
-		"simavr-patch adc-conversion-time.patch sha256:", "simavr-patch phase-correct-pwm.patch sha256:", "avr-gcc "} {
+	for _, want := range []string{"target " + light, "commit " + lockCommit(t), "backend yasimavr", "yasimavr 4b6c7c5",
+		"yasimavr-patch 0018-avr-adc-timing.patch sha256:", "yasimavr-patch 0029-core-timer-state-after-callback.patch sha256:", "avr-gcc "} {
 		if !strings.Contains("\n"+string(rec), "\n"+want) {
 			t.Errorf("build record lacks %q:\n%s", want, rec)
 		}
@@ -255,9 +261,9 @@ func emulatedImage(t *testing.T, light string) {
 		v, _, _ = strings.Cut(v, "\n")
 		return v
 	}
-	other, _ := os.ReadFile(filepath.Join(filepath.Dir(fwtest.Firmware(t, light+"@yasimavr", false)), "build-record.txt"))
+	other, _ := os.ReadFile(filepath.Join(filepath.Dir(sim), "build-record.txt"))
 	if a, b := image(rec), image(other); a == "" || a != b {
-		t.Errorf("image %q in simavr, %q in yasimavr", a, b)
+		t.Errorf("image %q in yasimavr, %q in simavr", a, b)
 	}
 }
 
@@ -276,7 +282,7 @@ func TestD4KRefused(t *testing.T) {
 func inBothFw(t *testing.T, f func(t *testing.T, fw string)) { inBothOf(t, d4k, f) }
 
 func inBothOf(t *testing.T, light string, f func(t *testing.T, fw string)) {
-	for _, n := range []struct{ name, fw string }{{"simavr", light}, {"yasimavr", light + "@yasimavr"}} {
+	for _, n := range []struct{ name, fw string }{{"simavr", light + "@simavr"}, {"yasimavr", light}} {
 		t.Run(n.name, func(t *testing.T) { f(t, fwtest.Firmware(t, n.fw, false)) })
 	}
 }
@@ -721,7 +727,7 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(fw)) })
 	be := "avr"
 	if tgt == d4k || tgt == d4s {
-		be = "simavr" // the default of both
+		be = "yasimavr" // the default of both
 	}
 	s, err := suite.Load(root, tgt, be, backends)
 	if err != nil {
@@ -755,13 +761,13 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 // 0.1 ms after a tick, so there it is 50 cycles; a change that delays the start by more moves the next changes by a
 // whole tick (15 ms) and needs new goldens.
 func TestD4KGoldens(t *testing.T) {
-	avrGoldens(t, d4k, []string{"simavr", "yasimavr"}, ",505,", ",504,", "pwm.main2",
+	avrGoldens(t, d4k, []string{"yasimavr", "simavr"}, ",505,", ",504,", "pwm.main2",
 		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "ramp-stepped", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
 }
 
 // The D4S's clicks were moved to at least 4 ms from a tick.
 func TestD4SGoldens(t *testing.T) {
-	avrGoldens(t, d4s, []string{"simavr", "yasimavr"}, ",62,65,68,", ",62,66,68,", "reg.ocr0a",
+	avrGoldens(t, d4s, []string{"yasimavr", "simavr"}, ",62,65,68,", ",62,66,68,", "reg.ocr0a",
 		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "ramp-stepped", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
 }
 

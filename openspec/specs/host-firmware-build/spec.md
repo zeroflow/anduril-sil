@@ -128,13 +128,11 @@ build of the same target.
 
 ### Requirement: MCU family chosen per target
 
-The build SHALL take the MCU from the target's own configuration. The MCU
-SHALL select the backend: the host build with that MCU's device header,
-register model and defines for the avr32dd20 and the attiny1616, the AVR
-emulator simavr for the attiny1634 and the attiny85. For all four the build SHALL also offer
-yasimavr, on request. The build record SHALL name the backend. A
-target whose MCU has no backend, or not the requested one, SHALL fail before
-compiling, naming the MCU.
+The build SHALL take the MCU from the target's own configuration. The MCU SHALL
+select the backends, the default first: the host build and yasimavr for the avr32dd20
+and the attiny1616, yasimavr and simavr for the attiny1634 and the attiny85. The build
+record SHALL name the backend. A target whose MCU has no backend, or not the requested
+one, SHALL fail before compiling, naming the MCU.
 
 #### Scenario: Build the 0461 target
 
@@ -184,13 +182,13 @@ compiling, naming the MCU.
 
 #### Scenario: Both emulators of the D4K
 
-- **WHEN** the build runs for `hank/emisar-d4k-3ch` without a backend and then with `yasimavr`
-- **THEN** both executables exist side by side, the first uses simavr, and each build record names its emulator
+- **WHEN** the build runs for `hank/emisar-d4k-3ch` without a backend and then with `simavr`
+- **THEN** both executables exist side by side, the first uses yasimavr, and each build record names its emulator
 
 #### Scenario: Both emulators of the D4S
 
-- **WHEN** the build runs for `hank/emisar-d4s` without a backend and then with `yasimavr`
-- **THEN** both executables exist side by side with the same image hash, the first uses simavr, and each build record names its emulator
+- **WHEN** the build runs for `hank/emisar-d4s` without a backend and then with `simavr`
+- **THEN** both executables exist side by side with the same image hash, the first uses yasimavr, and each build record names its emulator
 
 ### Requirement: Exactly the requested target is built
 

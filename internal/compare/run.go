@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 
@@ -26,16 +27,22 @@ const (
 	Failed  = "run_failed" // a run did not reach the end of the scenario
 )
 
+// EmulatorMedianUs is the limit for the median shift of a scenario between two
+// emulators, which run the same instructions (change p9-yasimavr-default, D4).
+// The host build charges no time for most code, so with it there is none.
+const EmulatorMedianUs = 100
+
 // Scenario is the outcome of one scenario.
 type Scenario struct {
 	Name        string       `json:"name"`
 	Status      string       `json:"status"`
 	Plant       bool         `json:"plant"` // only state and level were compared
 	Msg         string       `json:"msg,omitempty"`
-	Largest     *Shift       `json:"largest,omitempty"`  // the largest time difference
-	Tightest    *Shift       `json:"tightest,omitempty"` // the one that used most of its tolerance
-	Regulation  *Regulation  `json:"thermal,omitempty"`  // where the thermal limits applied
-	Differences []Difference `json:"differences"`        // the first one of each channel
+	Largest     *Shift       `json:"largest,omitempty"`   // the largest time difference
+	Tightest    *Shift       `json:"tightest,omitempty"`  // the one that used most of its tolerance
+	MedianUs    *int64       `json:"median_us,omitempty"` // half of the time differences are this large or larger
+	Regulation  *Regulation  `json:"thermal,omitempty"`   // where the thermal limits applied
+	Differences []Difference `json:"differences"`         // the first one of each channel
 }
 
 // Report is compare.json.
@@ -48,6 +55,7 @@ type Report struct {
 	AwakePercent float64                  `json:"awake_percent"`
 	CarryMs      float64                  `json:"carry_ms"`
 	ShortUs      int64                    `json:"short_us"`
+	MedianUs     int64                    `json:"median_allowed_us,omitempty"` // for two emulators
 	Scenarios    []Scenario               `json:"scenarios"`
 	Stale        []suite.ListedDifference `json:"stale"` // listed differences that did not occur
 }
@@ -94,6 +102,9 @@ func Run(ctx context.Context, s *suite.Suite, out string, opt Options) (*Report,
 	}
 	if opt.Backends != (Sides{"host", "avr"}) {
 		r.Sides = opt.Backends[:]
+	}
+	if !slices.Contains(opt.Backends[:], "host") {
+		r.MedianUs = EmulatorMedianUs
 	}
 	for _, e := range s.Manifest.Scenarios {
 		if opt.Only == "" || opt.Only == e.Name {
@@ -157,13 +168,13 @@ func Run(ctx context.Context, s *suite.Suite, out string, opt Options) (*Report,
 		if sc.Status == Failed {
 			continue
 		}
-		tol := Tolerance{Us: int64(set.ToleranceMs * 1000), AwakePercent: set.AwakePercent, CarryUs: int64(set.CarryMs * 1000), ShortUs: set.ShortUs}
+		tol := Tolerance{Us: int64(set.ToleranceMs * 1000), AwakePercent: set.AwakePercent, CarryUs: int64(set.CarryMs * 1000), ShortUs: set.ShortUs, MedianUs: r.MedianUs}
 		for _, l := range set.Thermal {
 			if l.Scenario == sc.Name {
 				tol.Thermal = &Thermal{FromUs: l.FromMs * 1000, FirstUs: int64(l.FirstStepMs * 1000), Levels: l.MaxLevels}
 			}
 		}
-		sc.Differences, sc.Largest, sc.Tightest, sc.Regulation = Traces(backends, results[i][0].lines, results[i][1].lines, sc.Plant, files[i].EndMs*1000, tol)
+		sc.Differences, sc.Largest, sc.Tightest, sc.Regulation, sc.MedianUs = Traces(backends, results[i][0].lines, results[i][1].lines, sc.Plant, files[i].EndMs*1000, tol)
 		if sc.Differences == nil {
 			sc.Differences = []Difference{}
 		}
@@ -199,7 +210,7 @@ func Run(ctx context.Context, s *suite.Suite, out string, opt Options) (*Report,
 // covers tells whether l lists d. The first difference of a channel counts,
 // so one before FromMs makes the scenario fail.
 func covers(l suite.ListedDifference, name string, d Difference) bool {
-	return l.Scenario == name && l.Channel == d.Channel && d.at() >= l.FromMs*1000
+	return d.Kind != "median" && l.Scenario == name && l.Channel == d.Channel && d.at() >= l.FromMs*1000
 }
 
 // Summary is summary.md.
@@ -213,7 +224,10 @@ func Summary(r *Report) string {
 	fmt.Fprintf(&b, "Tolerance: %g ms plus %g %% of the time awake since the last button change. "+
 		"For %g ms after a button change, the tolerance from before it holds if it is larger. States shorter than %d us are left out.\n\n",
 		r.ToleranceMs, r.AwakePercent, r.CarryMs, r.ShortUs)
-	b.WriteString("| scenario | result | largest difference | at | channel | most of the tolerance used |\n|---|---|---:|---:|---|---:|\n")
+	if r.MedianUs > 0 {
+		fmt.Fprintf(&b, "The median of a scenario's time differences may be %d us.\n\n", r.MedianUs)
+	}
+	b.WriteString("| scenario | result | largest difference | at | channel | most of the tolerance used | median |\n|---|---|---:|---:|---|---:|---:|\n")
 	for _, s := range r.Scenarios {
 		res := s.Status
 		if s.Plant {
@@ -221,11 +235,15 @@ func Summary(r *Report) string {
 		}
 		l, t := s.Largest, s.Tightest
 		if l == nil {
-			fmt.Fprintf(&b, "| `%s` | %s | - | - | - | - |\n", s.Name, res)
+			fmt.Fprintf(&b, "| `%s` | %s | - | - | - | - | - |\n", s.Name, res)
 			continue
 		}
-		fmt.Fprintf(&b, "| `%s` | %s | %+.1f ms | %.3f s | `%s` | %.0f %% (`%s` at %.3f s) |\n",
-			s.Name, res, float64(l.Us)/1000, float64(l.T)/1e6, l.Channel, t.Share*100, t.Channel, float64(t.T)/1e6)
+		median := "-"
+		if s.MedianUs != nil {
+			median = fmt.Sprintf("%d us", *s.MedianUs)
+		}
+		fmt.Fprintf(&b, "| `%s` | %s | %+.1f ms | %.3f s | `%s` | %.0f %% (`%s` at %.3f s) | %s |\n",
+			s.Name, res, float64(l.Us)/1000, float64(l.T)/1e6, l.Channel, t.Share*100, t.Channel, float64(t.T)/1e6, median)
 	}
 	title = "\n### Thermal regulation\n\n"
 	for _, s := range r.Scenarios {

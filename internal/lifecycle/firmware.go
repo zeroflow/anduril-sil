@@ -74,8 +74,8 @@ type Patch struct {
 
 // Backends of a target: the host build, and the AVR image in an emulator. On
 // a target with one emulator that one is called avr, and yasimavr is another
-// name for it; with two they are called simavr and yasimavr, and avr is
-// another name for the first.
+// name for it; with two they are called yasimavr and simavr, and avr is
+// another name for yasimavr.
 const (
 	BackendHost     = "host"
 	BackendAVR      = "avr"
@@ -86,8 +86,8 @@ const (
 // alias turns the other name of an emulator into the one in has.
 func alias(want string, has []string) string {
 	switch {
-	case want == BackendAVR && slices.Contains(has, BackendSimavr):
-		return BackendSimavr
+	case want == BackendAVR && slices.Contains(has, BackendYasimavr):
+		return BackendYasimavr
 	case want == BackendYasimavr && slices.Contains(has, BackendAVR):
 		return BackendAVR
 	}

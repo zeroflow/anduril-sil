@@ -289,7 +289,7 @@ func TestBuildArgsPatch(t *testing.T) {
 func TestResolveBackend(t *testing.T) {
 	ctx := context.Background()
 	t.Setenv("ASIL_REPO", stubRepo(t, `[ "$2" = --backends ] || exit 1
-case "$1" in both) echo host avr ;; emulated) echo simavr yasimavr ;; compiled) echo host ;; esac`))
+case "$1" in both) echo host avr ;; emulated) echo yasimavr simavr ;; compiled) echo host ;; esac`))
 	bin := filepath.Join(t.TempDir(), "fw")
 	record := func(l string) {
 		if err := os.WriteFile(filepath.Join(filepath.Dir(bin), "build-record.txt"), []byte("target x\n"+l), 0o644); err != nil {
@@ -298,7 +298,7 @@ case "$1" in both) echo host avr ;; emulated) echo simavr yasimavr ;; compiled) 
 	}
 	for _, c := range []struct{ target, want, backend, code string }{
 		{"both", "", "host", ""}, {"both", "avr", "avr", ""}, {"both", "host", "host", ""},
-		{"emulated", "", "simavr", ""}, {"emulated", "avr", "simavr", ""}, {"emulated", "host", "", "backend_unavailable"},
+		{"emulated", "", "yasimavr", ""}, {"emulated", "avr", "yasimavr", ""}, {"emulated", "host", "", "backend_unavailable"},
 		{"emulated", "simavr", "simavr", ""}, {"emulated", "yasimavr", "yasimavr", ""},
 		{"both", "yasimavr", "avr", ""}, {"both", "simavr", "", "backend_unavailable"},
 		{"compiled", "", "host", ""}, {"compiled", "avr", "", "backend_unavailable"},

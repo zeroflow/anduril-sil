@@ -1,5 +1,5 @@
 # SiL suite of the Emisar D4S (Anduril model 0131, attiny85). The firmware is
-# the AVR image in an emulator: simavr by default (goldens), or yasimavr. The
+# the AVR image in an emulator: yasimavr by default (goldens), or simavr. The
 # scenarios are the D4K's, without the two about RGB aux LEDs: this light has
 # one aux LED of one colour, which no check decodes. Tolerances as there.
 target = "hank/emisar-d4s"
@@ -56,7 +56,7 @@ default = "1C"
 states = { lockout_state = "4C" }
 
 # Goldens are kept for one emulator; `asil compare` checks the two.
-[yasimavr]
+[simavr]
 settle_us = 200
 goldens = false
 

@@ -122,7 +122,7 @@ takes 265 ms with the patch and 0.4 ms without.
 
 ## simavr: an interrupt flag set before its enable bit is forgotten
 
-No patch here yet.
+`simavr-timer-pending-on-enable.patch`, `simavr-pin-change-pending-on-enable.patch`
 
 > `avr_raise_interrupt()` marks an interrupt as pending only if its enable bit is
 > set at that moment. If the firmware enables it later, with the flag still set,
@@ -130,7 +130,7 @@ No patch here yet.
 > while the corresponding interrupt enable bit is cleared, the Interrupt Flag will be
 > set and remembered until the interrupt is enabled, or the flag is cleared by
 > software" (ATtiny1634 datasheet, 4.7). Firmware that switches TOIE0 on with TOV0 set
-> waits up to a full timer period.
+> waits up to a full timer period. The patches cover the timers and the pin changes.
 
 `backend/attiny1634/test/ovfflag.c` shows it for timer 0: the handler starts up to 40
 clocks after the write on the chip, and after more than 300 in simavr.
@@ -489,8 +489,8 @@ python3 docs/upstream/yasimavr/check.py - - ELF1634     # needs cycles wdt adc a
 
 ## yasimavr: the ATtiny85, and a timer queue error
 
-Five more on top of 0001 to 0025. **Nothing here has been posted.** 0029 is the
-important one: it changes `lib_core` and concerns every chip. yasimavr's own 158
+Six more on top of 0001 to 0025. **Nothing here has been posted.** 0029 and 0031 are the
+important ones: they change `lib_core` and concern every chip. yasimavr's own 158
 tests pass with all of them together; `check.py` does not cover them, the tests
 named here do (`e2e/`).
 
@@ -532,6 +532,18 @@ named here do (`e2e/`).
 
 This is a core error and concerns every chip. `backend/yasimavr/test/timerq.c` and
 `backend/attiny1634/test/timerq.c` show it.
+
+### A timer of another clock domain runs late
+
+`yasimavr/0031-core-timer-exact-period.patch`
+
+> `CycleManager::delay()` counts from the cycle the timer's callback ran at, which is the
+> due time rounded up to a whole CPU cycle. A timer that restarts itself in its callback,
+> such as the watchdog of the ATtiny1634, gets up to one CPU cycle too much in every
+> period once a clock change has left a fraction. The patch goes on from the exact due time.
+
+A core error, too. `backend/attiny1634/test/clkmany.c` shows it: 600 periods of 16 ms with
+clock changes took 9,600,137 us.
 
 ## Anduril: battery check can end at once after 3C from off
 

@@ -13,7 +13,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/zeroflow/anduril-sil/internal/compare"
 	"github.com/zeroflow/anduril-sil/internal/fwtest"
@@ -28,8 +27,8 @@ import (
 // emulator is checked against it, never against the other one. Chapters are
 // those of the datasheet.
 
-// d4ky is the D4K's image in yasimavr.
-const d4ky = d4k + "@yasimavr"
+// d4ks is the D4K's image in simavr.
+const d4ks = d4k + "@simavr"
 
 // inBoth runs f once per emulator; prog runs a test program there.
 func inBoth(t *testing.T, f func(t *testing.T, prog func(name string, endMs int64, opt scenario.Options) run)) {
@@ -207,23 +206,26 @@ func TestAVRTickAcrossClockChange(t *testing.T) {
 	})
 }
 
-// Neither the watchdog (8.4) nor the ADC (19.5) loses time to the CPU: after 30
+// Neither the watchdog (8.4) nor the ADC (19.5) loses time to the CPU: after 600
 // periods of 16 ms with clock changes, and 1000 conversions of 1664 cycles, only
-// the interrupt's own delay is left. simavr falls behind in both.
+// the interrupt's own delay is left.
 func TestAVRNoDrift(t *testing.T) {
 	for _, c := range []struct {
 		prog   string
 		n      int
 		period int64
-	}{{"clkmany", 30, 16000}, {"adcrate", 10, 20800}} {
+		endMs  int64
+	}{{"clkmany", 600, 16000, 10000}, {"adcrate", 10, 20800, 550}} {
 		t.Run(c.prog, func(t *testing.T) {
 			inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {
-				ts, _ := times(prog(c.prog, 550, scenario.Options{}), "reg.porta")
+				ts, _ := times(prog(c.prog, c.endMs, scenario.Options{}), "reg.porta")
 				if len(ts) <= c.n {
 					t.Fatalf("%s.c: %d interrupts", c.prog, len(ts))
 				}
 				took, want := ts[c.n]-ts[0], int64(c.n)*c.period
-				gap(t, took < want-12 || took > want+12, "%s.c: %d periods take %d us, want %d", c.prog, c.n, took, want)
+				if took < want-12 || took > want+12 {
+					t.Errorf("%s.c: %d periods take %d us, want %d", c.prog, c.n, took, want)
+				}
 			})
 		})
 	}
@@ -257,7 +259,9 @@ func TestAVRPendingInterrupt(t *testing.T) {
 		if len(vs) != 4 {
 			t.Fatalf("ovfflag.c: %d results %v, want 4", len(vs), vs)
 		}
-		gap(t, slices.Max(vs) > 40, "ovfflag.c: the interrupt comes %v clocks after its enable bit, want at most 40", vs)
+		if slices.Max(vs) > 40 {
+			t.Errorf("ovfflag.c: the interrupt comes %v clocks after its enable bit, want at most 40", vs)
+		}
 	})
 }
 
@@ -311,7 +315,9 @@ func TestAVRPinChangeFlag(t *testing.T) {
 		if len(on) != 1 || len(ts) == 0 {
 			t.Fatalf("GIMSK set at %v us, interrupts at %v us", on, ts)
 		}
-		gap(t, len(ts) == 1 || ts[0]-on[0] > 10, "flag.c: a press while the interrupt is off gives no interrupt when it is enabled (at %v us)", ts)
+		if len(ts) == 1 || ts[0]-on[0] > 10 {
+			t.Errorf("flag.c: a press while the interrupt is off gives no interrupt when it is enabled (at %v us)", ts)
+		}
 	})
 }
 
@@ -353,7 +359,7 @@ func TestAVRDescription(t *testing.T) {
 
 // other: names of the model that the headers do not have, with the header's
 func chipDescription(t *testing.T, light, mcu string, atLeast int, other map[string]string, headers ...string) {
-	dir := filepath.Dir(fwtest.Firmware(t, light+"@yasimavr", false))
+	dir := filepath.Dir(fwtest.Firmware(t, light, false))
 	var b []byte
 	for _, h := range headers {
 		part, err := os.ReadFile(filepath.Join(dir, "avr", h))
@@ -422,16 +428,6 @@ for n, p in d.peripherals.items():
 	}
 }
 
-// "Suite in yasimavr" (D11: here instead of a sixth entry of the CI matrix).
-func TestD4KSuiteYasimavr(t *testing.T) {
-	// the whole suite in one call: about 110 s here, over 3 minutes on GitHub's runners
-	v := asilWithin(t, 10*time.Minute, 0, "check", "--target", d4k, "--backend", "yasimavr", "--out", filepath.Join(t.TempDir(), "out"))
-	c, _ := v["counts"].(obj)
-	if c["failed"] != 0.0 || c["known"] != 1.0 || c["passed"].(float64) < 40 {
-		t.Errorf("verdict %v, want no failure and one known issue", c)
-	}
-}
-
 // "Same readings in both emulators": equal voltages, temperatures within 1 C.
 func TestD4KSameReadings(t *testing.T) {
 	read := func(fw string) (volts, temps []float64) {
@@ -445,8 +441,8 @@ func TestD4KSameReadings(t *testing.T) {
 		r := exe(t, fw, sc, scenario.Options{})
 		return volts, []float64{r.state(20000 * ms)["dbg.temperature"], r.state(40000 * ms)["dbg.temperature"]}
 	}
-	va, ta := read(fwtest.Firmware(t, d4k, false))
-	vb, tb := read(fwtest.Firmware(t, d4ky, false))
+	va, ta := read(fwtest.Firmware(t, d4ks, false))
+	vb, tb := read(fwtest.Firmware(t, d4k, false))
 	t.Logf("simavr %v %v, yasimavr %v %v", va, ta, vb, tb)
 	if !slices.Equal(va, vb) || slices.Contains(va, 0) {
 		t.Errorf("dbg.voltage %v in simavr, %v in yasimavr", va, vb)
@@ -466,14 +462,14 @@ func TestD4KCompare(t *testing.T) { emulatorsCompare(t, d4k, 12) }
 
 func emulatorsCompare(t *testing.T, light string, scenarios int) {
 	root := fwtest.RepoRoot(t)
-	sides := []string{"simavr", "yasimavr"}
-	s, err := suite.Load(root, light, "simavr", sides)
+	sides := []string{"yasimavr", "simavr"}
+	s, err := suite.Load(root, light, "yasimavr", sides)
 	if err != nil {
 		t.Fatal(err)
 	}
-	plain := map[string]string{"simavr": fwtest.Firmware(t, light, false), "yasimavr": fwtest.Firmware(t, light+"@yasimavr", false)}
+	plain := map[string]string{"yasimavr": fwtest.Firmware(t, light, false), "simavr": fwtest.Firmware(t, light+"@simavr", false)}
 	run := func(yasimavr, only string) *compare.Report {
-		r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Backends: [2]string{"simavr", "yasimavr"},
+		r, err := compare.Run(context.Background(), s, t.TempDir(), compare.Options{Backends: [2]string{"yasimavr", "simavr"},
 			Firmware: map[string]string{"simavr": plain["simavr"], "yasimavr": yasimavr}, Library: plant.Library{Root: root}, Only: only})
 		if err != nil {
 			t.Fatal(err)

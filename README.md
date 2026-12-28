@@ -10,8 +10,8 @@ D3AA (`hank/emisar-d3aa`, avr32dd20), the FireflyLite X4 Stellar
 (`fireflies/lume-x1/attiny1616`, model 0461), the Emisar D4K with the
 3-channel driver (`hank/emisar-d4k-3ch`, attiny1634, model 0151) and the Emisar
 D4S (`hank/emisar-d4s`, attiny85, model 0131). The D4K and the D4S
-have no host build: their real AVR image runs in the emulator simavr, or in a
-second one, yasimavr (`--backend yasimavr`). The D3AA
+have no host build: their real AVR image runs in the emulator yasimavr, or in a
+second one, simavr (`--backend simavr`). The D3AA
 and the X4 Stellar have both: the host build, and their AVR image in the
 emulator yasimavr (`--backend avr`). The plant closes the loop: the
 LED current the firmware commands drains a simulated cell and heats the
@@ -25,12 +25,11 @@ Three parts:
   avr32dd20 or attiny1616 (time, clocks, PIT, ADC, pin interrupts, sleep, per-write
   register side effects). `bin/build-fw.sh` builds a target from the fork
   commit pinned in `anduril.lock`. The AVR build stays byte-identical.
-- **AVR backend.** For attiny1634 and attiny85 targets, `backend/simavr/` puts the
-  unmodified AVR image and simavr into one executable with the same command
-  line and bus as a host build ("AVR firmware in simavr" below). For
-  attiny1616 and avr32dd20 targets, `backend/yasimavr/` does the same with
-  yasimavr, next to the host build, and for attiny1634 and attiny85 targets next to simavr
-  ("AVR firmware in yasimavr").
+- **AVR backend.** `backend/yasimavr/` runs the unmodified AVR image in yasimavr,
+  with the same command line and bus as a host build ("AVR firmware in yasimavr"
+  below): next to the host build for attiny1616 and avr32dd20 targets, as the
+  default for attiny1634 and attiny85 targets. For these two, `backend/simavr/`
+  is a second emulator to check the first ("AVR firmware in simavr").
 - **Sim-bus.** One NDJSON frame per line over a Unix socket, in lockstep:
   the simulator grants sim time with `run`, the firmware runs exactly that
   far, reports its output changes with their sim times, and answers `done`.
@@ -97,13 +96,14 @@ The firmware's own command line (`--bus`, `--eeprom`, `--wall-limit`,
 
 A host build compiles Anduril for x86-64, where `int` has 32 bits; on AVR it
 has 16. An overflow in ramp, voltage or temperature code can therefore stay
-invisible. For an attiny1634 or attiny85 target, `bin/build-fw.sh` runs Anduril's own
-`./make` with avr-gcc and embeds the image, unchanged, with simavr:
+invisible. For an attiny1634 or attiny85 target, `bin/build-fw.sh` therefore runs
+Anduril's own `./make` with avr-gcc. The default runs that image in yasimavr (next
+section); `--backend simavr` embeds it, unchanged, with simavr:
 
 ```sh
-bin/build-fw.sh hank/emisar-d4k-3ch
-cat build/*/hank/emisar-d4k-3ch/build-record.txt    # simavr commit, patches, avr-gcc version
-build/asil up d4k --target hank/emisar-d4k-3ch --manual
+bin/build-fw.sh hank/emisar-d4k-3ch --backend simavr
+cat build/*/hank/emisar-d4k-3ch@simavr/build-record.txt    # simavr commit, patches, avr-gcc version
+build/asil up d4k --target hank/emisar-d4k-3ch --backend simavr --manual
 build/asil step 8s -i d4k
 build/asil press 1C -i d4k
 build/asil down d4k
@@ -120,20 +120,12 @@ build/asil down d4k
   of these chips agree within 5 ms ("Comparing the two emulators of the
   D4K"), but nothing here was measured on a real chip.
 - **simavr gaps**, known and left as they are. The D4K and the D4S do not depend
-  on the first four; the tests in `e2e/avrclassic_test.go` list them and fail when one is gone:
+  on them; the tests in `e2e/avrclassic_test.go` list them and fail when one is gone:
   timer 1 raises no overflow interrupt in the D4K's mode; a pin with a pull-up
-  that nothing drives reads low; a pin change while its interrupt is off sets
-  no flag; after a wake-up the instruction behind SLEEP runs before the
-  interrupt (`e2e/attiny85_test.go` shows this one on the attiny85, too).
-  The D4K does depend on the next two, which move its times by up to a few
-  milliseconds: an interrupt whose flag is already set does not come when the firmware
-  enables it, as it does each time the light goes on (`ovfflag.c`); and on the attiny1634
-  the ADC and the watchdog lose time to the CPU (`adcrate.c`, `clkmany.c`).
-- **Two corrections are on for the attiny85 only:** free-running conversions keep to
-  the prescaler, and clock changes take no time off the watchdog. The attiny1634's
-  datasheet asks for the same, but there they change all twelve traces of the D4K and
-  one golden. Both chips take 25 ADC clocks for the conversion after a change of the
-  ADC reference.
+  that nothing drives reads low; after a wake-up the instruction behind SLEEP runs
+  before the interrupt (`e2e/attiny85_test.go` shows this one on the attiny85, too).
+- Both chips take 25 ADC clocks for the conversion after a change of the ADC
+  reference.
 - **The attiny85 (D4S)** measures the battery without a divider: the 1.1 V bandgap
   against VCC. `boards.def` says so with `vcc-DROP`, the drop of the diode in
   front of the chip: 0.20 V, the firmware's own constant, not measured on a light.
@@ -146,10 +138,10 @@ Fixes prepared for simavr and Anduril PR #148:
 
 ## AVR firmware in yasimavr
 
-simavr has no newer AVR parts. For an attiny1616 or avr32dd20 target
-(X4 Stellar, D3AA), `--backend avr` runs
-the unmodified AVR image in [yasimavr](https://github.com/clesav/yasimavr)
-instead of the host build:
+`--backend avr` runs the unmodified AVR image in
+[yasimavr](https://github.com/clesav/yasimavr), for an attiny1616 or avr32dd20
+target (X4 Stellar, D3AA) instead of the host build. For an attiny1634 or attiny85
+target (D4K, D4S) that is the default:
 
 ```sh
 bin/build-fw.sh fireflies/lume-x1/attiny1616 --backend avr
@@ -161,11 +153,8 @@ build/asil down x4
 backend/yasimavr/build.sh --test        # yasimavr's own tests, with our patches
 ```
 
-For the attiny1634 (D4K) and the attiny85 (D4S) it is the second emulator: `--backend yasimavr`, built
-into `<target>@yasimavr/`. `--backend avr` means simavr there, which also is the
-default.
-
-- Both builds sit side by side; the AVR one is in `<target>@avr/`. Without
+- Both builds sit side by side; the AVR one is in `<target>@avr/`. The D4K and the
+  D4S have no host build: yasimavr's is in `<target>/`, simavr's in `<target>@simavr/`. Without
   `--backend`, `asil` uses the host build where the target has one. Every
   result and report names the backend.
 - The executable is a small launcher: yasimavr describes its chips in Python,
@@ -289,8 +278,7 @@ it fails with `instance_ambiguous` and lists the candidates.
 
 **Which backend.** `up`, `run` and `check` build the host build where the
 target has one, else the AVR image; `--backend` chooses. `avr` is the target's
-default emulator: simavr for the D4K and the D4S, yasimavr for the others. `simavr` and
-`yasimavr` name one. One that the target does not have fails with `backend_unavailable`
+emulator yasimavr. `simavr` names the second one of the D4K and the D4S. One that the target does not have fails with `backend_unavailable`
 before anything is built. An instance's EEPROM belongs to the target, so it
 can go from one backend to the other.
 
@@ -355,7 +343,7 @@ build/asil check --out build/sil-out                    # the D3AA suite
 build/asil check --target fireflies/lume-x1/attiny1616 --out build/sil-x4   # the X4 Stellar suite
 build/asil check --target fireflies/lume-x1/attiny1616 --backend avr --out build/sil-x4-avr   # the same on its AVR image
 build/asil check --target hank/emisar-d4k-3ch --out build/sil-d4k           # the D4K suite, on AVR code
-build/asil check --target hank/emisar-d4k-3ch --backend yasimavr --out build/sil-d4k-yas   # the same in the second emulator
+build/asil check --target hank/emisar-d4k-3ch --backend simavr --out build/sil-d4k-simavr   # the same in the second emulator
 build/asil check --target hank/emisar-d4s --out build/sil-d4s               # the D4S suite, on AVR code
 build/asil check --out build/sil-out --only on-off      # one scenario and its replays
 build/asil check --out build/sil-out --update-golden    # rewrite differing goldens
@@ -395,8 +383,8 @@ files.
 On a target with two backends, runs on the AVR image take the time
 tolerance and `settle_us` from the manifest's `[avr]` table and have goldens
 of their own in `golden-avr/`. `--update-golden` touches only the goldens of
-the backend it runs on. The D4K has goldens for simavr only: its `[yasimavr]`
-table (and the D4S's) says `goldens = false`, and `asil compare` checks the two emulators
+the backend it runs on. The D4K and the D4S have goldens for yasimavr only: their `[simavr]`
+tables say `goldens = false`, and `asil compare` checks the two emulators
 against each other instead. `verdict.json`, `junit.xml` and `summary.md` name the
 backend.
 
@@ -473,7 +461,7 @@ the bench is: how far the fast host build is from the real AVR image.
 
 ```sh
 build/asil compare --target fireflies/lume-x1/attiny1616 --out build/cmp
-build/asil compare --target hank/emisar-d4k-3ch --out build/cmp-d4k    # simavr against yasimavr
+build/asil compare --target hank/emisar-d4k-3ch --out build/cmp-d4k    # yasimavr against simavr
 ```
 
 It runs every scenario of the target's suite on both, without the escape
@@ -513,17 +501,17 @@ Result for the X4 Stellar on the lock commit:
 | `on-off` | +32.8 ms | 49 % |
 | `ramp-hold` | +16.9 ms | 25 % |
 | `ramp-stepped` | +40.1 ms | 60 % |
-| `turbo-2c` | +32.9 ms | 49 % |
-| `battcheck-3c` (known difference) | +176.5 ms | 44 % |
+| `turbo-2c` | +32.6 ms | 49 % |
+| `battcheck-3c` (known difference) | +176.4 ms | 44 % |
 | `lockout-4c` | +24.5 ms | 37 % |
 | `aux-config-7c` | +10.6 ms | 8 % |
 | `sleep-voltage` | +17.1 ms | 26 % |
-| `aux-chatter` | -14.7 ms | 9 % |
+| `aux-chatter` | -15.1 ms | 9 % |
 | `plant-lvp` | -14.9 ms | 22 % |
 | `plant-thermal` (thermal limits) | -1015.0 ms at the first step-down, later up to +3.6 s, 3 levels | 41 % |
 
 `battcheck-3c` is the one known difference, on four channels from 16.3 s on.
-The press at 16 s ends the battery readout, which the host build is 176.5 ms
+The press at 16 s ends the battery readout, which the host build is 176.4 ms
 ahead with. The mode ends only when the click has timed out, and by then the
 host build has begun one more blink.
 
@@ -533,7 +521,7 @@ Result for the D3AA, without a listed difference:
 |---|---:|---:|
 | `boot` | +3.0 ms | 6 % |
 | `on-off` | +16.2 ms | 24 % |
-| `ramp-hold` | +32.6 ms | 49 % |
+| `ramp-hold` | +32.5 ms | 49 % |
 | `ramp-stepped` | +24.0 ms | 35 % |
 | `turbo-2c` | +32.9 ms | 47 % |
 | `battcheck-3c` | +135.4 ms | 34 % |
@@ -552,33 +540,41 @@ results, 683 us, and count.
 
 ### Comparing the two emulators of the D4K
 
-The D4K has no host build, so `asil compare` runs its image in simavr and in
-yasimavr. Both execute the same instructions, and a difference is an error of
+The D4K has no host build, so `asil compare` runs its image in yasimavr and in
+simavr. Both execute the same instructions, and a difference is an error of
 one of them. It is settled by the datasheet, the instruction set manual or a
 cycle count, never by majority; a `[[compare.difference]]` between two
 emulators needs a `source`. There is none on the lock commit:
 
 | Scenario | Largest difference | Most of the tolerance used |
 |---|---:|---:|
-| `boot` | -0.6 ms | 7 % |
-| `on-off` | -0.8 ms | 8 % |
-| `ramp-hold` | -0.8 ms | 8 % |
-| `ramp-stepped` | +1.0 ms | 11 % |
-| `turbo-2c` | +1.1 ms | 11 % |
-| `battcheck-3c` | +4.5 ms | 11 % |
-| `lockout-4c` | +1.0 ms | 9 % |
-| `aux-config-7c` | -1.0 ms | 13 % |
-| `sleep-voltage` | +1.0 ms | 9 % |
-| `aux-chatter` | +1.0 ms | 11 % |
-| `plant-lvp` | +1.0 ms | 9 % |
-| `plant-thermal` | +1.0 ms | 11 % |
+| `boot` | below 0.1 ms | 0 % |
+| `on-off` | below 0.1 ms | 0 % |
+| `ramp-hold` | -0.4 ms | 3 % |
+| `ramp-stepped` | +0.8 ms | 2 % |
+| `turbo-2c` | below 0.1 ms | 0 % |
+| `battcheck-3c` | +0.2 ms | 0 % |
+| `lockout-4c` | below 0.1 ms | 0 % |
+| `aux-config-7c` | below 0.1 ms | 0 % |
+| `sleep-voltage` | below 0.1 ms | 0 % |
+| `aux-chatter` | below 0.1 ms | 0 % |
+| `plant-lvp` | below 0.1 ms | 0 % |
+| `plant-thermal` | below 0.1 ms | 0 % |
+
+**The median.** These limits passed four errors of up to 4.5 ms: a shift of a few
+microseconds can put a level change behind a PWM overflow instead of before it, so
+the largest shift is much the same with and without an error. Between two emulators
+the comparison therefore also fails when half of a scenario's changes are more than
+100 us apart. The median is at most 1 us. With one of the four put
+back, before patch 0031, it exceeded 100 us in 5 to 11 of the 12 scenarios. A small error in few changes
+stays below it: a pin change interrupt that simavr forgot moved it by nothing.
 
 `short_us` is 400: after a level change the firmware waits for the next overflow
 of timer 0, up to 255 us, plus interrupts, and such states last 60 to about
 400 us in both emulators.
 
-What the comparison finds, tried once per row by taking one correction out of
-one emulator:
+What the comparison found before it had the median, tried once per row by taking
+one correction out of one emulator:
 
 | Taken out | `asil compare` | First difference |
 |---|---|---|
@@ -598,8 +594,8 @@ which both must fail.
 
 ### Comparing the two emulators of the D4S
 
-The same command and limits as for the D4K. The largest difference is 0.3 ms
-(`battcheck-3c`), all others are below 0.1 ms. The comparison found two errors
+The same command and limits as for the D4K. All differences
+are below 0.1 ms. The comparison found two errors
 that all test programs had passed until then, both on simavr's side: the ADC fell
 behind its prescaler, and our own clock switch took up to 3 cycles off the
 watchdog each time. Each now has a program (`adcrate.c`, `clkmany.c`). Before,
@@ -632,11 +628,10 @@ yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
   (`E2E_GOLDEN` in the Makefile), so every test runs in exactly one of the two.
 - `sil`: `asil check` for every entry of the matrix
   (`hank/emisar-d3aa` and `fireflies/lume-x1/attiny1616` on both backends,
-  `hank/emisar-d4k-3ch` in simavr, `hank/emisar-d4s` in both emulators). The reports are
+  `hank/emisar-d4k-3ch` and `hank/emisar-d4s` in yasimavr). The reports are
   uploaded as the artifact `sil-<target with / as ->-<backend>` and
   `summary.md` becomes the job summary, also when checks fail.
-  The D4K's suite in yasimavr is not an entry here: `TestD4KSuiteYasimavr` runs
-  it in the job `test`.
+  The two suites in simavr do not run in CI; `compare` covers the same scenarios.
 - `compare`: `asil compare` for `fireflies/lume-x1/attiny1616`,
   `hank/emisar-d3aa`, `hank/emisar-d4k-3ch` and `hank/emisar-d4s`, with report and job summary. A difference beyond the limits fails the workflow.
 
