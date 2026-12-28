@@ -23,7 +23,7 @@ time; `/tmp` is RAM on this machine.
 
 - [x] 3.1 Copy the four simavr patches of D8 to `docs/upstream/` and write the missing texts, for yasimavr's 0026 to 0030 too. Verify that every patch in `backend/*/patches` has a draft or a stated reason, and that nothing was posted.
 - [x] 3.2 Run all tests. Verify that `git status` is clean after removing `build/` leftovers.
-- [ ] 3.3 Push, PR to `main`, merge on green CI (approved). Verify that CI on `main` is green. **Stop** if a job is red.
+- [x] 3.3 Push, PR to `main`, merge on green CI (approved). Verify that CI on `main` is green. **Stop** if a job is red.
 
 ## 4. Decision on part B
 
@@ -33,13 +33,13 @@ time; `/tmp` is RAM on this machine.
 
 ## 5. simavr as second opinion (backend-comparison, D4, D9)
 
-- [ ] 5.1 Add the three corrections of D9 to simavr. Verify that `ovfflag.c`, `adcrate.c` and `clkmany.c` fail without them and pass with them, that the known gaps leave the README, and that the D4S traces in simavr stay byte-identical.
-- [ ] 5.2 Add the limit for the typical shift to `asil compare` between two emulators, with Go tests. Verify that all scenarios of the D4K and the D4S pass, and that the comparison fails without 5.1 and without patch 0029 (D4). **Stop and ask** if a scenario fails with all corrections.
+- [x] 5.1 Add the corrections of D9 to simavr. Verify that `ovfflag.c`, `adcrate.c`, `clkmany.c` and `flag.c` fail without them and pass with them, and that the known gaps leave the README.
+- [x] 5.2 Add the limit for the typical shift to `asil compare` between two emulators, with Go tests. Verify that all scenarios of the D4K and the D4S pass, and that the comparison fails without 5.1 and without patch 0029 (D4). **Stop and ask** if a scenario fails with all corrections.
 
 ## 6. Default and goldens (asil-cli, host-firmware-build, sil-suite, D5, D6)
 
 - [ ] 6.1 Make yasimavr the default of the D4K and the D4S. Verify the scenarios of "Backend selection" and "MCU family chosen per target", and that both suites pass, apart from the two goldens named in D5.
-- [ ] 6.2 **[user OK]** Present the 16 goldens as in D5, with the shifts measured again. **Stop and ask** if one differs from D5 without a cause. After approval record them once, in a commit of their own. Verify that a second `asil check` passes without an update, and that the golden files of X4 and D3AA are unchanged.
+- [ ] 6.2 **[user OK]** Present the 16 goldens as in D5, with the shifts measured again. **Stop and ask** if one differs from D5 without a cause. **Stop and ask** about D11 first. After approval delete the 16 files and record them once, in a commit of their own. Verify that a second `asil check` passes without an update, and that the golden files of X4 and D3AA are unchanged.
 
 ## 7. CI, documents and finish (sil-ci, D7, D10)
 

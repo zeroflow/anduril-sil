@@ -24,7 +24,7 @@ after a change of the CPU clock.
 
 In both emulators the watchdog interrupt SHALL come at the period that the
 firmware wrote to WDTCSR. In interrupt mode without the reset enable bit it
-SHALL come again without a further write. In yasimavr, changes of the CPU clock SHALL
+SHALL come again without a further write. In both emulators, changes of the CPU clock SHALL
 take no time off the running period.
 
 #### Scenario: Awake tick
@@ -45,7 +45,7 @@ take no time off the running period.
 #### Scenario: No drift of the attiny1634 over clock changes
 
 - **WHEN** a test program changes the CPU clock about every millisecond for 30 periods of 16 ms
-- **THEN** in yasimavr the last interrupt comes 480 ms after the first, apart from the interrupt's own delay
+- **THEN** in both emulators the last interrupt comes 480 ms after the first, apart from the interrupt's own delay
 
 ### Requirement: Peripheral timing of the attiny1634
 
@@ -99,4 +99,9 @@ already set SHALL come when the firmware enables it.
 #### Scenario: Interrupt enabled with its flag set
 
 - **WHEN** a test program enables the timer overflow interrupt while TOV0 is set
-- **THEN** the interrupt comes at once, and not with the next overflow
+- **THEN** in both emulators the interrupt comes at once, and not with the next overflow
+
+#### Scenario: Pin change while its interrupt is off
+
+- **WHEN** the button changes while the pin change interrupt is off, and a test program enables it later
+- **THEN** in both emulators the interrupt comes at once
