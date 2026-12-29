@@ -54,6 +54,23 @@ not full duty.
 - **WHEN** the FET runs at a fifth of its duty with a rise of 0.02 of the period
 - **THEN** the LED current is that of a duty of 0.18, and full duty is unchanged
 
+### Requirement: Heat of the resistance
+
+A switched channel with a resistance SHALL accept the share of it that lies outside the
+driver board. The heat of that share SHALL go to the body, the rest to the driver. The
+share SHALL need the resistance and a body in the thermal model. Without it all of the
+heat SHALL go to the driver.
+
+#### Scenario: Heat of the resistance
+
+- **WHEN** the FET is fully on with 0.04 Ω, and the share is 0.75
+- **THEN** the body gets 0.75 times 0.04 Ω times the current squared, and the driver exactly that much less
+
+#### Scenario: Share without a resistance
+
+- **WHEN** a light model gives the share but no resistance
+- **THEN** it fails with `invalid_model`, naming the share
+
 ### Requirement: Sensor error of one light
 
 The plant block of a scenario SHALL accept `sensor_offset` (-10 to 10 °C, default 0),

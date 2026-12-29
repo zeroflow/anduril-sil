@@ -347,6 +347,9 @@ func (c *checker) linearPWM(m *Light) {
 		if !finite(ch.ROhm) || ch.ROhm < 0 || (ch.ROhm > 0 && !ch.Switched) {
 			c.fail(p+".r_ohm", "must not be negative and needs switched")
 		}
+		if s := ch.RBodyShare; !finite(s) || s < 0 || s > 1 || (s > 0 && (ch.ROhm == 0 || !m.Thermal.hasBody())) {
+			c.fail(p+".r_body_share", "must be in [0, 1] and needs r_ohm and the thermal body")
+		}
 		c.pin(p+".enable", ch.Enable)
 	}
 	if m.LED.Series != 1 {

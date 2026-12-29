@@ -159,6 +159,7 @@ func TestDriverKindParameters(t *testing.T) {
 			strings.Replace(channel, "leds = 1", "leds = 1\nswitched = true", 1), 1), "channels[1].switched"},
 		"rise, not switched":       {strings.Replace(linearLight, "leds = 1", "leds = 1\nrise_share = 0.1", 1), "channels[0].rise_share"},
 		"resistance, not switched": {strings.Replace(linearLight, "leds = 1", "leds = 1\nr_ohm = 0.1", 1), "channels[0].r_ohm"},
+		"share without resistance": {strings.Replace(linearLight, "leds = 1", "leds = 1\nr_body_share = 0.5", 1), "channels[0].r_body_share"},
 		"boost, no boost":          {strings.Replace(testLight, boost, "", 1), "boost.efficiency"},
 		"boost, channels":          {testLight + channel, "channels"},
 	} {
@@ -277,6 +278,25 @@ func TestD4V2Resistance(t *testing.T) {
 			t.Errorf("at %g: %g A, want less than %g A with a lower cell", soc, op.iLed, last)
 		}
 		last = op.iLed
+	}
+	// plant-model "Heat of the resistance": what the body gets, the driver does not
+	fet.RBodyShare = 0.75
+	regs := map[string]float64{"reg.ocr1b": 255, "reg.icr1": 255, "reg.ddra": 1 << 6}
+	op := operate(cfg, &state{soc: 1, tHead: 25}, regs)
+	if want := 0.75 * 0.04 * op.iLed * op.iLed; math.Abs(op.pBody-want) > 1e-9 || op.pBody >= op.pIn-op.pLed {
+		t.Errorf("body gets %g W of %g W, want %g W", op.pBody, op.pIn-op.pLed, want)
+	}
+	rise := func(share float64) (driver, body float64) {
+		fet.RBodyShare = share
+		s := state{soc: 1, tHead: 25, tDriver: 25, tBody: 25, ambient: 25}
+		s.advance(cfg, operate(cfg, &s, regs), 0.01)
+		return s.tDriver - 25, s.tBody - 25
+	}
+	d0, b0 := rise(0)
+	d1, b1 := rise(1)
+	th := cfg.Light.Thermal
+	if b0 != 0 || math.Abs((d0-d1)*th.CDriverJPerK-b1**th.CBodyJPerK) > 1e-6 || b1 <= 0 {
+		t.Errorf("heat moved from the driver (%g K) does not equal the body's (%g K)", d0-d1, b1)
 	}
 	if fet.MaxA = 1; fet.onCurrent(cfg, 1, 0) != 1 {
 		t.Error("max_a does not limit the current")

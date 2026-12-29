@@ -79,18 +79,21 @@ type Boost struct {
 // which that current rises after the FET opens (inductance of the loop, slow gate),
 // as a share of the PWM period; at full duty the FET stays open and nothing is lost.
 // With ROhm, the resistance between cell and LEDs (FET, wires, springs), the current
-// while on follows from the cell's voltage, and MaxA only limits it.
+// while on follows from the cell's voltage, and MaxA only limits it. RBodyShare is
+// the part of ROhm outside the driver board (springs, wires, contacts of the tube):
+// its heat goes to the body.
 type PWMChannel struct {
-	Name      string  `toml:"name" json:"name"`
-	DutyCh    string  `toml:"duty_ch" json:"duty_ch"`
-	FullScale float64 `toml:"full_scale" json:"full_scale"`
-	TopCh     string  `toml:"top_ch" json:"top_ch,omitempty"`
-	MaxA      float64 `toml:"max_a" json:"max_a"`
-	LEDs      int     `toml:"leds" json:"leds"`
-	Switched  bool    `toml:"switched" json:"switched,omitempty"`
-	RiseShare float64 `toml:"rise_share" json:"rise_share,omitempty"`
-	ROhm      float64 `toml:"r_ohm" json:"r_ohm,omitempty"`
-	Enable    Pin     `toml:"enable" json:"enable"`
+	Name       string  `toml:"name" json:"name"`
+	DutyCh     string  `toml:"duty_ch" json:"duty_ch"`
+	FullScale  float64 `toml:"full_scale" json:"full_scale"`
+	TopCh      string  `toml:"top_ch" json:"top_ch,omitempty"`
+	MaxA       float64 `toml:"max_a" json:"max_a"`
+	LEDs       int     `toml:"leds" json:"leds"`
+	Switched   bool    `toml:"switched" json:"switched,omitempty"`
+	RiseShare  float64 `toml:"rise_share" json:"rise_share,omitempty"`
+	ROhm       float64 `toml:"r_ohm" json:"r_ohm,omitempty"`
+	RBodyShare float64 `toml:"r_body_share" json:"r_body_share,omitempty"`
+	Enable     Pin     `toml:"enable" json:"enable"`
 }
 
 // LEDRef names the LED model, how many LEDs are in series, and how many

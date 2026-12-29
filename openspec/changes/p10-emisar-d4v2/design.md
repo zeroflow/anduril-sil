@@ -169,28 +169,29 @@ in the measurement while the bench holds it. **Alternative:** a FET channel with
 resistance. It needs current at two cell voltages, so it waits for the measurement
 (decision Q5).
 
-**Provisional fit of 2026-12-29.** The table above holds the start values; the light model
-now has these. A first fit was wrong: 2C from off is the ceiling (level 130), not turbo, so
-run 1 had the wrong level. It gave 15.5 A; the clamp meter then measured 12.6 to 13 A.
+**Provisional fit of 2026-12-29, third version.** The table above holds the start values; the
+light model now has these. The first fit took level 130 for turbo. The second was fitted to level 130
+only, and its frozen prediction for turbo failed (light 13.5 points rms, an undershoot it did not have).
 
-| Value | Start | Now | From |
-|---|---|---|---|
-| FET | 17 A steady | `switched`, `r_ohm` 0.038, 12.8 A at 4.1 V, 13.5 A full | clamp meter |
-| Rise of the current | none | `rise_share` 0.04 | light of the steps and 7 A at level 130 |
-| Head, driver | 32, 10 J/K | 20.4, 8.4 J/K | fit to run 1 |
-| Head to driver, driver to air | 2.5, 0.18 W/K | 0.358, 0.132 W/K | fit to run 1 |
-| Tube and cell | none | 75.2 J/K, 0.164 W/K to the head | fit and weight |
-| Mass | 58 or 75 g published | 78 g, cell 47 g | weighed |
+| Value | Start | Now |
+|---|---|---|
+| FET | 17 A steady | `switched`, `r_ohm` 0.032, `rise_share` 0.04, `r_body_share` 0.75 |
+| Head, driver | 32, 10 J/K | 19, 4.1 J/K |
+| Head to driver, driver to air | 2.5, 0.18 W/K | 0.25, 0.073 W/K |
+| Tube and cell | none | 90 J/K, 0.31 W/K to the head |
+| Mass | 58 or 75 g published | 78 g, cell 47 g, weighed |
 
-- **Q5, the FET needs a resistance.** Cell and LEDs alone would give 22.9 A, and 12.8 A was
-  measured on a cell that was not full. A constant current could not predict a full
-  cell. It replaces `max_a` and adds no free value.
-- **The contradiction between the recordings is gone.** The 12 s of turbo and the warm
-  steps are a check: one set of values gives the heating in both to about 15 %, head
-  1.8 °C rms. The bench steps down about 4 s too early in both, and in turbo alone it is no
-  better than the start values.
+- **Cause of early step-down and missing undershoot:** the model heated the board of the sensor
+  with all losses between cell and LEDs. `r_body_share` moves the part of springs, wires and
+  contacts to the body. It is one more fitted value, with a physical reason; without it no set
+  fits (tests in `docs/hardware-checks/d4v2.md`). Other lights do not use it.
+- **Not needed:** a second delay before the sensor, or more ways for heat to the air.
+- **Q5, the FET has a resistance,** but its value is not measured: clamp readings exist only
+  without the tailcap. It is fitted within 28 to 50 mΩ and hardly determined.
+- **One set of values for all three recordings:** light 1.6 to 3.1 points rms, head 0.8 to 1.4 °C.
+  Old and new place of the measurement do not agree fully; the model has no factor for that.
 - **`sensor_offset`** is a value of one light and part of its scenarios, not of the model.
-- **The prediction for the next run is frozen** in `docs/hardware-checks/d4v2.md`.
+- **The prediction for run 3 is frozen** in `docs/hardware-checks/d4v2.md`, with limits that refute it.
 
 ### D6: Suite
 
