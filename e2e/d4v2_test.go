@@ -106,8 +106,8 @@ func TestD4V2EEPROM(t *testing.T) {
 
 func TestD4V2Noise(t *testing.T) { inBothOf(t, d4v2, d4KNoise) }
 
-// "Same readings on the D4v2".
-func TestD4V2Readings(t *testing.T) { sameReadings(t, d4v2) }
+// "Same readings on the D4v2": within 0.02 V of the input.
+func TestD4V2Readings(t *testing.T) { sameReadings(t, d4v2, 0.02) }
 
 // "Outputs of the D4v2": at every level the smooth ramp stays on, the registers hold
 // what the ramp tables say; and "Dithered outputs stay hidden".

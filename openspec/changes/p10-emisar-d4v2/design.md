@@ -225,7 +225,9 @@ runs one of the two releases above, it need not be flashed at all.
 | **Part A** | **about 1,000** |
 | Measured scenarios, test, fit, documentation | **about 350** |
 
-Scenarios add about 350 lines and goldens 5,000 to 7,000 (D4K: 6,900).
+Scenarios add about 350 lines and goldens 5,000 to 7,000 (D4K: 6,900). Actual, without
+this change's own files: 1,370 lines added including about 280 of scenarios and 140 of
+scenarios for the real light; goldens 4,228 (trial recording).
 
 CI, estimated from the run of 2026-12-28 (D4K: suite 188 s, comparison 84 s) and the
 local times, with an allowance for the replays: suite about 2.5 min and comparison about 1.5 min, both as

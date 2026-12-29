@@ -486,11 +486,12 @@ func TestD4STicks(t *testing.T) {
 	})
 }
 
-// "Same readings on the D4S": within 0.05 V of the input, and within 1 C of
-// each other.
-func TestD4SReadings(t *testing.T) { sameReadings(t, d4s) }
+// "Same readings on the D4S": within 0.05 V of the input.
+func TestD4SReadings(t *testing.T) { sameReadings(t, d4s, 0.05) }
 
-func sameReadings(t *testing.T, light string) {
+// sameReadings: voltages within tol of the input and equal in both emulators,
+// temperatures within 1 C of each other.
+func sameReadings(t *testing.T, light string, tol float64) {
 	var all [][]float64
 	inBothOf(t, light, func(t *testing.T, fw string) {
 		var got []float64
@@ -498,7 +499,7 @@ func sameReadings(t *testing.T, light string) {
 			sc := presses(4000, 0)
 			sc.Initial[0].V = v
 			got = append(got, exe(t, fw, sc, scenario.Options{}).state(4000 * ms)["dbg.voltage"]/50)
-			if math.Abs(got[len(got)-1]-v) > 0.05 {
+			if math.Abs(got[len(got)-1]-v) > tol+1e-9 {
 				t.Errorf("%.2f V reads %.2f V", v, got[len(got)-1])
 			}
 		}
