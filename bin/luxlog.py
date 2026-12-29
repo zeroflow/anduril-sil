@@ -335,9 +335,14 @@ def steps(g, floor):
 
 
 def lit(rows):
-    """The values above the dark value of the first 2 s, and that value."""
+    """The values above the dark value, and that value.
+
+    The light is off during the first 2 s, but the room can still be lit then:
+    if it is darker for 2 s later on, that counts.
+    """
     g = grid(rows)
-    dark = statistics.median(v for _, v in g[:8])  # light still off
+    dark = statistics.median(v for _, v in g[:8])
+    dark = min([dark] + [max(v for _, v in g[i:i + 8]) for i in range(len(g) - 7)])
     return [(t, max(v - dark, 0)) for t, v in g], dark
 
 
