@@ -693,7 +693,9 @@ read when an instance starts: a new cell is one new file, no rebuild.
 accepts (`battery_incompatible` otherwise). A scenario file takes the same
 choice as an optional block, `"plant": {"battery": "nimh-aa", "soc": 0.5,
 "ambient": 25}`; it then may not set `vbat` or `temp` but may change
-`ambient`, and without it `asil run` behaves as before.
+`ambient`, and without it `asil run` behaves as before. `sensor_offset` (C, -10
+to 10, default 0) in the block is for comparisons with one real light: the
+error of its temperature sensor, added to `temp` but not to `plant.t_driver`.
 
 Limits of the model:
 

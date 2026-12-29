@@ -30,6 +30,7 @@ const (
 const (
 	MinSOC, MaxSOC         = 0.0, 1.0
 	MinAmbient, MaxAmbient = -40.0, 60.0
+	MaxSensorOffset        = 10.0 // either way, C
 	DefaultSOC             = 1.0
 	DefaultAmbient         = 25.0
 )
@@ -323,6 +324,7 @@ func (c *checker) linearPWM(m *Light) {
 	if len(m.Channels) == 0 {
 		c.fail("channels", "missing")
 	}
+	switched := false
 	for i, ch := range m.Channels {
 		p := fmt.Sprintf("channels[%d]", i)
 		c.str(p+".name", ch.Name)
@@ -335,6 +337,10 @@ func (c *checker) linearPWM(m *Light) {
 		if ch.LEDs < 1 {
 			c.fail(p+".leds", "must be at least 1, got %d", ch.LEDs)
 		}
+		if ch.Switched && switched {
+			c.fail(p+".switched", "only one channel can be switched")
+		}
+		switched = switched || ch.Switched
 		c.pin(p+".enable", ch.Enable)
 	}
 	if m.LED.Series != 1 {
@@ -453,6 +459,9 @@ type Choice struct {
 	Battery string
 	SOC     float64
 	Ambient float64
+	// SensorOffset is the error of the MCU's temperature sensor in one light,
+	// known from its own readout; 0 is an exact sensor.
+	SensorOffset float64
 }
 
 // CheckRanges answers value_out_of_range for the state of charge or the
@@ -465,6 +474,10 @@ func (ch Choice) CheckRanges() error {
 	if !finite(ch.Ambient) || ch.Ambient < MinAmbient || ch.Ambient > MaxAmbient {
 		return apperr.Failed("value_out_of_range", fmt.Sprintf("ambient=%g is out of range (%g to %g)", ch.Ambient, MinAmbient, MaxAmbient),
 			map[string]any{"ch": "ambient", "v": ch.Ambient, "min": MinAmbient, "max": MaxAmbient})
+	}
+	if !finite(ch.SensorOffset) || math.Abs(ch.SensorOffset) > MaxSensorOffset {
+		return apperr.Failed("value_out_of_range", fmt.Sprintf("sensor_offset=%g is out of range (%g to %g)", ch.SensorOffset, -MaxSensorOffset, MaxSensorOffset),
+			map[string]any{"ch": "sensor_offset", "v": ch.SensorOffset, "min": -MaxSensorOffset, "max": MaxSensorOffset})
 	}
 	return nil
 }
@@ -497,7 +510,7 @@ func (l Library) Resolve(target string, ch Choice) (cfg *Config, found bool, err
 			fmt.Sprintf("battery %s is a %s cell; light %s takes %s", bat.ID, bat.FormFactor, light.ID, strings.Join(light.Battery.FormFactors, ", ")),
 			map[string]any{"battery": bat.ID, "form_factor": bat.FormFactor, "light": light.ID, "accepted": light.Battery.FormFactors})
 	}
-	return &Config{Light: light, LED: led, Battery: bat, SOC: ch.SOC, Ambient: ch.Ambient}, true, nil
+	return &Config{Light: light, LED: led, Battery: bat, SOC: ch.SOC, Ambient: ch.Ambient, SensorOffset: ch.SensorOffset}, true, nil
 }
 
 // NoLightModel is the no_light_model error for target.

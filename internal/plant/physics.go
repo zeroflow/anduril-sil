@@ -4,6 +4,7 @@ package plant
 
 import (
 	"math"
+	"slices"
 	"strconv"
 )
 
@@ -42,8 +43,11 @@ func Commanded(l *Light, regs map[string]float64) float64 {
 	return 0
 }
 
-// commanded is the current in A that one linear channel regulates to.
-func (c *PWMChannel) commanded(regs map[string]float64) float64 {
+// commanded is the mean current in A that one linear channel regulates to.
+func (c *PWMChannel) commanded(regs map[string]float64) float64 { return c.MaxA * c.duty(regs) }
+
+// duty is the duty of a linear channel, 0 while it is not enabled.
+func (c *PWMChannel) duty(regs map[string]float64) float64 {
 	if !c.Enable.holds(regs[c.Enable.Ch]) {
 		return 0
 	}
@@ -51,7 +55,7 @@ func (c *PWMChannel) commanded(regs map[string]float64) float64 {
 	if v := regs[c.TopCh]; c.TopCh != "" && v > 0 {
 		top = v
 	}
-	return c.MaxA * math.Min(1, math.Max(0, regs[c.DutyCh]/top))
+	return math.Min(1, math.Max(0, regs[c.DutyCh]/top))
 }
 
 // vf is the forward voltage of one LED at current i (A).
@@ -166,9 +170,40 @@ func operateCold(c *Config, soc, vrc float64, regs map[string]float64) operating
 		for i := range cmd {
 			cmd[i] = c.Light.Channels[i].commanded(regs)
 		}
+		for i := range c.Light.Channels {
+			if ch := &c.Light.Channels[i]; ch.Switched {
+				return solveSwitched(c, soc, vrc, cmd, i, ch.duty(regs))
+			}
+		}
 		return solveLinear(c, soc, vrc, cmd)
 	}
 	return solve(c, soc, vrc, Commanded(&c.Light, regs))
+}
+
+// solveSwitched is the mean of two operating points: channel k on at its MaxA for
+// the share duty of the time, and off for the rest. The PWM is far faster than
+// the cell's RC pair and the heat.
+func solveSwitched(c *Config, soc, vrc float64, cmd []float64, k int, duty float64) operating {
+	at := func(i float64) operating {
+		is := slices.Clone(cmd)
+		is[k] = i
+		return solveLinear(c, soc, vrc, is)
+	}
+	switch duty {
+	case 0:
+		return at(0)
+	case 1:
+		return at(c.Light.Channels[k].MaxA)
+	}
+	on, off := at(c.Light.Channels[k].MaxA), at(0)
+	mean := func(a, b float64) float64 { return duty*a + (1-duty)*b }
+	return operating{
+		iCmd: mean(on.iCmd, off.iCmd), iLed: mean(on.iLed, off.iLed),
+		iBat: mean(on.iBat, off.iBat), vbat: mean(on.vbat, off.vbat),
+		pIn: mean(on.pIn, off.pIn), pLed: mean(on.pLed, off.pLed),
+		lumens:  mean(on.lumens, off.lumens),
+		limited: on.limited || off.limited, uvlo: on.uvlo || off.uvlo,
+	}
 }
 
 // solveLinear finds the operating point of a linear driver for the commanded

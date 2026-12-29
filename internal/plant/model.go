@@ -71,6 +71,11 @@ type Boost struct {
 // while its enable pin holds, and the LEDs it feeds in parallel. TopCh names
 // the timer register that holds the period, for firmware that changes it: the
 // duty is then relative to that value, and to FullScale until it is known.
+//
+// Switched is for a FET without a regulator: MaxA flows while it is on, and the
+// duty is the share of time it is on. The LEDs then work at MaxA or at what the
+// other channels give, not at the mean current, which matters because their light
+// does not grow in proportion to the current.
 type PWMChannel struct {
 	Name      string  `toml:"name" json:"name"`
 	DutyCh    string  `toml:"duty_ch" json:"duty_ch"`
@@ -78,6 +83,7 @@ type PWMChannel struct {
 	TopCh     string  `toml:"top_ch" json:"top_ch,omitempty"`
 	MaxA      float64 `toml:"max_a" json:"max_a"`
 	LEDs      int     `toml:"leds" json:"leds"`
+	Switched  bool    `toml:"switched" json:"switched,omitempty"`
 	Enable    Pin     `toml:"enable" json:"enable"`
 }
 
@@ -264,6 +270,8 @@ type Config struct {
 	Battery Battery `json:"battery"`
 	SOC     float64 `json:"soc"`
 	Ambient float64 `json:"ambient"`
+	// SensorOffset is the error of the MCU's temperature sensor in this very light, C.
+	SensorOffset float64 `json:"sensor_offset,omitempty"`
 }
 
 // interp is piecewise-linear interpolation of ys over the increasing axis

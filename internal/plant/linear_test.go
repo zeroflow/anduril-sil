@@ -155,8 +155,10 @@ func TestDriverKindParameters(t *testing.T) {
 		"linear, no channel": {strings.Replace(linearLight, channel, "", 1), "channels"},
 		"no LEDs":            {strings.Replace(linearLight, "leds = 1", "leds = 0", 1), "channels[0].leds"},
 		"period is the duty": {strings.Replace(linearLight, "leds = 1", "leds = 1\ntop_ch = \"pwm.a\"", 1), "channels[0].top_ch"},
-		"boost, no boost":    {strings.Replace(testLight, boost, "", 1), "boost.efficiency"},
-		"boost, channels":    {testLight + channel, "channels"},
+		"two switched": {strings.Replace(linearLight, channel, strings.Replace(channel, "leds = 1", "leds = 1\nswitched = true", 1)+
+			strings.Replace(channel, "leds = 1", "leds = 1\nswitched = true", 1), 1), "channels[1].switched"},
+		"boost, no boost": {strings.Replace(testLight, boost, "", 1), "boost.efficiency"},
+		"boost, channels": {testLight + channel, "channels"},
 	} {
 		_, _, err := testRepo(t, map[string]string{file: c.text}).Light("x")
 		d := apperr.AsError(err).Detail
@@ -216,5 +218,52 @@ func TestD4V2Ramp(t *testing.T) {
 	}
 	if regs["reg.icr1"] = 40; seven.commanded(regs) != 0.35 {
 		t.Errorf("51 of 40: %g A, want full duty", seven.commanded(regs))
+	}
+}
+
+// plant-model "Part duty of the FET": light, current and power are the time shares
+// of the FET being on and off, so the light is nearly proportional to the duty.
+func TestD4V2Switched(t *testing.T) {
+	cfg, found, err := Library{Root: fwtest.RepoRoot(t)}.Resolve("hank/emisar-d4v2", Choice{SOC: 1, Ambient: 25})
+	if err != nil || !found {
+		t.Fatalf("D4v2 plant: %v, %v", found, err)
+	}
+	at := func(fet float64) operating {
+		return operate(cfg, &state{soc: 1, tHead: 25}, map[string]float64{"reg.ocr1a": 255, "reg.ocr1b": fet, "reg.icr1": 255, "reg.ddrb": 1 << 3, "reg.ddra": 1 << 6})
+	}
+	off, on, part := at(0), at(255), at(51)
+	for name, v := range map[string][3]float64{
+		"iLed": {off.iLed, on.iLed, part.iLed}, "iBat": {off.iBat, on.iBat, part.iBat}, "vbat": {off.vbat, on.vbat, part.vbat},
+		"pIn": {off.pIn, on.pIn, part.pIn}, "pLed": {off.pLed, on.pLed, part.pLed}, "lumens": {off.lumens, on.lumens, part.lumens},
+	} {
+		if want := 0.8*v[0] + 0.2*v[1]; math.Abs(v[2]-want) > 1e-9 {
+			t.Errorf("%s at a fifth of the duty: %g, want %g", name, v[2], want)
+		}
+	}
+	// the same mean current without the switching gives clearly more light
+	fet := &cfg.Light.Channels[1]
+	fet.Switched = false
+	if steady := at(51); steady.lumens < 1.2*part.lumens {
+		t.Errorf("steady current gives %g lm, switched %g lm: want at least 20 %% more", steady.lumens, part.lumens)
+	}
+}
+
+// plant-model "Sensor error of one light": only what the firmware reads moves.
+func TestSensorOffset(t *testing.T) {
+	lib := Library{Root: fwtest.RepoRoot(t)}
+	cfg, _, err := lib.Resolve("hank/emisar-d4v2", Choice{SOC: 1, Ambient: 25, SensorOffset: -4.4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]float64{}
+	inputs, debug := New(cfg).Boot()
+	for _, v := range append(inputs, debug...) {
+		got[v.Ch] = v.V
+	}
+	if got[ChTemp] != 20.6 || got[ChTDriver] != 25 {
+		t.Errorf("temp %g, driver %g: want 20.6 and 25", got[ChTemp], got[ChTDriver])
+	}
+	if _, _, err := lib.Resolve("hank/emisar-d4v2", Choice{SOC: 1, Ambient: 25, SensorOffset: 11}); code(err) != "value_out_of_range" {
+		t.Errorf("offset 11: %v, want value_out_of_range", err)
 	}
 }

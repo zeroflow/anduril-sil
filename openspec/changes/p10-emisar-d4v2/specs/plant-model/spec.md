@@ -19,6 +19,36 @@ that name SHALL behave as before.
 - **WHEN** the plant scenarios of the D4K, the D4S, the D3AA and the X4 Stellar run after this change
 - **THEN** their traces are byte-identical to those before
 
+### Requirement: Switched channel
+
+A linear PWM channel SHALL be able to be marked as switched: its maximum current
+flows while it is on, and the duty is the share of time it is on. LED current, light,
+power and battery current and voltage SHALL then be the time means of the two states.
+At most one channel of a light SHALL be switched. Channels without the mark SHALL
+behave as before.
+
+#### Scenario: Part duty of the FET
+
+- **WHEN** the D4v2's FET runs at a fifth of its duty with the 7135 fully on
+- **THEN** light, power and currents are 80 % of the values with the FET off plus 20 % of those with it on
+
+#### Scenario: Two switched channels
+
+- **WHEN** a light model marks two channels as switched
+- **THEN** it fails with `invalid_model`, naming the second one
+
+### Requirement: Sensor error of one light
+
+The plant block of a scenario SHALL accept `sensor_offset` (-10 to 10 °C, default 0),
+the error of the temperature sensor of one real light. It SHALL be added to the
+temperature that the firmware reads, and to nothing else. A value out of range SHALL
+fail with `value_out_of_range`.
+
+#### Scenario: Sensor error of one light
+
+- **WHEN** the D4v2 plant starts at 25 °C with an offset of -4.4 °C
+- **THEN** `temp` is 20.6 and `plant.t_driver` is 25
+
 ### Requirement: Protections act on the D4v2 plant
 
 With the plant, the D4v2 firmware's own protections SHALL work: an empty cell lowers
