@@ -294,7 +294,7 @@ static void adc_inputs(void)
 {
     double n = host_opt.adc_noise > 0 ? host_opt.adc_noise * host_noise_gauss24() / 16777216.0 : 0;
     analog a = mcu->inputs({in_vbat, in_temp, n});
-    const char *battery = mcu->adc_pins.empty() ? mcu->battery : mcu->adc_pins[board.vbat_adc];
+    const char *battery = board.by_vcc ? nullptr : mcu->adc_pins.empty() ? mcu->battery : mcu->adc_pins[board.vbat_adc];
     if (!battery) {
         VREF::getset_t g = {VREF::Source_VCC, 0, a.vcc};
         ctlreq_data_t d = {}; d.data = &g;
@@ -437,7 +437,7 @@ static void usage(void)
             "  --wall-limit S   wall seconds without progress in sim time, and to connect (default 60, 0 = off)\n"
             "  --adc-noise SIGMA  gaussian noise on every ADC result, sigma in ADC steps (default 0 = off)\n"
             "  --seed N         seed of the noise generator (default 0)\n"
-            "  --raw-pwm        also report the dithered PWM registers (reg.ocr*, attiny1634 only)\n"
+            "  --raw-pwm        also report the PWM registers that an interrupt dithers (reg.ocr*, attiny1634 only)\n"
             "  --isr-cycles     also report the length of the ADC interrupt (dbg.adc_isr_cycles)\n");
 }
 #define BAD(...) do { usage(); host_run_end(HOST_END_ERROR, __VA_ARGS__); } while (0)
@@ -481,7 +481,6 @@ extern "C" void yb_args(int argc, char **argv)
         }
     }
     if (!host_opt.bus_path) BAD("--bus is required");
-    while (!raw_pwm && outputs[n_outputs - 1].raw) n_outputs--;
 }
 
 extern "C" void yb_run(void *device, const char *elf, const char *nm)
@@ -496,8 +495,11 @@ extern "C" void yb_run(void *device, const char *elf, const char *nm)
         board.button[0] = 'P';
         if (!strcmp(board.pwm, "-")) board.pwm[0] = 0;
         bool by_vcc = !strncmp(bat, "vcc-", 4);
+        board.by_vcc = by_vcc;
+        /* PWM registers that no interrupt dithers are the outputs themselves */
+        while (*board.pwm && !raw_pwm && outputs[n_outputs - 1].raw) n_outputs--;
         if (by_vcc) board.drop = strtod(bat + 4, &end); else board.vbat_adc = strtoul(bat, &end, 10);
-        if (*end || by_vcc != mcu->adc_pins.empty()) host_run_end(HOST_END_ERROR, "the %s cannot measure the battery by %s here", mcu->name, bat);
+        if (*end || (!by_vcc && mcu->adc_pins.empty())) host_run_end(HOST_END_ERROR, "the %s cannot measure the battery by %s here", mcu->name, bat);
         if (!by_vcc && board.vbat_adc >= mcu->adc_pins.size()) host_run_end(HOST_END_ERROR, "no ADC channel %u on the %s", board.vbat_adc, mcu->name);
     } else if (!host_board_select(BOARD_NAME)) host_run_end(HOST_END_ERROR, "no board %s in boards.def", BOARD_NAME);
     cm = new CycleManager;

@@ -124,11 +124,7 @@ func TestAVRFirstConversion(t *testing.T) {
 func TestAVRPhaseCorrectPWM1(t *testing.T) {
 	inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {
 		r := prog("pwm1", 100, scenario.Options{})
-		n := len(series(r.lines, "reg.porta"))
-		gap(t, n == 0, "pwm1.c: %d overflow interrupts of timer 1", n)
-		if n > 0 {
-			overflowEvery(t, r, "pwm1.c")
-		}
+		overflowEvery(t, r, "pwm1.c")
 	})
 }
 

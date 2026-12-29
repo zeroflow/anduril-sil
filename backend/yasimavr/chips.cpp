@@ -38,24 +38,28 @@ static analog dd_inputs(const board_inputs &in)
  * with 1024 / 1.1 V and rounds, so aim at the wanted code itself. */
 #define TINY1634_VCC 3.0
 board_line board;
-static analog tiny1634_inputs(const board_inputs &in)
+static double classic_code(double c, double noise)
 {
-    auto code = [&](double c) { c = std::floor(c + in.noise); return c < 0 ? 0 : c > 1023 ? 1023 : c; };
-    double vbat = code(in.vbat / board.divider * board.slope / 1.1);
-    double temp = code(in.temp + 273.15);
-    return {TINY1634_VCC, vbat * 1.1 / 1024, 25 + (temp * 1.1 / 1024 - 0.32227) / 0.0010742};
+    c = std::floor(c + noise);
+    return c < 0 ? 0 : c > 1023 ? 1023 : c;
 }
 
-/* ---------------------------------------------------------------- attiny85
- * The codes of the simavr backend: the bandgap against the supply, which is
- * the battery less the diode's drop. A conversion takes one sample. */
-static analog tiny85_inputs(const board_inputs &in)
+/* The 1.1 V reference against the supply, on both chips: the supply that gives the
+ * wanted code. A conversion takes one sample. */
+static analog supply_inputs(const board_inputs &in)
 {
-    auto code = [&](double c) { c = std::floor(c + in.noise); return c < 0 ? 0 : c > 1023 ? 1023 : c; };
-    double vcc = in.vbat - board.drop;
-    double vbat = code(1.1 * 1024 / (vcc > 0.1 ? vcc : 0.1));
-    double temp = code(in.temp + 273.15);
+    double vcc = (in.vbat - board.drop) * 1024 / board.slope;
+    double vbat = classic_code(1.1 * 1024 / (vcc > 0.1 ? vcc : 0.1), in.noise);
+    double temp = classic_code(in.temp + 273.15, in.noise);
     return {1.1 * 1024 / (vbat > 1 ? vbat : 1), 0, 25 + (temp * 1.1 / 1024 - 0.32227) / 0.0010742};
+}
+
+static analog tiny1634_inputs(const board_inputs &in)
+{
+    if (board.by_vcc) return supply_inputs(in);
+    double vbat = classic_code(in.vbat / board.divider * board.slope / 1.1, in.noise);
+    double temp = classic_code(in.temp + 273.15, in.noise);
+    return {TINY1634_VCC, vbat * 1.1 / 1024, 25 + (temp * 1.1 / 1024 - 0.32227) / 0.0010742};
 }
 
 /* ---------------------------------------------------------------- table */
@@ -148,7 +152,7 @@ static const chip chips[] = {
                     {0x59, 0x64, 1, "TIMSK (timer 1)"}, {0x27, 0x10, 1, "ADMUX (2.56 V reference)"},
                     {0x23, 0x07, 1, "ADCSRB (trigger source)"}, {0x55, 0x40, 1, "MCUCR (PUD)"}},
         .noise_per_sample = false,
-        .inputs = tiny85_inputs,
+        .inputs = supply_inputs,
     },
 };
 

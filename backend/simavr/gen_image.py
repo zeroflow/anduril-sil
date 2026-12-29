@@ -67,7 +67,7 @@ def main():
     out += [f'{{0x{a:x}, "{n}"}},' for a, n in sorted(names.items())]
     state = -1 if test else need("current_state")
     out += ["{0}};", f"const unsigned image_n_states = {len(names)};", f"const int image_state_addr = {state};",
-            f"const struct image_board image_board = {{ {clock}, '{switch[0]}', {switch[1:]}, {vbat}, {divider}, {slope}, {drop} }};"]
+            f"const struct image_board image_board = {{ {clock}, '{switch[0]}', {switch[1:]}, {vbat}, {divider}, {slope}, {drop}, {int(pwm != '-')} }};"]
     print("\n".join(out))
 
 

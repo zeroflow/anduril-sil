@@ -30,6 +30,14 @@ avr() {
     fi
 }
 
+# test_board TARGET HERE BOARD: the light whose wiring TARGET has. A test program
+# names one with "board: LIGHT" in its comment, else it is BOARD.
+test_board() {
+    local b=""
+    [ "${1#test/}" = "$1" ] || b="$(sed -n 's/.*board: \([^ ]*\).*/\1/p' "$2/test/${1#test/}.c" 2>/dev/null | head -1)"
+    echo "${b:-$3}"
+}
+
 avr_image() {
     local target="$1" here="$2" mcu="$3" f_cpu="$4" extra="${5:-}" t pack dfp=""
     local extract="avr-objcopy -O binary -R .eeprom -R .fuse avr.elf avr.bin
