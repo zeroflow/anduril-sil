@@ -1,0 +1,83 @@
+# SiL suite of the Emisar D4v2 with the FET+1 driver (Anduril model 0113). The
+# firmware is the AVR image in an emulator: yasimavr by default (goldens), or
+# simavr. The scenarios are the D4K's, with every press at least 4 ms from a
+# watchdog tick of the firmware. Tolerances as there, without a level_settle_us:
+# here level and PWM disagree for at most 10 us. The button LED is in the traces
+# (reg.ddra, reg.porta, reg.puea, bit 1); no check decodes it.
+target = "hank/emisar-d4v2"
+golden_tolerance_ms = 5
+settle_us = 200
+
+[[scenario]]
+name = "boot"
+golden = false
+
+[[scenario]]
+name = "on-off"
+golden = false
+
+[[scenario]]
+name = "ramp-hold"
+golden = false
+
+# 10H leaves the Simple UI, 6C while on switches to the stepped ramp (levels
+# 20 to 130 in 7 steps), then hold from off.
+[[scenario]]
+name = "ramp-stepped"
+golden = false
+
+[[scenario]]
+name = "turbo-2c"
+golden = false
+
+# From the Advanced UI (10H first), as on the D4K.
+[[scenario]]
+name = "battcheck-3c"
+golden = false
+
+[[scenario]]
+name = "lockout-4c"
+golden = false
+
+[[scenario]]
+name = "aux-config-7c"
+golden = false
+
+# Lockout while vbat steps from 4.0 to 3.6 to 3.2 V.
+[[scenario]]
+name = "sleep-voltage"
+sleep_voltage = true
+
+# Lockout with 20 mV seeded gaussian jitter around the green/cyan switching
+# voltage, the D4K's scenario.
+[[scenario]]
+name = "aux-chatter"
+chatter = true
+
+[[scenario]]
+name = "plant-lvp"
+
+# Turbo from a full cell at 35 C, so that the light gets hot enough for a check:
+# the plant's values are mostly estimates (plant/lights/emisar-d4v2.toml). On the
+# lock commit the MCU peaks at 47.7 C at 31 s, 2.7 C above the limit, and is at
+# 40.4 C, 4.6 C below it, at 480 s.
+[[scenario]]
+name = "plant-thermal"
+thermal = { max_c = 45, by_ms = 480000 }
+
+[escape]
+default = "1C"
+states = { lockout_state = "4C" }
+
+# Goldens are kept for one emulator; `asil compare` checks the two.
+[simavr]
+settle_us = 200
+goldens = false
+
+[compare]
+tolerance_ms = 5
+awake_percent = 1
+carry_ms = 1000
+# As on the D4K. Up to 257 us pass between the first PWM register of a level and
+# dbg.level, while the firmware waits for timer 1 or an interrupt comes in between.
+short_us = 400

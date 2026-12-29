@@ -1,0 +1,9 @@
+# The aux colour chatter canary (see aux-chatter-canary.toml) on the D4v2: the same
+# shared UI code, with the battery measured by the supply voltage.
+target = "hank/emisar-d4v2"
+scenario = "aux-chatter"
+invariant = "aux_chatter"
+patch = "aux-hysteresis-048f504.patch"
+direction = "forward"
+bug = "lock"
+reference = "spike/aux-voltage-chatter/FINDINGS.md; fork commit 048f504 (branch fix-aux-voltage-hysteresis)"

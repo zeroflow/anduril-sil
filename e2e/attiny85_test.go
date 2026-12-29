@@ -488,9 +488,11 @@ func TestD4STicks(t *testing.T) {
 
 // "Same readings on the D4S": within 0.05 V of the input, and within 1 C of
 // each other.
-func TestD4SReadings(t *testing.T) {
+func TestD4SReadings(t *testing.T) { sameReadings(t, d4s) }
+
+func sameReadings(t *testing.T, light string) {
 	var all [][]float64
-	inBothOf(t, d4s, func(t *testing.T, fw string) {
+	inBothOf(t, light, func(t *testing.T, fw string) {
 		var got []float64
 		for _, v := range []float64{2.8, 2.9, 3.3, 3.7, 4.2} {
 			sc := presses(4000, 0)

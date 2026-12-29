@@ -3,10 +3,17 @@
 package e2e
 
 import (
+	"math"
+	"os"
+	"path/filepath"
+	"regexp"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/zeroflow/anduril-sil/internal/fwtest"
+	"github.com/zeroflow/anduril-sil/internal/plant"
 	"github.com/zeroflow/anduril-sil/internal/scenario"
 )
 
@@ -76,4 +83,127 @@ func TestAVRTimer1Top(t *testing.T) {
 			}
 		}
 	})
+}
+
+// The unmodified image, model 0113, the same in both emulators.
+func TestD4V2Image(t *testing.T) {
+	emulatedImage(t, d4v2)
+	log, _ := os.ReadFile(filepath.Join(filepath.Dir(fwtest.Firmware(t, d4v2, false)), "avr-build.log"))
+	if !strings.Contains(string(log), "anduril 0113.") {
+		t.Errorf("the build is not model 0113:\n%s", log)
+	}
+}
+
+func TestD4V2Click(t *testing.T) {
+	inBothOf(t, d4v2, func(t *testing.T, fw string) { emulatedClick(t, fw, "reg.ocr1a", "") })
+}
+
+func TestD4V2Instance(t *testing.T) { emulatedInstance(t, d4v2, "reg.ocr1a") }
+
+func TestD4V2EEPROM(t *testing.T) {
+	inBothOf(t, d4v2, func(t *testing.T, fw string) { emulatedEEPROM(t, fw, 256) })
+}
+
+func TestD4V2Noise(t *testing.T) { inBothOf(t, d4v2, d4KNoise) }
+
+// "Same readings on the D4v2".
+func TestD4V2Readings(t *testing.T) { sameReadings(t, d4v2) }
+
+// "Outputs of the D4v2": at every level the smooth ramp stays on, the registers hold
+// what the ramp tables say; and "Dithered outputs stay hidden".
+func TestD4V2Outputs(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join(filepath.Dir(fwtest.Firmware(t, d4v2, false)), "src", "hw", d4v2, "anduril.h"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	table := func(name string) (vs []float64) {
+		m := regexp.MustCompile(`#define ` + name + ` +([0-9,]+)`).FindSubmatch(src)
+		if m == nil {
+			t.Fatalf("no table %s", name)
+		}
+		for _, f := range strings.Split(string(m[1]), ",") {
+			v, _ := strconv.ParseFloat(f, 64)
+			vs = append(vs, v)
+		}
+		return vs
+	}
+	regs := map[string][]float64{"reg.ocr1a": table("PWM1_LEVELS"), "reg.ocr1b": table("PWM2_LEVELS"), "reg.icr1": table("PWM_TOPS")}
+	inBothOf(t, d4v2, func(t *testing.T, fw string) {
+		r := exe(t, fw, presses(10000, 1500, advanced(3000)...), scenario.Options{})
+		level := series(r.lines, "dbg.level")
+		seen := map[int]bool{}
+		for i, l := range level[:len(level)-1] {
+			if next := level[i+1].T; l.V > 0 && next-l.T > 10*ms {
+				s := r.state(next - 5*ms) // the next level's registers are written before its dbg.level
+				for ch, vs := range regs {
+					if want := vs[int(l.V)-1]; s[ch] != want {
+						t.Errorf("level %v at %d us: %s is %v, want %v", l.V, l.T, ch, s[ch], want)
+					}
+				}
+				seen[int(l.V)] = true
+			}
+		}
+		if len(seen) < 125 {
+			t.Errorf("only %d levels seen", len(seen))
+		}
+	})
+	inBothOf(t, d4k, func(t *testing.T, fw string) {
+		r := exe(t, fw, presses(4000, 2000, 60), scenario.Options{})
+		for _, l := range r.lines {
+			if strings.HasPrefix(l.Ch, "reg.ocr") {
+				t.Fatalf("the D4K reports %s without --raw-pwm", l.Ch)
+			}
+		}
+	})
+}
+
+// backend-comparison "D4v2 on the lock commit".
+func TestD4V2Compare(t *testing.T) { emulatorsCompare(t, d4v2, 12) }
+
+// 16 bits, in both emulators.
+func TestD4V2Int16Canary(t *testing.T) { int16Canary(t, d4v2, 14820*ms, "simavr", "yasimavr") }
+
+// "Default start on the D4v2", "Regulated range of the D4v2", turbo, "Low voltage on
+// the D4v2". Thermal regulation is checked by the suite (plant-thermal).
+func TestD4V2Plant(t *testing.T) {
+	isolateAsil(t)
+	p := plantOf(Up(t, "a", "--manual", "--target", d4v2))
+	if p["light"] != "emisar-d4v2" || p["battery"] != "sony-vtc6" {
+		t.Errorf("up plant: %v", p)
+	}
+	Down(t, "a")
+
+	advancedUI := [][]string{{"step", "8s"}, {"press", "10H"}, {"step", "3s"}, {"press", "2C"}, {"step", "2s"}}
+	ev := plantRun(t, "b", []string{"--target", d4v2}, cmds(advancedUI, [][]string{{"press", "2C"}, {"step", "2s"}, {"press", "1C"}, {"step", "2s"}, {"press", "1H", "--hold", "2s"}, {"step", "3s"}}))
+	// the LED current while a level lasts: the plant takes a step every 10 ms
+	currents := func(level float64) (is []float64) {
+		now, since := 0.0, int64(0)
+		for _, l := range ev {
+			switch {
+			case l.Ch == "dbg.level":
+				now, since = l.V, l.T
+			case l.Ch == plant.ChILed && now == level && l.T-since < 11*ms:
+				is = append(is, l.V)
+			}
+		}
+		return is
+	}
+	if is := currents(75); len(is) == 0 || math.Abs(is[len(is)-1]-350) > 3.5 {
+		t.Errorf("the 7135 at full duty gives %v mA, want 350", is)
+	}
+	if is := currents(150); len(is) == 0 || is[len(is)-1] > 17000 || is[len(is)-1] < 15000 {
+		t.Errorf("turbo gives %v mA, want 17000 at most, from the FET alone", is)
+	}
+
+	ev = plantRun(t, "c", []string{"--target", d4v2, "--soc", "0.03"}, cmds(advancedUI, [][]string{{"step", "3m"}}))
+	level := series(ev, "dbg.level")
+	seen := map[float64]bool{}
+	for _, l := range level {
+		if l.T > 14*1000*ms {
+			seen[l.V] = true
+		}
+	}
+	if last := level[len(level)-1].V; last != 0 || len(seen) < 5 {
+		t.Errorf("empty cell: %d levels on the way down, ends at %v; want several, 0", len(seen), last)
+	}
 }
