@@ -169,27 +169,28 @@ in the measurement while the bench holds it. **Alternative:** a FET channel with
 resistance. It needs current at two cell voltages, so it waits for the measurement
 (decision Q5).
 
-**Provisional fit of 2026-12-29 (turbo run 1 only).** The table above holds the start
-values; the light model now has these. Decided by the user: run 1 is the reference,
-runs 2 and 3 follow much later. Until then nothing verifies the fit.
+**Provisional fit of 2026-12-29.** The table above holds the start values; the light model
+now has these. A first fit was wrong: 2C from off is the ceiling (level 130), not turbo, so
+run 1 had the wrong level. It gave 15.5 A; the clamp meter then measured 12.6 to 13 A.
 
-| Value | Before | Now |
-|---|---|---|
-| FET channel | 17 A steady | 15.5 A `switched`: flows while the FET is on, duty as share of time |
-| Head, driver | 32, 10 J/K | 33.1, 16.8 J/K |
-| Head to driver, driver to air | 2.5, 0.18 W/K | 1.11, 0.302 W/K |
-| Tube and cell | none | 54.5 J/K, 0.456 W/K to the head |
-| Mass | 58 or 75 g published | 78 g, cell 47 g, weighed |
+| Value | Start | Now | From |
+|---|---|---|---|
+| FET | 17 A steady | `switched`, `r_ohm` 0.038, 12.8 A at 4.1 V, 13.5 A full | clamp meter |
+| Rise of the current | none | `rise_share` 0.04 | light of the steps and 7 A at level 130 |
+| Head, driver | 32, 10 J/K | 20.4, 8.4 J/K | fit to run 1 |
+| Head to driver, driver to air | 2.5, 0.18 W/K | 0.358, 0.132 W/K | fit to run 1 |
+| Tube and cell | none | 75.2 J/K, 0.164 W/K to the head | fit and weight |
+| Mass | 58 or 75 g published | 78 g, cell 47 g | weighed |
 
-- **Switched instead of a resistance (Q5).** Turbo loses 3 % of its light in 15 s, less
-  than the 7 % of Q5, so there is no resistance. At part duty the reason is the LED:
-  its light grows less than its current, so short pulses at full current give less than
-  the same mean current. That is physics of a PWM FET and needs no new number. 2 to 6
-  points remain at levels 93 to 130. A dead time of about 1 us per period would explain
-  part of it; light alone cannot separate it from a lower peak current, so it is not modelled.
+- **Q5, the FET needs a resistance.** Cell and LEDs alone would give 22.9 A, and 12.8 A was
+  measured on a cell that was not full. A constant current could not predict a full
+  cell. It replaces `max_a` and adds no free value.
+- **The contradiction between the recordings is gone.** The 12 s of turbo and the warm
+  steps are a check: one set of values gives the heating in both to about 15 %, head
+  1.8 °C rms. The bench steps down about 4 s too early in both, and in turbo alone it is no
+  better than the start values.
 - **`sensor_offset`** is a value of one light and part of its scenarios, not of the model.
-- **Open contradiction:** the steps recording heats 1.6 times as fast as run 1 in the same
-  turbo (`docs/hardware-checks/d4v2.md`). One set of values cannot fit both.
+- **The prediction for the next run is frozen** in `docs/hardware-checks/d4v2.md`.
 
 ### D6: Suite
 

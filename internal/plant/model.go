@@ -75,7 +75,11 @@ type Boost struct {
 // Switched is for a FET without a regulator: MaxA flows while it is on, and the
 // duty is the share of time it is on. The LEDs then work at MaxA or at what the
 // other channels give, not at the mean current, which matters because their light
-// does not grow in proportion to the current.
+// does not grow in proportion to the current. RiseShare is the time constant with
+// which that current rises after the FET opens (inductance of the loop, slow gate),
+// as a share of the PWM period; at full duty the FET stays open and nothing is lost.
+// With ROhm, the resistance between cell and LEDs (FET, wires, springs), the current
+// while on follows from the cell's voltage, and MaxA only limits it.
 type PWMChannel struct {
 	Name      string  `toml:"name" json:"name"`
 	DutyCh    string  `toml:"duty_ch" json:"duty_ch"`
@@ -84,6 +88,8 @@ type PWMChannel struct {
 	MaxA      float64 `toml:"max_a" json:"max_a"`
 	LEDs      int     `toml:"leds" json:"leds"`
 	Switched  bool    `toml:"switched" json:"switched,omitempty"`
+	RiseShare float64 `toml:"rise_share" json:"rise_share,omitempty"`
+	ROhm      float64 `toml:"r_ohm" json:"r_ohm,omitempty"`
 	Enable    Pin     `toml:"enable" json:"enable"`
 }
 

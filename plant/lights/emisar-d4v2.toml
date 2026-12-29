@@ -2,13 +2,13 @@
 # in parallel, fed by one 7135 regulator and, for the upper levels, by a FET.
 # Lights of this name with another driver need another model.
 # Schema: plant/README.md. Each value is marked: sourced, measured, fitted or estimate.
-# PROVISIONAL: the fitted values come from one turbo run of our light (2026-12-29,
-# docs/hardware-checks/d4v2.md). No second run has checked them yet, and the head
-# temperature of the other recording of that day contradicts them.
+# PROVISIONAL: the heat values are fitted to one run of our light at level 130, the
+# ceiling (2026-12-29, docs/hardware-checks/d4v2.md). A first fit of that day took this
+# run for turbo and was wrong. A turbo run from rest will check these values.
 schema = 1
 target = "hank/emisar-d4v2"
 driver = "linear-pwm"
-source = "pins and duties: hw/hank/emisar-d4v2/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); current, heat values: fitted to docs/hardware-checks/data/d4v2-2026-12-29.csv, provisional; the rest is estimated, see the comments"
+source = "pins and duties: hw/hank/emisar-d4v2/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); FET current: clamp meter; heat values: fitted to docs/hardware-checks/data/d4v2-2026-12-29.csv, provisional; the rest is estimated, see the comments"
 
 # Sourced: registers and pins. Both channels share timer 1, whose period (ICR1) is
 # 255 to 4095 by level. The driver has no enable pins: a channel is off while its
@@ -24,21 +24,23 @@ leds = 4
 enable = { ch = "reg.ddrb", bit = 3, level = 1 }
 
 # A FET connects the LEDs to the cell, so cell, wires and LEDs set the current.
-# max_a is fitted, provisional: 15.5 A, 13 to 17.5 A fit about as well. Two things
-# speak for it: the heat of run 1 with the weighed mass, and the light of the 7135
-# alone (0.35 A nominal), which is 3.9 % of turbo. No clamp meter has confirmed it. Not
-# used: a review's 17.0 to 17.2 A (1lumen.com) and the calculation from cell and LEDs,
-# 17 to 20 A. The current falls with the cell; the model holds it.
-# switched, measured: at part duty the light is nearly proportional to the duty. A
-# steady current would give 78 % at level 130; the real light has 60 %, this model 66 %.
-# The rest (2 to 6 points) may be a FET that switches slowly; light alone cannot tell.
+# r_ohm from a measurement: about 12.8 A in turbo (12.6 to 13 A, clamp meter, 5 %) on a
+# cell of about 4.1 V. With the cell's 20 mOhm and the LED curve, both not measured on
+# this light, that leaves 38 mOhm (+-5) for FET, springs, wires and the meter's loop. On a full
+# cell it gives 13.5 A. max_a is only a limit: the current with r_ohm = 0.
+# switched and rise_share: at level 130 (duty 0.62) about 7 A were measured, and the
+# light is 60 % of turbo. A steady current would give 78 % of the light, sharp pulses
+# 8.0 A and 64 %. The current needs time to rise after the FET opens. 0.04 of the period
+# (2.5 us) is a compromise: 7.5 A and 60 %. The light alone wants 0.02, the current 0.07.
 [[channels]]
 name = "fet"
 duty_ch = "reg.ocr1b"
 top_ch = "reg.icr1"
 full_scale = 255
-max_a = 15.5
+max_a = 23.0
 switched = true
+r_ohm = 0.038
+rise_share = 0.04
 leds = 4
 enable = { ch = "reg.ddra", bit = 6, level = 1 }
 
@@ -48,20 +50,19 @@ enable = { ch = "reg.ddra", bit = 6, level = 1 }
 model = "luminus-sst20-70cri"
 series = 1
 
-# Fitted to run 1, provisional, with the weighed mass as bound: the light has 78 g without
-# the cell, so at most 70 J/K at 0.9 J/(g K), and the cell 47 g, 40 to 47 J/K. Head and
-# driver were allowed 50 J/K, an estimate; body is tube and cell. Current and heat
-# capacity are fixed only together: at 14 A head and driver fit with about 48 J/K, at
-# 17 A they need all 50 and fit worse. The three digits are no precision: the firmware
-# steps down in jumps, and 2 % on these values moves the deviation of the light from
-# 2.4 to 4 points. The delay from head to MCU, 12 s here, is needed by the fit.
+# Fitted to run 1 at level 130, provisional, with the weighed mass as bound: the light has
+# 78 g without the cell, so at most 70 J/K at 0.9 J/(g K), and the cell 47 g, 40 to 47
+# J/K. About equally good: head 16 to 25, driver 7 to 11 J/K, 0.18 to 0.48 W/K between
+# them, 0.08 to 0.16 W/K to the air, 0.11 to 0.29 W/K to the body. The body's 75 J/K
+# follow from the bound; they are tube, cell and the outer part of the head. The three
+# digits are no precision. Known fault: the bench steps down about 4 s too early.
 [thermal]
-c_head_j_per_k = 33.1
-c_driver_j_per_k = 16.8
-k_head_driver_w_per_k = 1.11
-k_driver_ambient_w_per_k = 0.302
-c_body_j_per_k = 54.5
-k_head_body_w_per_k = 0.456
+c_head_j_per_k = 20.4
+c_driver_j_per_k = 8.4
+k_head_driver_w_per_k = 0.358
+k_driver_ambient_w_per_k = 0.132
+c_body_j_per_k = 75.2
+k_head_body_w_per_k = 0.164
 
 # Cell of the light (2026-12-29): US18650VTC6. Curve and resistance are those of a new
 # one; age and resistance of the cell used are not known.

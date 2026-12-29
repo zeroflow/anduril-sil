@@ -22,8 +22,6 @@
   {"t_ms": 9500, "ch": "button", "v": 0},
   {"t_ms": 9624, "ch": "button", "v": 1},
   {"t_ms": 10824, "ch": "button", "v": 0},
-  {"t_ms": 12000, "ch": "button", "v": 1},
-  {"t_ms": 12060, "ch": "button", "v": 0},
   {"t_ms": 13000, "ch": "button", "v": 1},
   {"t_ms": 13060, "ch": "button", "v": 0},
   {"t_ms": 13180, "ch": "button", "v": 1},

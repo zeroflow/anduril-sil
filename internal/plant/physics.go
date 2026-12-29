@@ -46,7 +46,8 @@ func Commanded(l *Light, regs map[string]float64) float64 {
 // commanded is the mean current in A that one linear channel regulates to.
 func (c *PWMChannel) commanded(regs map[string]float64) float64 { return c.MaxA * c.duty(regs) }
 
-// duty is the duty of a linear channel, 0 while it is not enabled.
+// duty is the duty of a linear channel, less what the rise of the current costs;
+// 0 while the channel is not enabled.
 func (c *PWMChannel) duty(regs map[string]float64) float64 {
 	if !c.Enable.holds(regs[c.Enable.Ch]) {
 		return 0
@@ -55,7 +56,11 @@ func (c *PWMChannel) duty(regs map[string]float64) float64 {
 	if v := regs[c.TopCh]; c.TopCh != "" && v > 0 {
 		top = v
 	}
-	return math.Min(1, math.Max(0, regs[c.DutyCh]/top))
+	d := math.Min(1, math.Max(0, regs[c.DutyCh]/top))
+	if c.RiseShare > 0 && d < 1 {
+		d -= c.RiseShare * (1 - math.Exp(-d/c.RiseShare))
+	}
+	return d
 }
 
 // vf is the forward voltage of one LED at current i (A).
@@ -180,22 +185,47 @@ func operateCold(c *Config, soc, vrc float64, regs map[string]float64) operating
 	return solve(c, soc, vrc, Commanded(&c.Light, regs))
 }
 
-// solveSwitched is the mean of two operating points: channel k on at its MaxA for
-// the share duty of the time, and off for the rest. The PWM is far faster than
+// onCurrent is the current of a switched channel while it is on: MaxA, or less where
+// the resistances of the light and the cell leave the LEDs less voltage.
+func (ch *PWMChannel) onCurrent(c *Config, soc, vrc float64) float64 {
+	if ch.ROhm == 0 {
+		return ch.MaxA
+	}
+	e, r, n := c.Battery.OCV(soc)-vrc, c.Battery.Ri(soc)+ch.ROhm, float64(ch.LEDs)
+	left := func(i float64) float64 { return e - r*i - c.LED.vf(i/n) }
+	if left(0) <= 0 {
+		return 0
+	}
+	lo, hi := 0.0, ch.MaxA
+	if left(hi) >= 0 {
+		return hi
+	}
+	for range 50 {
+		if m := (lo + hi) / 2; left(m) > 0 {
+			lo = m
+		} else {
+			hi = m
+		}
+	}
+	return lo
+}
+
+// solveSwitched is the mean of two operating points: channel k on for the share duty
+// of the time, and off for the rest. While it is on, cell and wires set the current:
+// its MaxA is then the current of all channels together. The PWM is far faster than
 // the cell's RC pair and the heat.
 func solveSwitched(c *Config, soc, vrc float64, cmd []float64, k int, duty float64) operating {
-	at := func(i float64) operating {
-		is := slices.Clone(cmd)
-		is[k] = i
-		return solveLinear(c, soc, vrc, is)
-	}
+	alone := make([]float64, len(cmd))
+	alone[k] = c.Light.Channels[k].onCurrent(c, soc, vrc)
+	others := slices.Clone(cmd)
+	others[k] = 0
 	switch duty {
 	case 0:
-		return at(0)
+		return solveLinear(c, soc, vrc, others)
 	case 1:
-		return at(c.Light.Channels[k].MaxA)
+		return solveLinear(c, soc, vrc, alone)
 	}
-	on, off := at(c.Light.Channels[k].MaxA), at(0)
+	on, off := solveLinear(c, soc, vrc, alone), solveLinear(c, soc, vrc, others)
 	mean := func(a, b float64) float64 { return duty*a + (1-duty)*b }
 	return operating{
 		iCmd: mean(on.iCmd, off.iCmd), iLed: mean(on.iLed, off.iLed),

@@ -37,6 +37,23 @@ behave as before.
 - **WHEN** a light model marks two channels as switched
 - **THEN** it fails with `invalid_model`, naming the second one
 
+### Requirement: Current of a switched channel
+
+While a switched channel is on, its current SHALL be the current of all channels
+together. It SHALL accept a resistance between cell and LEDs, from which the current
+then follows, and a rise time as a share of the period, which shortens each pulse but
+not full duty.
+
+#### Scenario: Current from the cell's voltage
+
+- **WHEN** the FET is on with a resistance of 0.04 Ω at charges from 1 to 0.2
+- **THEN** cell voltage less the drop at that current equals the forward voltage of the LEDs, and the current falls with the charge
+
+#### Scenario: Rise of the current
+
+- **WHEN** the FET runs at a fifth of its duty with a rise of 0.02 of the period
+- **THEN** the LED current is that of a duty of 0.18, and full duty is unchanged
+
 ### Requirement: Sensor error of one light
 
 The plant block of a scenario SHALL accept `sensor_offset` (-10 to 10 °C, default 0),

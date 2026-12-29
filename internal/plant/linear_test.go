@@ -157,8 +157,10 @@ func TestDriverKindParameters(t *testing.T) {
 		"period is the duty": {strings.Replace(linearLight, "leds = 1", "leds = 1\ntop_ch = \"pwm.a\"", 1), "channels[0].top_ch"},
 		"two switched": {strings.Replace(linearLight, channel, strings.Replace(channel, "leds = 1", "leds = 1\nswitched = true", 1)+
 			strings.Replace(channel, "leds = 1", "leds = 1\nswitched = true", 1), 1), "channels[1].switched"},
-		"boost, no boost": {strings.Replace(testLight, boost, "", 1), "boost.efficiency"},
-		"boost, channels": {testLight + channel, "channels"},
+		"rise, not switched":       {strings.Replace(linearLight, "leds = 1", "leds = 1\nrise_share = 0.1", 1), "channels[0].rise_share"},
+		"resistance, not switched": {strings.Replace(linearLight, "leds = 1", "leds = 1\nr_ohm = 0.1", 1), "channels[0].r_ohm"},
+		"boost, no boost":          {strings.Replace(testLight, boost, "", 1), "boost.efficiency"},
+		"boost, channels":          {testLight + channel, "channels"},
 	} {
 		_, _, err := testRepo(t, map[string]string{file: c.text}).Light("x")
 		d := apperr.AsError(err).Detail
@@ -231,6 +233,8 @@ func TestD4V2Switched(t *testing.T) {
 	at := func(fet float64) operating {
 		return operate(cfg, &state{soc: 1, tHead: 25}, map[string]float64{"reg.ocr1a": 255, "reg.ocr1b": fet, "reg.icr1": 255, "reg.ddrb": 1 << 3, "reg.ddra": 1 << 6})
 	}
+	fet := &cfg.Light.Channels[1]
+	fet.RiseShare = 0
 	off, on, part := at(0), at(255), at(51)
 	for name, v := range map[string][3]float64{
 		"iLed": {off.iLed, on.iLed, part.iLed}, "iBat": {off.iBat, on.iBat, part.iBat}, "vbat": {off.vbat, on.vbat, part.vbat},
@@ -241,10 +245,41 @@ func TestD4V2Switched(t *testing.T) {
 		}
 	}
 	// the same mean current without the switching gives clearly more light
-	fet := &cfg.Light.Channels[1]
 	fet.Switched = false
 	if steady := at(51); steady.lumens < 1.2*part.lumens {
 		t.Errorf("steady current gives %g lm, switched %g lm: want at least 20 %% more", steady.lumens, part.lumens)
+	}
+	// plant-model "Rise of the current": a long pulse loses the time constant, full duty nothing
+	fet.Switched, fet.RiseShare = true, 0.02
+	if got, want := at(51).iLed, off.iLed+0.18*(on.iLed-off.iLed); math.Abs(got-want) > 1e-3 {
+		t.Errorf("a fifth of the duty with a rise of 0.02: %g A, want %g A", got, want)
+	}
+	if got := at(255).iLed; got != on.iLed {
+		t.Errorf("full duty with a rise: %g A, want %g A", got, on.iLed)
+	}
+}
+
+// plant-model "Current from the cell's voltage": the voltages around the loop add up.
+func TestD4V2Resistance(t *testing.T) {
+	cfg, _, err := Library{Root: fwtest.RepoRoot(t)}.Resolve("hank/emisar-d4v2", Choice{SOC: 1, Ambient: 25})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fet := &cfg.Light.Channels[1]
+	fet.ROhm, fet.MaxA = 0.04, 30
+	last := math.Inf(1)
+	for _, soc := range []float64{1, 0.8, 0.5, 0.2} {
+		op := operate(cfg, &state{soc: soc, tHead: 25}, map[string]float64{"reg.ocr1b": 255, "reg.icr1": 255, "reg.ddra": 1 << 6})
+		if got, want := op.vbat-0.04*op.iLed, cfg.LED.vf(op.iLed/4); math.Abs(got-want) > 1e-6 {
+			t.Errorf("at %g: %g V left for the LEDs, they need %g V at %g A", soc, got, want, op.iLed)
+		}
+		if op.iLed >= last || op.iLed <= 0 {
+			t.Errorf("at %g: %g A, want less than %g A with a lower cell", soc, op.iLed, last)
+		}
+		last = op.iLed
+	}
+	if fet.MaxA = 1; fet.onCurrent(cfg, 1, 0) != 1 {
+		t.Error("max_a does not limit the current")
 	}
 }
 

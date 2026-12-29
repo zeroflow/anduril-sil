@@ -341,6 +341,12 @@ func (c *checker) linearPWM(m *Light) {
 			c.fail(p+".switched", "only one channel can be switched")
 		}
 		switched = switched || ch.Switched
+		if !finite(ch.RiseShare) || ch.RiseShare < 0 || ch.RiseShare >= 0.5 || (ch.RiseShare > 0 && !ch.Switched) {
+			c.fail(p+".rise_share", "must be in [0, 0.5) and needs switched")
+		}
+		if !finite(ch.ROhm) || ch.ROhm < 0 || (ch.ROhm > 0 && !ch.Switched) {
+			c.fail(p+".r_ohm", "must not be negative and needs switched")
+		}
 		c.pin(p+".enable", ch.Enable)
 	}
 	if m.LED.Series != 1 {
