@@ -27,7 +27,7 @@ A throwaway trial while planning showed:
   period), each with a test program against the datasheet.
 - **Plant:** a PWM channel can name the register that holds its period.
 - **CI:** one suite entry and one comparison entry.
-- **A procedure for the real light** (`hardware-check.md` in this change):
+- **A procedure for the real light** (`docs/hardware-checks/d4v2.md` in this change):
   identify, back up, measure, and only then flash.
 - **After the measurement:** the light model is fitted to it, as for the X4 Stellar.
 

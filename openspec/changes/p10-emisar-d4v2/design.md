@@ -4,7 +4,7 @@
 
 See proposal.md for the reason. The D4K (same chip) and the D4S (same kind of
 driver) are the templates. The procedure for the real light is in
-[`hardware-check.md`](hardware-check.md).
+[`docs/hardware-checks/d4v2.md`](../../../docs/hardware-checks/d4v2.md).
 
 ## Trial run
 
@@ -85,7 +85,7 @@ uses the next. No emulator models this. The voltage check on the real light
 ### D2: Only target 0113 now; other drivers are a decision after identification
 
 Sources: this fork's `MODELS` and `hw/`, the shop page and forum threads listed in
-`hardware-check.md`. "Confirmed" means that a source names driver and target
+`docs/hardware-checks/d4v2.md`. "Confirmed" means that a source names driver and target
 together.
 
 | D4v2 variant | Target | Chip, pads | Confidence |
@@ -174,15 +174,19 @@ resistance. It needs current at two cell voltages, so it waits for the measureme
 The D4K's twelve scenarios, with these differences:
 
 - `plant-thermal` runs at 35 °C with `max_c = 45`. At 25 °C the estimated light
-  peaks at 43.0 °C and ends at 41.3 °C, too close for a check. At 35 °C it peaked
-  at 46.4 °C and was at 41 °C by 480 s in the trial.
+  peaks at 43.0 °C and ends at 41.3 °C, too close for a check. At 35 °C, with the
+  SST-20 and 17 A, it peaks at 47.7 °C and is at 40.4 °C by 480 s: 2.7 and 4.6 °C of
+  margin. The trial, with 14.5 A, had 46.4 and 41 °C.
 - `aux_chatter` is a known issue, as on the D4K, D3AA and X4.
 - Replays: `d4v2-aux-chatter-canary` and `d4v2-therm-stepdown-floor`.
 - `golden_tolerance_ms`, `settle_us` and the limits of `[compare]` start with the
   D4K's values. `level_settle_us` and `short_us` are measured anew: the wait for
   timer 1 lasts up to 2 × 4095 clocks (1 ms), not 255 us. In the trial no check
-  needed more.
-- Presses keep 4 ms away from the watchdog ticks, by the rule of P8b.
+  needed more. Measured in the implementation: level and PWM disagree for at most 10 us,
+  so there is no `level_settle_us`; a level's registers and `dbg.level` lie up to 257 us
+  apart, so `short_us` stays at the D4K's 400.
+- Presses keep 4 ms away from the watchdog ticks, by the rule of P8b. 56 button changes
+  in 11 scenarios were 3.94 to 3.97 ms after a tick and moved by 4 ms.
 
 ### D7: Two parts, the first without the light
 
@@ -240,7 +244,7 @@ grow by about 1 min each. Limit: 20 min for each. Stop and ask if `test` exceeds
 ## Decided on 2026-12-29
 
 The light is a D4v2 with FET+1, expected to be a 0113. **That is not a readout**: part 1
-of `hardware-check.md` still comes before any flashing.
+of `docs/hardware-checks/d4v2.md` still comes before any flashing.
 
 Go-ahead for part A, local work only, with the recommendations below: target 0113
 only (no 0114, 0115, boost or D1), simavr is patched, the FET is a constant current
@@ -255,7 +259,7 @@ Used in D5. SST-20 fits a 0113 (it is no 219), but does not replace the readout.
 
 | | Question | Recommendation |
 |---|---|---|
-| Q1 | Is the light a FET+1, or does it have another driver? | Read it out first (`hardware-check.md`, part 1). It decides whether this change fits |
+| Q1 | Is the light a FET+1, or does it have another driver? | Read it out first (`docs/hardware-checks/d4v2.md`, part 1). It decides whether this change fits |
 | Q2 | If it is not a 0113? | Do not flash. Finish part A only if a FET+1 is still of interest, else plan 0211 or the right target |
 | Q3 | Build part A before the measurement? | Yes, if Q1 says 0113. It needs no light |
 | Q4 | Which firmware to flash, if at all? | The release hex r2026-12-11 for the model number read out, after a backup. No own build |
@@ -268,5 +272,5 @@ Used in D5. SST-20 fits a 0113 (it is no 219), but does not replace the readout.
 - [The light is no FET+1] → identification comes first; nothing else depends on it.
 - [Fit to one light and one cell] → a second recording checks it and is not used for the fit.
 - [Bins of the LEDs unknown] → the fit gives relative light and temperatures; absolute lumens stay estimates.
-- [Turbo at about 17 A heats a 75 g light fast] → limits in `hardware-check.md`.
+- [Turbo at about 17 A heats a 75 g light fast] → limits in `docs/hardware-checks/d4v2.md`.
 - [simavr patch is wrong in a mode nobody uses] → it applies to mode 10 only; the D4K uses that mode too and must keep its traces.

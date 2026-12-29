@@ -7,7 +7,7 @@ approval. Builds go under `build/`, one heavy job at a time; `/tmp` is RAM here.
 Go-ahead for part A (local work, up to the stop before 4.6): user, 2026-12-29, see "Decided on 2026-12-29" in design.md.
 
 Part A (1 to 6) needs no light. Part B (7 and 8) needs the recordings.
-Parts 1 to 3 of `hardware-check.md` can be done by the user at any time, also before part A.
+Parts 1 to 3 of `docs/hardware-checks/d4v2.md` can be done by the user at any time, also before part A.
 
 ## 1. Reference
 
@@ -48,7 +48,7 @@ Parts 1 to 3 of `hardware-check.md` can be done by the user at any time, also be
 - [ ] 6.2 **[user OK]** Push the branch and open the PR to `claude/main`. Verify that CI is green, and note the times against D9.
 - [ ] 6.3 **[user OK]** Merge.
 
-## 7. The real light (user, with `hardware-check.md`)
+## 7. The real light (user, with `docs/hardware-checks/d4v2.md`)
 
 - [ ] 7.1 User: identify the driver, back up twice. Verify that the readout, the board and the signature agree. **Stop and ask** if it is not 0113, or if lock bits block the backup.
 - [ ] 7.2 User: the needed measurements 1 to 8 with the installed firmware. Verify that both turbo recordings start from rest with a full cell.
