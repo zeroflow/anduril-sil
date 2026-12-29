@@ -34,7 +34,7 @@ Parts 1 to 3 of `docs/hardware-checks/d4v2.md` can be done by the user at any ti
 - [x] 4.3 Set the ambient temperature and `max_c` of `plant-thermal`. Verify at least 1 °C between the limit and both the peak and the end value.
 - [x] 4.4 Add both replays. Verify the scenarios of "Replays on the D4v2" in both emulators.
 - [x] 4.5 Compare the emulators. Verify both scenarios of the comparison delta.
-- [ ] 4.6 **[user OK]** Present the eight goldens as a table: scenario, levels, key times. A trial recording in a throwaway copy exists (4,228 lines, a second check passed, `TestD4V2Goldens` too); nothing of it is committed. After approval record them once. Verify that a second `asil check` passes without an update.
+- [x] 4.6 **[user OK 2026-12-29]** Present the eight goldens as a table: scenario, levels, key times. After approval record them once. Verify that a second `asil check` passes without an update. (4,228 lines, byte-identical to the trial recording that was presented.)
 
 ## 5. CI and documents (sil-ci)
 
@@ -45,8 +45,8 @@ Parts 1 to 3 of `docs/hardware-checks/d4v2.md` can be done by the user at any ti
 ## 6. Finish part A
 
 - [x] 6.1 Run all checks, comparisons and tests, and `openspec validate p10-emisar-d4v2 --strict`. Verify that everything passes and the other lights equal 1.1.
-- [ ] 6.2 **[user OK]** Push the branch and open the PR to `claude/main`. Verify that CI is green, and note the times against D9.
-- [ ] 6.3 **[user OK]** Merge.
+- [ ] 6.2 **[user OK 2026-12-29]** Push the branch and open the PR to `claude/main`. Verify that CI is green, and note the times against D9.
+- [ ] 6.3 **[user OK 2026-12-29]** Merge on green CI; not if the D4v2 entry of `sil` takes over 300 s for another reason than a slow package mirror. The change stays open for 7 and 8, so it is not archived and its specs are not synced yet.
 
 ## 7. The real light (user, with `docs/hardware-checks/d4v2.md`)
 

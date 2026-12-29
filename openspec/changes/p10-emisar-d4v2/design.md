@@ -250,8 +250,8 @@ of `docs/hardware-checks/d4v2.md` still comes before any flashing.
 
 Go-ahead for part A, local work only, with the recommendations below: target 0113
 only (no 0114, 0115, boost or D1), simavr is patched, the FET is a constant current
-at first, the thermal scenario runs at 35 °C. Goldens, push, PR, merge and flashing
-each still need the user's OK.
+at first, the thermal scenario runs at 35 °C. The goldens, the push and the merge on
+green CI were approved later that day. Flashing is not approved.
 
 LED and cell of the light, added later that day: Luminus SST-20, 4500 K,
 70 CRI, and a US18650VTC6. Four LEDs follows from the model.

@@ -10,38 +10,38 @@ settle_us = 200
 
 [[scenario]]
 name = "boot"
-golden = false
+golden = true
 
 [[scenario]]
 name = "on-off"
-golden = false
+golden = true
 
 [[scenario]]
 name = "ramp-hold"
-golden = false
+golden = true
 
 # 10H leaves the Simple UI, 6C while on switches to the stepped ramp (levels
 # 20 to 130 in 7 steps), then hold from off.
 [[scenario]]
 name = "ramp-stepped"
-golden = false
+golden = true
 
 [[scenario]]
 name = "turbo-2c"
-golden = false
+golden = true
 
 # From the Advanced UI (10H first), as on the D4K.
 [[scenario]]
 name = "battcheck-3c"
-golden = false
+golden = true
 
 [[scenario]]
 name = "lockout-4c"
-golden = false
+golden = true
 
 [[scenario]]
 name = "aux-config-7c"
-golden = false
+golden = true
 
 # Lockout while vbat steps from 4.0 to 3.6 to 3.2 V.
 [[scenario]]
