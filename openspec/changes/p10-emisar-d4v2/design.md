@@ -201,6 +201,7 @@ The D4K's twelve scenarios, with these differences:
   peaks at 43.0 °C and ends at 41.3 °C, too close for a check. At 35 °C, with the
   SST-20 and 17 A, it peaks at 47.7 °C and is at 40.4 °C by 480 s: 2.7 and 4.6 °C of
   margin. The trial, with 14.5 A, had 46.4 and 41 °C.
+  With the provisional fit (D5) it is 48.4 and 41.4 °C, so 35 °C stays.
 - `aux_chatter` is a known issue, as on the D4K, D3AA and X4.
 - Replays: `d4v2-aux-chatter-canary` and `d4v2-therm-stepdown-floor`.
 - `golden_tolerance_ms`, `settle_us` and the limits of `[compare]` start with the
