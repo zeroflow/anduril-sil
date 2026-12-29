@@ -45,8 +45,8 @@ Parts 1 to 3 of `docs/hardware-checks/d4v2.md` can be done by the user at any ti
 ## 6. Finish part A
 
 - [x] 6.1 Run all checks, comparisons and tests, and `openspec validate p10-emisar-d4v2 --strict`. Verify that everything passes and the other lights equal 1.1.
-- [ ] 6.2 **[user OK 2026-12-29]** Push the branch and open the PR to `claude/main`. Verify that CI is green, and note the times against D9.
-- [ ] 6.3 **[user OK 2026-12-29]** Merge on green CI; not if the D4v2 entry of `sil` takes over 300 s for another reason than a slow package mirror. The change stays open for 7 and 8, so it is not archived and its specs are not synced yet.
+- [x] 6.2 **[user OK 2026-12-29]** Push the branch and open the PR to `claude/main`. Verify that CI is green, and note the times against D9.
+- [x] 6.3 **[user OK 2026-12-29]** Merge on green CI; not if the D4v2 entry of `sil` takes over 300 s for another reason than a slow package mirror. The change stays open for 7 and 8, so it is not archived and its specs are not synced yet.
 
 ## 7. The real light (user, with `docs/hardware-checks/d4v2.md`)
 

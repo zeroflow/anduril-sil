@@ -234,6 +234,10 @@ local times, with an allowance for the replays: suite about 2.5 min and comparis
 jobs of their own beside the longer ones. `test` (498 s) and `e2e-golden` (363 s)
 grow by about 1 min each. Limit: 20 min for each. Stop and ask if `test` exceeds 11 min.
 
+Measured on the branch, 2026-12-29: suite 194 s, comparison 99 s, `test` 586 s and
+`e2e-golden` 506 s. Before the push the estimate was 180, 90, 525 and 450 s. `test` stays below
+the 11 min above.
+
 ### D10: Stop and ask
 
 - **[user OK]** before the goldens are recorded, before push and PR, before merge.
