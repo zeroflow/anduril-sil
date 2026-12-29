@@ -1,0 +1,65 @@
+# Emisar D4v2 with the FET+1 driver (Anduril model 0113): one 18650 cell, 4 LEDs
+# in parallel, fed by one 7135 regulator and, for the upper levels, by a FET.
+# Lights of this name with another driver need another model.
+# Schema: plant/README.md. Each value is marked: sourced, or estimate. Nothing here
+# was measured on our light yet (docs/hardware-checks/d4v2.md).
+schema = 1
+target = "hank/emisar-d4v2"
+driver = "linear-pwm"
+source = "pins and duties: hw/hank/emisar-d4v2/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); currents and mass: 1lumen.com/review/emisar-d4v2 (SST-20); the rest is estimated, see the comments"
+
+# Sourced: registers and pins. Both channels share timer 1, whose period (ICR1) is
+# 255 to 4095 by level. The driver has no enable pins: a channel is off while its
+# pin (PB3, PA6) is no output.
+# max_a sourced: a 7135's nominal current.
+[[channels]]
+name = "7135"
+duty_ch = "reg.ocr1a"
+top_ch = "reg.icr1"
+full_scale = 255
+max_a = 0.35
+leds = 4
+enable = { ch = "reg.ddrb", bit = 3, level = 1 }
+
+# max_a sourced for another light: 17.0 to 17.2 A at the tail in turbo, with SST-20
+# LEDs. For the LEDs of our light, not known yet, it is an estimate. A FET connects
+# the LEDs to the cell, so cell and LEDs set the current, and it falls with the cell;
+# this model holds it. A cell voltage that does not suffice lowers the current at
+# full duty, but not at part duty, where the model is then too high: it has 10.9 A at
+# level 130, the review 6.1 A at the top of the ramp (older firmware).
+[[channels]]
+name = "fet"
+duty_ch = "reg.ocr1b"
+top_ch = "reg.icr1"
+full_scale = 255
+max_a = 17.0
+leds = 4
+enable = { ch = "reg.ddra", bit = 6, level = 1 }
+
+# Estimate: the LED type is not known. Above 2.4 A per LED the curve is
+# extrapolated, so the lumens of turbo are too high (the review: 2357 to 2604 lm).
+[led]
+model = "nichia-519a"
+series = 1
+
+# Estimates. Heat capacity: 0.9 J/(g K) times a mass between the shop's 58 g and the
+# review's 75 g without the cell, split into head and driver side as on the other
+# lights. Coupling and loss to still air: the D4K's, themselves estimates.
+[thermal]
+c_head_j_per_k = 32.0
+c_driver_j_per_k = 10.0
+k_head_driver_w_per_k = 2.5
+k_driver_ambient_w_per_k = 0.18
+
+# Form factor sourced (the light takes an 18650). The cell is an estimate: ours is
+# not known, this is the library's only 18650.
+[battery]
+default = "sony-vtc6"
+form_factors = ["18650"]
+
+# Sourced (hwdef.h): passive aux RGB LEDs, wired and driven as on the D4K. The
+# button LED (PA1) is not part of the model.
+[aux]
+r = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 5 }
+g = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 4 }
+b = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 3 }

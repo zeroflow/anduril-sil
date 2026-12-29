@@ -47,7 +47,11 @@ func (c *PWMChannel) commanded(regs map[string]float64) float64 {
 	if !c.Enable.holds(regs[c.Enable.Ch]) {
 		return 0
 	}
-	return c.MaxA * math.Min(1, math.Max(0, regs[c.DutyCh]/c.FullScale))
+	top := c.FullScale
+	if v := regs[c.TopCh]; c.TopCh != "" && v > 0 {
+		top = v
+	}
+	return c.MaxA * math.Min(1, math.Max(0, regs[c.DutyCh]/top))
 }
 
 // vf is the forward voltage of one LED at current i (A).

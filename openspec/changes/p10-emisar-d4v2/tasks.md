@@ -4,6 +4,8 @@
 wait. Tasks marked **[user OK]** must not start without the user's explicit
 approval. Builds go under `build/`, one heavy job at a time; `/tmp` is RAM here.
 
+Go-ahead for part A (local work, up to the stop before 4.6): user, 2026-12-29, see "Decided on 2026-12-29" in design.md.
+
 Part A (1 to 6) needs no light. Part B (7 and 8) needs the recordings.
 Parts 1 to 3 of `hardware-check.md` can be done by the user at any time, also before part A.
 

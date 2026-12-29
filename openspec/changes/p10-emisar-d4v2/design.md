@@ -138,7 +138,7 @@ channel. Without it nothing changes.
 
 | Value | Start value | Source |
 |---|---|---|
-| 7135 channel | 0.35 A | nominal current of a 7135; a review measured about 0.40 A at the tail at that level |
+| 7135 channel | 0.35 A | nominal current of a 7135 |
 | FET channel | 17 A at most | one review: 17.0 to 17.2 A at the tail in turbo (SST-20; the author suspected the test setup). With this light's LEDs: **estimate** |
 | LED curve | `nichia-519a` | **estimate**; the LEDs of the light are not known. Above 2.4 A per LED the curve is extrapolated |
 | Lumens | from the LED curve | **estimate**; the review measured 2357 to 2604 lm in turbo, the trial gave 3500 lm at 14.6 A |
@@ -221,6 +221,16 @@ grow by about 1 min each. Limit: 20 min for each. Stop and ask if `test` exceeds
 - The two emulators differ and the datasheet does not settle it.
 - The light is not a 0113.
 - The lock bits of the light prevent a backup.
+
+## Decided on 2026-12-29
+
+The light is a D4v2 with FET+1, expected to be a 0113. **That is not a readout**: part 1
+of `hardware-check.md` still comes before any flashing. LED type and cell are unknown.
+
+Go-ahead for part A, local work only, with the recommendations below: target 0113
+only (no 0114, 0115, boost or D1), simavr is patched, the FET is a constant current
+at first, the thermal scenario runs at 35 °C. Goldens, push, PR, merge and flashing
+each still need the user's OK.
 
 ## Questions for the user
 

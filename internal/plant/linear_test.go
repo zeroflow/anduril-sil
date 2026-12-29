@@ -154,6 +154,7 @@ func TestDriverKindParameters(t *testing.T) {
 		"linear, two LEDs":   {strings.Replace(linearLight, "series = 1", "series = 2", 1), "led.series"},
 		"linear, no channel": {strings.Replace(linearLight, channel, "", 1), "channels"},
 		"no LEDs":            {strings.Replace(linearLight, "leds = 1", "leds = 0", 1), "channels[0].leds"},
+		"period is the duty": {strings.Replace(linearLight, "leds = 1", "leds = 1\ntop_ch = \"pwm.a\"", 1), "channels[0].top_ch"},
 		"boost, no boost":    {strings.Replace(testLight, boost, "", 1), "boost.efficiency"},
 		"boost, channels":    {testLight + channel, "channels"},
 	} {
@@ -162,5 +163,58 @@ func TestDriverKindParameters(t *testing.T) {
 		if code(err) != "invalid_model" || d["param"] != c.param || d["file"] != file {
 			t.Errorf("%s: %v (%v), want invalid_model on %s of %s", name, err, d, c.param, file)
 		}
+	}
+}
+
+// ints is one ramp table of a light's anduril.h.
+func ints(t *testing.T, file, name string) (out []int) {
+	t.Helper()
+	for _, f := range levels(t, forkFile(t, file), name) {
+		n, err := strconv.Atoi(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		out = append(out, n)
+	}
+	if len(out) != 150 {
+		t.Fatalf("%s has %d entries, want 150", name, len(out))
+	}
+	return out
+}
+
+// plant-model "D4v2 ramp" and "Duty relative to a period register".
+func TestD4V2Ramp(t *testing.T) {
+	cfg, found, err := Library{Root: fwtest.RepoRoot(t)}.Resolve("hank/emisar-d4v2", Choice{SOC: 1, Ambient: 25})
+	if err != nil || !found {
+		t.Fatalf("D4v2 plant: %v, %v", found, err)
+	}
+	const file = "hw/hank/emisar-d4v2/anduril.h"
+	sevens, fets, tops := ints(t, file, "PWM1_LEVELS"), ints(t, file, "PWM2_LEVELS"), ints(t, file, "PWM_TOPS")
+	at := func(level int) float64 {
+		return Commanded(&cfg.Light, map[string]float64{"reg.ocr1a": float64(sevens[level-1]), "reg.ocr1b": float64(fets[level-1]),
+			"reg.icr1": float64(tops[level-1]), "reg.ddrb": 1 << 3, "reg.ddra": 1 << 6})
+	}
+	for l := 2; l <= 149; l++ {
+		if at(l) < at(l-1) {
+			t.Errorf("level %d: %g A, less than level %d's %g A", l, at(l), l-1, at(l-1))
+		}
+	}
+	if a, want := at(75), cfg.Light.Channels[0].MaxA; math.Abs(a-want) > 1e-9 {
+		t.Errorf("level 75: %g A, want the 7135's %g A", a, want)
+	}
+	if a, want := at(150), cfg.Light.Channels[1].MaxA; math.Abs(a-want) > 1e-9 {
+		t.Errorf("level 150: %g A, want the FET's %g A alone", a, want)
+	}
+	if a, want := at(1), 0.35/4095; math.Abs(a-want) > 1e-9 {
+		t.Errorf("level 1: %g A, want 1/4095 of the 7135's current", a)
+	}
+	// before the period is known, full_scale counts; more than the period is full duty
+	seven := cfg.Light.Channels[0]
+	regs := map[string]float64{"reg.ocr1a": 51, "reg.ddrb": 1 << 3}
+	if a := seven.commanded(regs); math.Abs(a-0.07) > 1e-9 {
+		t.Errorf("51 without a period: %g A, want a fifth of 0.35 A", a)
+	}
+	if regs["reg.icr1"] = 40; seven.commanded(regs) != 0.35 {
+		t.Errorf("51 of 40: %g A, want full duty", seven.commanded(regs))
 	}
 }

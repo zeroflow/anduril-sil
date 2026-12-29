@@ -31,6 +31,7 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | `boost.vin_min_v` | V | UVLO: a load that would pull the cell below it makes the boost hiccup |
 | `boost.vin_hiccup_v` | V | average cell voltage while hiccupping, in [0, `vin_min_v`] |
 | `[[channels]] name`, `duty_ch`, `full_scale`, `max_a`, `leds`, `enable` | A | `linear-pwm`: one channel each; its current is `max_a` times `duty_ch / full_scale` while `enable` holds, split over `leds` LEDs in parallel. `led.series` is 1 and `led.parallel` absent |
+| `[[channels]] top_ch` | | optional: the register that holds the period of the PWM, where the firmware changes it with the level (Emisar D4v2: `reg.icr1`). The duty is then `duty_ch / top_ch`; `full_scale` holds until the period is known |
 | `led.model`, `led.series` | | LED id and the number of LEDs in series |
 | `led.parallel` | | optional: number of equal strings in parallel (default 1); the driver current splits equally |
 | `thermal.c_head_j_per_k`, `thermal.c_driver_j_per_k` | J/K | heat capacity of the head (LEDs) and of the driver board (MCU temperature sensor) |

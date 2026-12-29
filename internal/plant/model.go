@@ -68,11 +68,14 @@ type Boost struct {
 
 // PWMChannel is one channel of a linear-pwm driver: a constant-current sink
 // whose current is MaxA times the duty (the value of DutyCh over FullScale)
-// while its enable pin holds, and the LEDs it feeds in parallel.
+// while its enable pin holds, and the LEDs it feeds in parallel. TopCh names
+// the timer register that holds the period, for firmware that changes it: the
+// duty is then relative to that value, and to FullScale until it is known.
 type PWMChannel struct {
 	Name      string  `toml:"name" json:"name"`
 	DutyCh    string  `toml:"duty_ch" json:"duty_ch"`
 	FullScale float64 `toml:"full_scale" json:"full_scale"`
+	TopCh     string  `toml:"top_ch" json:"top_ch,omitempty"`
 	MaxA      float64 `toml:"max_a" json:"max_a"`
 	LEDs      int     `toml:"leds" json:"leds"`
 	Enable    Pin     `toml:"enable" json:"enable"`
@@ -168,6 +171,7 @@ func (l *Light) Outputs() []string {
 	}
 	for _, c := range l.Channels {
 		add(c.DutyCh)
+		add(c.TopCh)
 		add(c.Enable.Ch)
 	}
 	return chs
