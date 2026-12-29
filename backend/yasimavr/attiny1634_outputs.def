@@ -10,5 +10,5 @@ XM("reg.clkpr", CLKPR, 1, 0x0f) X("reg.admux", ADMUX, 1)
 /* without ADSC and ADIF, which the converter itself changes */
 XM("reg.adcsra", ADCSRA, 1, 0xaf) X("reg.adcsrb", ADCSRB, 1)
 X("reg.icr1", ICR1, 2)
-/* the PWM registers that an interrupt dithers */
+/* the PWM registers; an interrupt dithers them on some lights (boards.def, pwm) */
 XR("reg.ocr0a", OCR0A, 1) XR("reg.ocr1a", OCR1A, 2) XR("reg.ocr1b", OCR1B, 2)

@@ -1,0 +1,12 @@
+The ATtiny1634 can measure its internal 1.1 V reference (datasheet table 19-4, MUX
+1101). The channel was missing and read as 0.
+
+--- a/simavr/cores/sim_tiny1634.h
++++ b/simavr/cores/sim_tiny1634.h
+@@ -276,5 +276,6 @@
+ 			[6] = AVR_ADC_SINGLE(6), [7] = AVR_ADC_SINGLE(7),
+ 			[8] = AVR_ADC_SINGLE(8), [9] = AVR_ADC_SINGLE(9),
+ 			[10] = AVR_ADC_SINGLE(10), [11] = AVR_ADC_SINGLE(11),
++			[13] = AVR_ADC_REF(1100),
+ 			[14] = AVR_ADC_TEMP(),
+ 			[15] = AVR_ADC_REF(0),  // 0V (GND)

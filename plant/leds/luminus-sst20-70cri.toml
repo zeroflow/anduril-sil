@@ -1,0 +1,23 @@
+# Luminus SST-20, 70 CRI, one LED, for the 4500 K ones of our Emisar D4v2.
+# Schema: plant/README.md.
+#
+# No datasheet for 4500 K with 70 CRI was found. Luminus lists this CRI at 4000 K
+# (SST-20-WE, PDS-003221 Rev 03) and at 5000 to 6500 K (SST-20-WxS, PDS-002946
+# Rev 12), both rated to 3 A only. The D4v2 puts more than 4 A through each LED, so
+# the shape comes from a measured one of the same chip and CRI: 6500 K, flux bin L2,
+# voltage bin VK.
+# UNCONFIRMED: the bins of our LEDs. Assumed: flux bin L4 (585 to 620 lm at 1.5 A and
+# Tj 85 C, the lowest that Luminus sells at 5000 K), voltage as measured (VK).
+schema = 1
+source = "budgetlightforum.com/t/52520, table of a measured SST-20-WCS-A120-L2651 VK (0.2 to 6.8 A, integrating sphere); Luminus PDS-002946 Rev 12 for bins, temperature and the point at 0.1 A"
+# Vf measured. The datasheet has 3.06 V at 1.5 A and 3.36 V at 3 A for Tj 25 C, within
+# 0.03 V of it. The points at 0 and 1 mA are estimates.
+i_a = [0.0, 0.001, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 2.0, 2.4, 3.0, 3.6, 4.0, 4.4, 5.0, 5.6, 6.0, 6.4, 6.8]
+vf_v = [2.35, 2.45, 2.66, 2.71, 2.78, 2.84, 2.90, 2.95, 3.00, 3.04, 3.09, 3.16, 3.23, 3.33, 3.42, 3.48, 3.53, 3.61, 3.70, 3.75, 3.82, 3.90]
+# Measured flux times 0.94: 1.105 from bin L2 to L4 (middle of each), and 0.85 for
+# what the optic lets out at the front, an estimate.
+flux_lm = [0.0, 0.4, 50.0, 97.0, 185.0, 267.0, 343.0, 414.0, 482.0, 546.0, 608.0, 721.0, 823.0, 960.0, 1082.0, 1148.0, 1209.0, 1288.0, 1347.0, 1379.0, 1397.0, 1404.0]
+# Datasheet: at Tj 85 C the flux is 1 / 1.145 of that at 25 C.
+flux_drop_per_k = 0.0021
+# Estimate, as for the other white LEDs, somewhat higher for 70 CRI.
+lm_per_w = 320.0

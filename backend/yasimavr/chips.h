@@ -46,8 +46,9 @@ struct refused { uint16_t addr; uint8_t bits, from; const char *name; };
 
 /* The line of backend/boards.def, for the chips without a host build; the
  * others have theirs in the fork's boards.def (host_board). */
-struct board_line { char button[8]; unsigned vbat_adc; double drop, divider, slope; char pwm[128]; };
-/* drop: of the diode between battery and supply, where VCC is what is measured */
+struct board_line { char button[8]; bool by_vcc; unsigned vbat_adc; double drop, divider, slope; char pwm[128]; };
+/* by_vcc: the firmware measures its supply, which is the battery less drop, and not
+ * a divider on channel vbat_adc */
 extern board_line board;
 
 const chip *chip_find(const char *mcu);

@@ -328,6 +328,9 @@ func (c *checker) linearPWM(m *Light) {
 		c.str(p+".name", ch.Name)
 		c.str(p+".duty_ch", ch.DutyCh)
 		c.positive(p+".full_scale", ch.FullScale)
+		if ch.TopCh != "" && ch.TopCh == ch.DutyCh {
+			c.fail(p+".top_ch", "is the duty channel %s itself", ch.DutyCh)
+		}
 		c.positive(p+".max_a", ch.MaxA)
 		if ch.LEDs < 1 {
 			c.fail(p+".leds", "must be at least 1, got %d", ch.LEDs)

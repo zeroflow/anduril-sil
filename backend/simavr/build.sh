@@ -28,16 +28,17 @@ while [ $# -gt 0 ]; do
     shift 2
 done
 CC="${CC:-gcc}"
-# the light whose wiring a test program borrows
+# the light whose wiring a test program borrows, unless it names another ("board: TARGET")
 case "$MCU" in
     attiny1634) BOARD=hank/emisar-d4k-3ch ;;
     attiny85) BOARD=hank/emisar-d4s ;;
     *) die "no chip ${MCU:-given (--mcu)} in this backend" ;;
 esac
 [ "${TARGET#test/}" != "$TARGET" ] || BOARD="$TARGET"
+. "$ROOT/backend/avr-image.sh"
+BOARD="$(test_board "$TARGET" "$ROOT/backend/$MCU" "$BOARD")"
 
 # ---- the AVR image, and the device headers that simavr's cores include
-. "$ROOT/backend/avr-image.sh"
 avr_image "$TARGET" "$ROOT/backend/$MCU" "$MCU" 8000000 "$HEADERS_CLASSIC"
 python3 "$HERE/gen_image.py" "$ROOT/backend/boards.def" "$MCU" "$BOARD" "$TARGET" "$OUT/avr.bin" "$OUT/avr.nm" > "$OUT/image.c" || die "no image for $TARGET"
 

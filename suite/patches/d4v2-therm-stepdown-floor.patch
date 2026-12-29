@@ -1,0 +1,5 @@
+--- a/hw/hank/emisar-d4v2/anduril.h
++++ b/hw/hank/emisar-d4v2/anduril.h
+@@ -22,1 +22,1 @@
+-#define MIN_THERM_STEPDOWN   70  // should be above highest dyn_pwm level
++#define MIN_THERM_STEPDOWN   130

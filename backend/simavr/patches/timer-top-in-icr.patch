@@ -1,0 +1,84 @@
+Timer 1 in phase-correct mode with TOP in ICR1 (mode 10; ATtiny1634 datasheet, table
+12-5) was missing, so the counter ran up to 0xffff and never overflowed. It counts up to
+TOP and down again (12.8.4), 2 * TOP clocks per overflow. A write to ICR1 while it counts
+sets a new turning point; value and direction of the counter stay. TCNT1 reads as the
+chip's counter, in this mode only.
+Not modelled: a TOP below the counter while it counts up. The chip then goes on to 0xffff.
+
+--- a/simavr/sim/avr_timer.c
++++ b/simavr/sim/avr_timer.c
+@@ -369,6 +369,9 @@
+ 	// made to trigger potential watchpoints
+ 
+ 	uint16_t tcnt = _avr_timer_get_current_tcnt(p);
++	// up to TOP, then down again
++	if (p->wgm_op_mode_kind == avr_timer_wgm_fc_pwm && p->mode.top == avr_timer_wgm_reg_icr && tcnt > (p->tov_top + 1) / 2)
++		tcnt = p->tov_top + 1 - tcnt;
+ 
+ 	avr->data[p->r_tcnt] = tcnt;
+ 	if (p->r_tcnth)
+@@ -587,7 +590,8 @@
+ 			break;
+ 		case avr_timer_wgm_fc_pwm:
+ 			// counts up and down: 2 * TOP clocks per overflow
+-			avr_timer_configure(p, p->cs_div_value, 2 * p->wgm_op_mode_size - 1, reset);
++			avr_timer_configure(p, p->cs_div_value, 2 * (p->mode.top == avr_timer_wgm_reg_icr ?
++						(_timer_get_icr(p) ? _timer_get_icr(p) : 1) : p->wgm_op_mode_size) - 1, reset);
+ 			break;
+ 		case avr_timer_wgm_ctc: {
+ 			avr_timer_configure(p, p->cs_div_value, _timer_get_ocr(p, AVR_TIMER_COMPA), reset);
+@@ -668,6 +672,27 @@
+ 	}
+ }
+ 
++// a new TOP in a phase-correct mode: the counter goes on from its value, in its direction
++static void
++avr_timer_write_icr(struct avr_t * avr, avr_io_addr_t addr, uint8_t v, void * param)
++{
++	avr_timer_t * p = (avr_timer_t *)param;
++	uint32_t old = (p->tov_top + 1) / 2, div = p->cs_div_value;
++	uint32_t at = _avr_timer_get_current_tcnt(p);
++	avr_core_watch_write(avr, addr, v);
++	if (p->wgm_op_mode_kind != avr_timer_wgm_fc_pwm || p->mode.top != avr_timer_wgm_reg_icr || !p->tov_cycles)
++		return;
++	uint32_t top = _timer_get_icr(p);
++	if (!top) top = 1;
++	if (at > old)
++		at = 2 * old - at < 2 * top ? 2 * top - (2 * old - at) : 0;
++	else if (at > top)
++		at = top;	// below the counter: not modelled
++	avr_timer_cancel_all_cycle_timers(avr, p, 1);
++	p->tov_base = avr->cycle - at * div;
++	avr_timer_reconfigure(p, 0);
++}
++
+ static void
+ avr_timer_write(
+ 		struct avr_t * avr,
+@@ -1009,6 +1034,8 @@
+ 			avr_register_io_write(avr, p->comp[compi].foc.reg, avr_timer_write_foc, p);
+ 	}
+ 	avr_register_io_write(avr, p->r_tcnt, avr_timer_tcnt_write, p);
++	if (p->r_icr)
++		avr_register_io_write(avr, p->r_icr, avr_timer_write_icr, p);
+ 	avr_register_io_read(avr, p->r_tcnt, avr_timer_tcnt_read, p);
+ 
+ 	if (p->as2.reg) {
+--- a/simavr/sim/avr_timer.h
++++ b/simavr/sim/avr_timer.h
+@@ -103,6 +103,7 @@
+ #define AVR_TIMER_WGM_FCPWM8() { .kind = avr_timer_wgm_fc_pwm, .size=8 }
+ #define AVR_TIMER_WGM_FCPWM9() { .kind = avr_timer_wgm_fc_pwm, .size=9 }
+ #define AVR_TIMER_WGM_FCPWM10() { .kind = avr_timer_wgm_fc_pwm, .size=10 }
++#define AVR_TIMER_WGM_FCPWM_ICR() { .kind = avr_timer_wgm_fc_pwm, .top = avr_timer_wgm_reg_icr }
+ #define AVR_TIMER_WGM_OCPWM() { .kind = avr_timer_wgm_pwm, .top = avr_timer_wgm_reg_ocra }
+ #define AVR_TIMER_WGM_ICPWM() { .kind = avr_timer_wgm_pwm, .top = avr_timer_wgm_reg_icr }
+ #define AVR_TIMER_WGM_ICFASTPWM() { .kind = avr_timer_wgm_fast_pwm, .top = avr_timer_wgm_reg_icr }
+@@ -122,6 +123,7 @@
+ 		[7] = AVR_TIMER_WGM_FASTPWM10(),\
+ 		[8] = AVR_TIMER_WGM_ICPWM(),	\
+ 		[9] = AVR_TIMER_WGM_OCPWM(),	\
++		[10] = AVR_TIMER_WGM_FCPWM_ICR(),	\
+ 		/* TODO: 8, 9 PWM phase and freq correct ICR and OCRA1. */  \
+ 		[12] = AVR_TIMER_WGM_ICCTC(),	\
+ 		[14] = AVR_TIMER_WGM_ICFASTPWM(),\

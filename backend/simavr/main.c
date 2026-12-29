@@ -181,7 +181,7 @@ static void outputs_init(void)
 {
     for (unsigned i = 0; i < mcu->n_regs; i++) io_mask[mcu->regs[i].addr - IO_LO] = mcu->regs[i].mask;
     for (const struct wide *w = mcu->wide; w->name; w++)
-        if (raw_pwm || !w->raw) add_var(w->name, w->addr, w->width, 0);
+        if (raw_pwm || !w->raw || !image_board.dithers) add_var(w->name, w->addr, w->width, 0);
     for (unsigned i = 0; i < image_n_vars; i++)
         add_var(image_vars[i].chan, image_vars[i].addr, image_vars[i].width, image_vars[i].is_signed);
     memcpy(io_last, avr->data + IO_LO, IO_LEN);        /* reset values are no changes */
@@ -289,7 +289,7 @@ static void adc_sample(struct avr_irq_t *irq, uint32_t value, void *param)
         ch = ADC_IRQ_TEMP;
     } else if (e.mux.kind == ADC_MUX_REF && e.mux.src == 1100 && image_board.vbat_adc < 0) {
         /* the bandgap against the supply: the battery less the diode's drop */
-        double vcc = in_vbat - image_board.drop;
+        double vcc = (in_vbat - image_board.drop) * 1024 / image_board.slope;
         code = 1.1 * 1024 / (vcc > 0.1 ? vcc : 0.1);
         ch = -1;
     } else if (e.mux.kind == ADC_MUX_SINGLE && e.mux.src == image_board.vbat_adc) {
@@ -430,7 +430,7 @@ static void usage(void)
             "  --wall-limit S   wall seconds without progress in sim time, and to connect (default 60, 0 = off)\n"
             "  --adc-noise SIGMA  gaussian noise on every ADC sample, sigma in ADC steps (default 0 = off)\n"
             "  --seed N         seed of the noise generator (default 0)\n"
-            "  --raw-pwm        also report the dithered PWM registers (reg.ocr*)\n");
+            "  --raw-pwm        also report the PWM registers that an interrupt dithers (reg.ocr*)\n");
 }
 #define BAD(...) do { usage(); host_run_end(HOST_END_ERROR, __VA_ARGS__); } while (0)
 

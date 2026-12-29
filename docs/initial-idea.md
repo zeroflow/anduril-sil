@@ -284,6 +284,7 @@ HiL no longer tests the firmware; it checks that the SiL model is right.
 | P8 | The attiny1634 in yasimavr: the D4K's image in two emulators, compared with each other. Decided on 2026-12-27 with its numbers: both emulators stay, simavr is the D4K's default. Built in change `p8-yasimavr-attiny1634` |
 | P8b | The attiny85 in yasimavr with the Emisar D4S (`hank-emisar-d4s`) as first light, no host build. After it, the question comes up again whether simavr stays |
 | P9 | Breadth: every target of the three families in a build matrix, plant-free invariants everywhere, goldens everywhere, TWI/AW2016 mock, nightly upstream watchdog. Acceptance: the `button-led-per-state` diff |
+| P10a | Emisar D4v2 with the FET+1 driver (`hank-emisar-d4v2`, 0113), the second attiny1634 light: battery by supply voltage, timer 1 with a changing period, FET in the plant. Built in change `p10-emisar-d4v2` |
 | P10 | Fuzzer with invariants (clicks and environment: voltage, noise, temperature); nightly long runs; acceptance: finds the aux colour chatter canary unprompted |
 | later | Web UI (light view, hold button, sliders, scope, state and EEPROM view, trace viewer); logic-only HiL board with differential tests; WASM build for the browser |
 

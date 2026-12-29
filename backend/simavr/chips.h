@@ -13,7 +13,7 @@
 #define EE_MAX 512
 
 struct reg { const char *name; uint8_t addr, mask; };
-struct wide { const char *name; uint8_t addr, width, raw; };   /* raw: only with --raw-pwm */
+struct wide { const char *name; uint8_t addr, width, raw; };   /* raw: only with --raw-pwm, on a light that dithers it */
 struct chip {
     const char *name;
     const struct reg *regs;                 /* reported at once, one byte each */

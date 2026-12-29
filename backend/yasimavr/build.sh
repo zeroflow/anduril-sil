@@ -146,6 +146,7 @@ if [ -n "$PACK" ]; then
     avr_image "$TARGET" "$HERE" "$MCU" "$TEST_CLOCK" "" "$PACK"
     HDR="$SRC/arch/dfp/$PACK/include/avr/$HDR" DEF="$HOST/mcu/${MCU}_outputs.def"
 else
+    BOARD="$(test_board "$TARGET" "$ROOT/backend/$MCU" "$BOARD")"
     LINE="$(awk -v t="$BOARD" '$1 == t { $1 = ""; print substr($0, 2) }' "$ROOT/backend/boards.def")"
     [ -n "$LINE" ] || die "target $TARGET has no line in backend/boards.def"
     avr_image "$TARGET" "$ROOT/backend/$MCU" "$MCU" "$TEST_CLOCK" "$HEADERS_CLASSIC"
