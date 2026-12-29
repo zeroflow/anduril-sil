@@ -1,12 +1,14 @@
 # Emisar D4v2 with the FET+1 driver (Anduril model 0113): one 18650 cell, 4 LEDs
 # in parallel, fed by one 7135 regulator and, for the upper levels, by a FET.
 # Lights of this name with another driver need another model.
-# Schema: plant/README.md. Each value is marked: sourced, or estimate. Nothing here
-# was measured on our light yet (docs/hardware-checks/d4v2.md).
+# Schema: plant/README.md. Each value is marked: sourced, measured, fitted or estimate.
+# PROVISIONAL: the fitted values come from one turbo run of our light (2026-12-29,
+# docs/hardware-checks/d4v2.md). No second run has checked them yet, and the head
+# temperature of the other recording of that day contradicts them.
 schema = 1
 target = "hank/emisar-d4v2"
 driver = "linear-pwm"
-source = "pins and duties: hw/hank/emisar-d4v2/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); currents and mass: 1lumen.com/review/emisar-d4v2 (SST-20); the rest is estimated, see the comments"
+source = "pins and duties: hw/hank/emisar-d4v2/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); current, heat values: fitted to docs/hardware-checks/data/d4v2-2026-12-29.csv, provisional; the rest is estimated, see the comments"
 
 # Sourced: registers and pins. Both channels share timer 1, whose period (ICR1) is
 # 255 to 4095 by level. The driver has no enable pins: a channel is off while its
@@ -21,37 +23,45 @@ max_a = 0.35
 leds = 4
 enable = { ch = "reg.ddrb", bit = 3, level = 1 }
 
-# max_a is an estimate until our light is measured. A FET connects the LEDs to the
-# cell, so cell, wires and LEDs set the current. A full VTC6 (20 mOhm) and four SST-20
-# alone give 22.9 A; 10 mOhm for FET, springs and wires make that 19.4 A, 18 mOhm
-# 17.3 A. The review measured 17.0 to 17.2 A with SST-20 LEDs and fresh cells, and
-# suspected its test setup of limiting it. 17 A is that value: more is possible.
-# The current falls with the cell; the model holds it as long as the cell alone
-# suffices. At part duty it is then too high: it has 10.9 A at level 130, the review
-# 6.1 A at the top of the ramp (older firmware).
+# A FET connects the LEDs to the cell, so cell, wires and LEDs set the current.
+# max_a is fitted, provisional: 15.5 A, 13 to 17.5 A fit about as well. Two things
+# speak for it: the heat of run 1 with the weighed mass, and the light of the 7135
+# alone (0.35 A nominal), which is 3.9 % of turbo. No clamp meter has confirmed it. Not
+# used: a review's 17.0 to 17.2 A (1lumen.com) and the calculation from cell and LEDs,
+# 17 to 20 A. The current falls with the cell; the model holds it.
+# switched, measured: at part duty the light is nearly proportional to the duty. A
+# steady current would give 78 % at level 130; the real light has 60 %, this model 66 %.
+# The rest (2 to 6 points) may be a FET that switches slowly; light alone cannot tell.
 [[channels]]
 name = "fet"
 duty_ch = "reg.ocr1b"
 top_ch = "reg.icr1"
 full_scale = 255
-max_a = 17.0
+max_a = 15.5
+switched = true
 leds = 4
 enable = { ch = "reg.ddra", bit = 6, level = 1 }
 
-# LEDs of the light (2026-12-29): SST-20, 4500 K, 70 CRI. Their bins are unconfirmed, see
-# the LED's file. That there are four follows from the D4.
+# LEDs of the light (2026-12-29, confirmed): four SST-20, 4500 K, 70 CRI. Their bins are
+# unconfirmed, see the LED's file.
 [led]
 model = "luminus-sst20-70cri"
 series = 1
 
-# Estimates. Heat capacity: 0.9 J/(g K) times a mass between the shop's 58 g and the
-# review's 75 g without the cell, split into head and driver side as on the other
-# lights. Coupling and loss to still air: the D4K's, themselves estimates.
+# Fitted to run 1, provisional, with the weighed mass as bound: the light has 78 g without
+# the cell, so at most 70 J/K at 0.9 J/(g K), and the cell 47 g, 40 to 47 J/K. Head and
+# driver were allowed 50 J/K, an estimate; body is tube and cell. Current and heat
+# capacity are fixed only together: at 14 A head and driver fit with about 48 J/K, at
+# 17 A they need all 50 and fit worse. The three digits are no precision: the firmware
+# steps down in jumps, and 2 % on these values moves the deviation of the light from
+# 2.4 to 4 points. The delay from head to MCU, 12 s here, is needed by the fit.
 [thermal]
-c_head_j_per_k = 32.0
-c_driver_j_per_k = 10.0
-k_head_driver_w_per_k = 2.5
-k_driver_ambient_w_per_k = 0.18
+c_head_j_per_k = 33.1
+c_driver_j_per_k = 16.8
+k_head_driver_w_per_k = 1.11
+k_driver_ambient_w_per_k = 0.302
+c_body_j_per_k = 54.5
+k_head_body_w_per_k = 0.456
 
 # Cell of the light (2026-12-29): US18650VTC6. Curve and resistance are those of a new
 # one; age and resistance of the cell used are not known.

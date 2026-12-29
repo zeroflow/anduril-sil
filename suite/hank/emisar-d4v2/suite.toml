@@ -57,10 +57,10 @@ chatter = true
 [[scenario]]
 name = "plant-lvp"
 
-# Turbo from a full cell at 35 C, so that the light gets hot enough for a check:
-# the plant's values are mostly estimates (plant/lights/emisar-d4v2.toml). On the
-# lock commit the MCU peaks at 47.7 C at 31 s, 2.7 C above the limit, and is at
-# 40.4 C, 4.6 C below it, at 480 s.
+# Turbo from a full cell at 35 C, so that the light gets hot enough for a check. The
+# plant's heat values are a provisional fit (plant/lights/emisar-d4v2.toml). On the
+# lock commit the MCU peaks at 45.3 C at 43 s, only 0.3 C above the limit, and is at
+# 41.3 C at 480 s. Wanted is 1 C: at 40 C ambient it would be 48.4 and 43.0 C.
 [[scenario]]
 name = "plant-thermal"
 thermal = { max_c = 45, by_ms = 480000 }

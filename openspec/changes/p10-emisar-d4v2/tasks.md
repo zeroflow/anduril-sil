@@ -50,17 +50,17 @@ Parts 1 to 3 of `docs/hardware-checks/d4v2.md` can be done by the user at any ti
 
 ## 7. The real light (user, with `docs/hardware-checks/d4v2.md`)
 
-- [ ] 7.1 User: identify the driver, back up twice. Verify that the readout, the board and the signature agree. **Stop and ask** if it is not 0113, or if lock bits block the backup.
-- [ ] 7.2 User: the needed measurements 1 to 8 with the installed firmware. Verify that both turbo recordings start from rest with a full cell.
-- [ ] 7.3 **[user OK]** Decide whether to flash. If so, the user flashes, checks the version and the current, and repeats one turbo run.
+- [ ] 7.1 User: identify the driver, back up twice. Verify that the readout, the board and the signature agree. **Stop and ask** if it is not 0113, or if lock bits block the backup. *Read out 2026-12-29: 0113, date 2026-12-11, red board, 4+2 pads. Signature and backup were not done; they are needed only for flashing.*
+- [ ] 7.2 User: the needed measurements 1 to 8 with the installed firmware. Verify that both turbo recordings start from rest with a full cell. *Done: weight, readings, steps, run 1. Open: currents, thermal limit, run 2.*
+- [ ] 7.3 **[user OK]** Decide whether to flash. If so, the user flashes, checks the version and the current, and repeats one turbo run. *Not needed: the light already runs r2026-12-11.*
 
 ## 8. Fit the model (plant-model "The D4v2 follows its measurement", D5, D8)
 
-- [ ] 8.1 Copy the recordings unchanged to `docs/hardware-checks/data/`. Verify the checksums.
-- [ ] 8.2 Take over measured voltage drop, currents and mass. If the voltage readings are more than 0.05 V off, stop and ask: the board line then changes and with it possibly goldens.
-- [ ] 8.3 Fit flux curve and heat values to one recording, as in `x4-thermal-led-fit`. Decide by Q5 whether the FET needs a resistance; if so, stop and ask. Verify with the other recording, unchanged values.
-- [ ] 8.4 Add the bench scenarios and `TestD4v2TurboMeasured`. Verify that it fails with the values of 3.2 and passes with the fitted ones.
-- [ ] 8.5 Mark every value in the light model as measured, fitted or estimated, and write the result into `d4v2.md`. Verify that no golden changed and that `plant-thermal` still has its margins of 4.3.
+- [x] 8.1 Copy the recordings unchanged to `docs/hardware-checks/data/`. Verify the checksums.
+- [ ] 8.2 Take over measured voltage drop, currents and mass. If the voltage readings are more than 0.05 V off, stop and ask: the board line then changes and with it possibly goldens. *Mass taken over. The voltage reads 0.07 to 0.08 V low: asked, board line unchanged. Currents open.*
+- [ ] 8.3 Fit flux curve and heat values to one recording, as in `x4-thermal-led-fit`. Decide by Q5 whether the FET needs a resistance; if so, stop and ask. Verify with the other recording, unchanged values. *Provisional fit to run 1 (2026-12-29), no resistance. **The verification with runs 2 and 3 is open.***
+- [ ] 8.4 Add the bench scenarios and `TestD4v2TurboMeasured`. Verify that it fails with the values of 3.2 and passes with the fitted ones. *Scenarios of both recordings added. No test yet: with run 1 alone it would present the fit as verified.*
+- [ ] 8.5 Mark every value in the light model as measured, fitted or estimated, and write the result into `d4v2.md`. Verify that no golden changed and that `plant-thermal` still has its margins of 4.3. *Values marked, page written, goldens unchanged. **Open: `plant-thermal` peaks only 0.3 °C above its limit. Proposal: 40 °C ambient instead of 35 °C (peak 48.4 °C, end 43.0 °C, replay still works).***
 - [ ] 8.6 Repeat 6.1. **[user OK]** Push, PR and merge.
 
 ## Workflow follow-up

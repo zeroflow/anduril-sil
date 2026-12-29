@@ -169,6 +169,28 @@ in the measurement while the bench holds it. **Alternative:** a FET channel with
 resistance. It needs current at two cell voltages, so it waits for the measurement
 (decision Q5).
 
+**Provisional fit of 2026-12-29 (turbo run 1 only).** The table above holds the start
+values; the light model now has these. Decided by the user: run 1 is the reference,
+runs 2 and 3 follow much later. Until then nothing verifies the fit.
+
+| Value | Before | Now |
+|---|---|---|
+| FET channel | 17 A steady | 15.5 A `switched`: flows while the FET is on, duty as share of time |
+| Head, driver | 32, 10 J/K | 33.1, 16.8 J/K |
+| Head to driver, driver to air | 2.5, 0.18 W/K | 1.11, 0.302 W/K |
+| Tube and cell | none | 54.5 J/K, 0.456 W/K to the head |
+| Mass | 58 or 75 g published | 78 g, cell 47 g, weighed |
+
+- **Switched instead of a resistance (Q5).** Turbo loses 3 % of its light in 15 s, less
+  than the 7 % of Q5, so there is no resistance. At part duty the reason is the LED:
+  its light grows less than its current, so short pulses at full current give less than
+  the same mean current. That is physics of a PWM FET and needs no new number. 2 to 6
+  points remain at levels 93 to 130. A dead time of about 1 us per period would explain
+  part of it; light alone cannot separate it from a lower peak current, so it is not modelled.
+- **`sensor_offset`** is a value of one light and part of its scenarios, not of the model.
+- **Open contradiction:** the steps recording heats 1.6 times as fast as run 1 in the same
+  turbo (`docs/hardware-checks/d4v2.md`). One set of values cannot fit both.
+
 ### D6: Suite
 
 The D4K's twelve scenarios, with these differences:
@@ -259,7 +281,10 @@ green CI were approved later that day. Flashing is not approved.
 
 LED and cell of the light, added later that day: Luminus SST-20, 4500 K,
 70 CRI, and a US18650VTC6. Four LEDs follows from the model.
-Used in D5. SST-20 fits a 0113 (it is no 219), but does not replace the readout.
+Used in D5. Four was confirmed later. SST-20 fits a 0113 (it is no 219), but does not replace the readout.
+
+Readout, later that day: version check 0113 with date 2026-12-11, red board with 4+2 pads.
+The light already runs the release, so flashing is not needed (Q1, Q4).
 
 ## Questions for the user
 
