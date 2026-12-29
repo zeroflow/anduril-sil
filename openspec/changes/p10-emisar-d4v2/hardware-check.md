@@ -1,5 +1,10 @@
 # The real D4v2: identify, back up, measure, flash
 
+The light, as described on 2026-12-29 (nothing read out yet): FET+1 driver,
+LEDs Luminus SST-20 4500 K 70 CRI (four, by the model), cell Sony/Murata US18650VTC6.
+Expected is a 0113. Other drivers are **not** covered here and must not get a 0113, for
+example a D4v2 with a boost driver or a D1 with a linear driver.
+
 In this order. Parts 1 to 3 do not change the light. The implementation moves this
 page to `docs/hardware-checks/d4v2.md` and adds the bench's predictions.
 
@@ -51,13 +56,13 @@ Equipment: the logger `luxmeter-s3.yaml` (TSL2561 and MLX90614), the setup of
 `x4-stellar.md` (ceiling bounce, dark room, black tape on the head, tail stand, still
 air), a multimeter, a DC clamp meter for 20 A or more, scales.
 
-Use an unprotected flat-top 18650 for high currents and note its type. **Stop turbo at
+Use the US18650VTC6, and note its age and, if a charger shows it, its resistance. **Stop turbo at
 70 °C on the head, or if it has not become darker after 30 s.** The light can burn
 skin and set things on fire at close range.
 
 **Needed**
 
-1. Weigh the light without and with the cell. Note the LEDs.
+1. Weigh the light without and with the cell. Check that there are four LEDs.
 2. Settings: note the thermal limit and any changed ramp; do not reset the light.
 3. Voltage: resting cell with the multimeter, then the battery check (3C). Once with a
    full cell, once at about 3.6 V. Checks the 0.17 V of the model.
@@ -65,7 +70,8 @@ skin and set things on fire at close range.
    room temperature.
 5. Tail current with the clamp meter: at the top of the regulated range (level 75: the
    fourth of seven steps in the stepped ramp; expected 0.35 A), at the top step (level
-   130), and 1 s into turbo. Turbo for 3 s at most, full cell. Do not use the current
+   130), and 1 s into turbo. Expected 17 A, by
+   calculation up to 20 A. Turbo for 3 s at most, full cell. Do not use the current
    range of a multimeter: its leads limit the current.
 6. Ramp steps in one recording: up, down, up, down, 3 to 4 s per step (`luxlog.py log`,
    then `levels`).

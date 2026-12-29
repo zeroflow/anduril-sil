@@ -74,4 +74,4 @@ in `flux_lm`.
 
 `samsung-50s` (21700) is the default cell of the X4 Stellar, which also
 takes the `sony-vtc6` (18650); the Emisar D4K has the same default and takes both. For the Emisar D4S it stands in for a 26650
-of about the same capacity (estimate). Neither fits the D3AA.
+of about the same capacity (estimate). The `sony-vtc6` is the default of the Emisar D4v2. Neither fits the D3AA.

@@ -139,14 +139,29 @@ channel. Without it nothing changes.
 | Value | Start value | Source |
 |---|---|---|
 | 7135 channel | 0.35 A | nominal current of a 7135 |
-| FET channel | 17 A at most | one review: 17.0 to 17.2 A at the tail in turbo (SST-20; the author suspected the test setup). With this light's LEDs: **estimate** |
-| LED curve | `nichia-519a` | **estimate**; the LEDs of the light are not known. Above 2.4 A per LED the curve is extrapolated |
-| Lumens | from the LED curve | **estimate**; the review measured 2357 to 2604 lm in turbo, the trial gave 3500 lm at 14.6 A |
+| FET channel | 17 A at most | **estimate**, computed and compared below |
+| LED curve | `luminus-sst20-70cri` (new) | LEDs of the light: SST-20, 4500 K, 70 CRI. Shape measured to 6.8 A on a 6500 K one of the same chip and CRI (budgetlightforum.com/t/52520), checked against the datasheet to 3 A. Assumed bins: flux L4, voltage VK, **unconfirmed** |
+| Lumens | from the LED curve, times 0.85 for the optic | **estimate**; about 4700 lm at the start of turbo. The shop says 4200 lm for SST-20 with linear + FET; the review measured 2357 to 2604 lm, colour and CRI of its LEDs not noted here |
 | Mass | 58 g (shop) or 75 g (review, steel bezel, magnet), without cell; 121 g with cell | sources differ; weigh it |
 | Heat capacity of head and driver | 32 and 10 J/K | **estimate**: 0.9 J/(g K), split as on the other lights |
 | Head to driver, driver to air | 2.5 and 0.18 W/K | **estimate**, the D4K's |
 | Tube and cell as a third store | none at first | added by the fit, as on the X4 |
-| Cell | `sony-vtc6` | the library's only 18650; the cell used must be noted |
+| Cell | `sony-vtc6` | cell type of the light. Resistance of a new one: 20 mΩ, estimate, agrees with published discharge curves within 20 %. Age and resistance of the cell used: unknown |
+
+**Turbo current from LED and cell.** Full VTC6 at 4.175 V, forward voltage of four
+SST-20 at a quarter of the current each:
+
+| Resistance besides the cell's 20 mΩ | Turbo current |
+|---|---|
+| 0 (upper bound) | 22.9 A |
+| 10 mΩ | 19.4 A |
+| 18 mΩ | 17.3 A |
+
+The plan first had 14.5 A (trial, the D4S's guess), then 17 A from the review. The
+calculation supports 17 A as plausible, and says that more, up to about 20 A, is
+possible: the 17.0 to 17.2 A of the review need 18 to 19 mΩ for FET, springs, wires
+and the meter, and its author suspected the meter. The start value stays 17 A. At
+3.75 V open-circuit voltage the same resistances give 15.1, 12.9 and 11.5 A.
 
 A FET has no current limit of its own: cell, wires and LEDs set the current, and it
 falls with the cell. The model takes a constant. The error shows as light that falls
@@ -225,12 +240,16 @@ grow by about 1 min each. Limit: 20 min for each. Stop and ask if `test` exceeds
 ## Decided on 2026-12-29
 
 The light is a D4v2 with FET+1, expected to be a 0113. **That is not a readout**: part 1
-of `hardware-check.md` still comes before any flashing. LED type and cell are unknown.
+of `hardware-check.md` still comes before any flashing.
 
 Go-ahead for part A, local work only, with the recommendations below: target 0113
 only (no 0114, 0115, boost or D1), simavr is patched, the FET is a constant current
 at first, the thermal scenario runs at 35 °C. Goldens, push, PR, merge and flashing
 each still need the user's OK.
+
+LED and cell of the light, added later that day: Luminus SST-20, 4500 K,
+70 CRI, and a US18650VTC6. Four LEDs follows from the model.
+Used in D5. SST-20 fits a 0113 (it is no 219), but does not replace the readout.
 
 ## Questions for the user
 
@@ -248,6 +267,6 @@ each still need the user's OK.
 
 - [The light is no FET+1] → identification comes first; nothing else depends on it.
 - [Fit to one light and one cell] → a second recording checks it and is not used for the fit.
-- [LED data unknown] → the fit gives relative light and temperatures; absolute lumens stay estimates.
+- [Bins of the LEDs unknown] → the fit gives relative light and temperatures; absolute lumens stay estimates.
 - [Turbo at about 17 A heats a 75 g light fast] → limits in `hardware-check.md`.
 - [simavr patch is wrong in a mode nobody uses] → it applies to mode 10 only; the D4K uses that mode too and must keep its traces.
