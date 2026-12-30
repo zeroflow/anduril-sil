@@ -44,8 +44,7 @@ time. Part B (8) needs both.
 ## 6. Finish part A
 
 - [x] 6.1 Run all checks, comparisons and tests, and `openspec validate p11-noctigon-dm11-boost --strict`. Verify that everything passes and all other lights equal 1.1. If one differs, stop and ask. *Run before and again after 4.6.*
-- [ ] 6.2 **[user OK]** Push the branch and open the PR to `claude/main`. Verify that CI is green, and note the times against D8. Answer Q6 with them.
-- [ ] 6.3 **[user OK]** Merge on green CI. The change stays open for 7 and 8.
+- **Dropped:** 6.2 and 6.3, push, PR and merge of part A alone. *Both parts were finished on the same day and go out in one PR (8.6).*
 
 ## 7. The real light (user, with the measurement page)
 
@@ -53,12 +52,13 @@ time. Part B (8) needs both.
 - [x] 7.2 Settings, weight, voltage, temperature at rest.
 - [x] 7.3 Recordings: steps, ceiling, turbo run 1.
 - [x] 7.4 Turbo run 2. The one who fits does not look at it before 8.3.
+- **Dropped:** the optional measurements (turbo from a cell at 3.6 V, a low cell, aux colours, clamp meter). *Not needed for the fit. So the input side of the converter stays unchecked.*
 
 ## 8. Fit the model (plant-model "The 0273 follows its measurement")
 
 - [x] 8.1 Copy the recordings to `docs/hardware-checks/data/`, without anything that identifies place or owner. Verify the checksums. The turbo copy lacks two values, a hand in the beam.
 - [x] 8.2 Fit heat values and LED shape to steps, ceiling and run 1; efficiency stays fixed. If it misses the limits, find the cause first (D10, Q5). Verify that no value lies outside its range in D4. LED current and efficiency are inside theirs; the heat values had none and moved far (design, part B). The LED shape needed no change, only its loss with temperature.
-- [ ] 8.3 Commit model, prediction and pass criteria for run 2 (done, bf37325), then compare. Verify that all criteria hold; else stop and ask.
-- [ ] 8.4 Add scenarios and the test against both recordings. Verify that it fails with the values of 3.2 and passes with the fitted ones. Done for turbo run 1 and the ceiling; turbo run 2 follows after 8.3.
+- [x] 8.3 Commit model, prediction and pass criteria for run 2, then compare. Verify that all criteria hold; else stop and ask. All five held.
+- [x] 8.4 Add scenarios and the test against both recordings. Verify that it fails with the values of 3.2 and passes with the fitted ones. The ceiling is compared, too.
 - [x] 8.5 Mark every value as sourced, fitted or estimated. Verify that no golden changed and 4.3 still holds.
-- [ ] 8.6 Repeat 6.1. **[user OK]** Push, PR and merge on green CI. Then archive.
+- [x] 8.6 Repeat 6.1, archive. Push, PR and merge on green CI are approved as one step. *They follow this commit, because the archive is part of the PR; Q6 is answered there with the times.*

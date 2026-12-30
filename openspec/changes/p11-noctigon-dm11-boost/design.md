@@ -292,13 +292,16 @@ No golden depends on plant values, so the fit changes none.
   D4v2's were no good guess for this light and place.
 - **Q5, no resistance added:** it was tried with its heat on board, head and body, without a gain. No
   plant code changed, so the other lights cannot change.
-- **Unknown:** in turbo the head gets up to 3.3 C warmer than in the bench. A loss that grows with
+- **Unknown:** in turbo run 1 the head gets up to 3.3 C warmer than in the bench. Run 2 shows that about half
+  of this is scatter between runs. A loss that grows with
   the square of the current explains a third of it at best. As D10 asks, nothing was added to
   hide it: the times are listed as misses in the test.
 - **Not determined:** LED current (1.8 to 2.2 A fit alike, the heat values follow), efficiency, and where the
   converter's loss goes.
 - `plant-thermal`: 49.2 C at the peak, 45.3 C at 480 s; ambient and limit unchanged.
-- The prediction for turbo run 2 was committed before anyone who fitted had seen that recording.
+- **Turbo run 2:** its prediction was committed before anyone who fitted had seen that recording. All five
+  criteria held: 1.3 points and 1.3 C rms. It repeats run 1's conditions, so other cells,
+  temperatures, the LED current and the efficiency stay unchecked.
 
 ## Questions for the owner
 

@@ -120,6 +120,7 @@ were made at one place without moving anything.
 | [steps](data/dm11b-2026-12-30-steps.csv) | seven steps up, six down, then 17 s of turbo | turbo at 100.1 s | warm: 32 C, had been on before. Step 1 is below the sensor's resolution |
 | [cooldown](data/dm11b-2026-12-30-cooldown.csv) | light off, 29.3 to 25.0 C | | not used for the fit. What came before is unknown |
 | [turbo run 1](data/dm11b-2026-12-30-turbo-run1.csv) | 1C, then 2C: **turbo** | 25.4 s, off at 597 s | two values removed, 145.0 and 145.5 s after the start: a hand in the beam |
+| [turbo run 2](data/dm11b-2026-12-30-turbo-run2.csv) | the same **turbo** again, opened only after the prediction was committed | 136.3 s, off at 762 s | not used for the fit. Head cooled actively before, then left to warm up to 24.6 C |
 | [ceiling run 1](data/dm11b-2026-12-30-ceiling-run1.csv) | 2C from off for 3.5 s by mistake, off, then held up to the ceiling: **level 130** | 37.8 s, off at 493 s | the scenario repeats these clicks |
 
 The head's sensor was taken off at the end: ignore what follows. The column `ambient_c` rises by up to
@@ -209,6 +210,8 @@ The bench with the real firmware, scenarios `dm11b-turbo-run1.json` and `dm11b-c
 
 ![The long runs, start model and fit](dm11b-fit.png)
 
+Run 2, on the right, was compared later; there the blue line is the frozen prediction.
+
 **Still open:**
 
 - **In turbo the head is up to 3.3 C too cold in the bench, from about 45 to 210 s.** At the ceiling it is up to
@@ -249,14 +252,50 @@ Run 1 passes all five. The start model fails criteria 3, 4 and 5, with and witho
 Run 2 repeats run 1, so this checks that the light repeats itself and that the fit is not
 an accident of one run. It does not check other cells, levels or temperatures.
 
-`TestDM11BMeasured` repeats the comparison with turbo run 1 and the ceiling run at listed times, within
-7 % of the light and 1.5 C, the limits of the X4. The light has no misses. The head misses in turbo from
-60 to 240 s and at the ceiling at 420 s; the test lists them and fails when one no longer misses. It
-fails with the start values.
+### Turbo run 2: the prediction held
+
+All five criteria passed. No value of the model and nothing in the prediction was changed afterwards.
+
+| Criterion | Limit | Real light |
+|---|---|---|
+| 1. Light below 90 % | 13 to 25 s | 16 s |
+| 2. Largest rise after 30 s | 4 points | 0.1 points |
+| 3. Light at 1, 2, 5 and 9 min | 64-80, 50-63, 34-46, 24-35 % | 74, 56, 38, 29 % |
+| 4. Head peak; at 560 s | 56 to 62 C at 150 to 400 s; at least 1 C less | 58.2 C at 222 s; 3.9 C less |
+| 5. rms over 1 to 570 s | 3.5 points, 2.5 C | 1.3 points, 1.3 C |
+
+| Turbo after | 5 s | 10 s | 15 s | 20 s | 30 s | 1 min | 2 min | 3 min | 5 min | 7 min | 9 min |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Light, predicted, % | 100 | 99 | 93 | 86 | 83 | 74 | 57 | 51 | 40 | 33 | 29 |
+| Light, real, % | 99 | 98 | 90 | 85 | 83 | 74 | 56 | 49 | 39 | 32 | 29 |
+| Head, predicted, C | 29.4 | 33.4 | 36.8 | 39.4 | 43.5 | 50.8 | 55.5 | 57.2 | 58.6 | 57.8 | 56.3 |
+| Head, real, C | 28.5 | 32.6 | 36.2 | 38.7 | 42.7 | 51.1 | 56.6 | 57.7 | 57.4 | 55.9 | 54.5 |
+
+None of the 68 listed points lies outside the band, for light or head. Runs 1 and 2 differ by
+1.3 points and 1.6 C rms from each other, so the model is as close to run 2 as run 1 is.
+
+**Two things did not go as expected.** The head was to be 2 to 3 C warmer than the bench at 1 to 3 min, as in
+run 1; it was at most 1.4 C warmer. So about half of that miss was scatter between runs, and it was right not
+to add a heat source for it. And from 6 min on the head was 1.7 to 1.9 C cooler than the bench. In run 2 the light
+went from 1C to turbo after 5 s, not 2 s, at 6 % of the light, so it matters little.
+
+**What this does not show:**
+
+- **Run 2 repeats the conditions of run 1**, which was in the fit. Any model that fits run 1
+  comes close to run 2.
+- **Other cell voltages, cold surroundings and turbo from a warm light for more than 17 s** are not checked.
+- **The LED current is not measured.** 2.0 A comes from forum posts; 1.8 and 2.2 A fit as well.
+- **The converter's efficiency** and the place of its loss are not determined.
+- It is one light, with one cell.
+
+`TestDM11BMeasured` repeats the comparison with both turbo runs and the ceiling run at listed times, within
+7 % of the light and 1.5 C, the limits of the X4, and the five criteria for run 2. The light has no
+misses. The head misses in run 1 from 60 to 240 s, in run 2 from 360 s on, at the ceiling at
+420 s; the test lists them and fails when one no longer misses. It fails with the start values.
 
 ```sh
 build/asil run docs/hardware-checks/dm11b-turbo-run1.json --target hank/noctigon-dm11/boost --trace build/dm11b-run1.ndjson
 bin/luxlog.py compare docs/hardware-checks/data/dm11b-2026-12-30-turbo-run1.csv build/dm11b-run1.ndjson
 ```
 
-The other recordings: `dm11b-ceiling-run1.json`, `dm11b-steps-run1.json`.
+The other recordings: `dm11b-ceiling-run1.json`, `dm11b-steps-run1.json`, `dm11b-turbo-run2.json`.
