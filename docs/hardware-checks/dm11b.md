@@ -1,8 +1,7 @@
 # Hardware check: boost driver 0273
 
 For a real light that reports model 0273, with four LEDs. Nothing here flashes or resets
-the light. Bench numbers are from the planning trial and rest on estimates (design, D4);
-they will be replaced by those of the final model.
+the light. The prediction at the end rests on estimates (`plant/lights/noctigon-dm11-boost.toml`).
 
 "3C" is three clicks. "10H" is nine clicks and a hold. "Off" means the main light is off.
 

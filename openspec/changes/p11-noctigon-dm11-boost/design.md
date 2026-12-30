@@ -4,7 +4,7 @@
 
 See proposal.md for the reason. Templates are the D4v2 (same chip, last light added), the
 D4K (same chip, same dithering) and the X4 Stellar (boost driver). The page for the real
-light is `hardware-check.md` in this change.
+light is `docs/hardware-checks/dm11b.md`.
 
 Marks used below: **sourced** (a named source says it), **measured** (in the trial or on
 hardware), **estimate** (nobody measured it for this driver).
