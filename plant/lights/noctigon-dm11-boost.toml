@@ -2,12 +2,11 @@
 # 18650 cell. The target runs in more than one host; this model is for a small one, 75 g
 # without the cell.
 # Schema: plant/README.md. Each value is marked: sourced, measured, fitted or estimate.
-# Nothing here is fitted to a light with this driver: these are start values, made before
-# any recording was looked at.
+# [thermal] is fitted to three recordings of one light, docs/hardware-checks/dm11b.md.
 schema = 1
 target = "hank/noctigon-dm11/boost"
 driver = "dac-ranges"
-source = "pins and levels: hw/hank/noctigon-dm11/boost/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); LEDs and current: budgetlightforum.com/t/57210, posts 4717, 4874 and 5286; the rest is estimated, see the comments"
+source = "pins and levels: hw/hank/noctigon-dm11/boost/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); LEDs and current: budgetlightforum.com/t/57210, posts 4717, 4874 and 5286; heat: fitted, docs/hardware-checks/dm11b.md; the rest is estimated, see the comments"
 
 # The PWM is the DAC. Timer 1 makes a 15-bit PWM (8 bits, dithered to 15), which a filter
 # turns into the op-amp's input. pwm.main is the level that the interrupt dithers to, so it
@@ -21,7 +20,8 @@ vref_ch = "reg.icr1"
 vref_mask = 0xff
 vref_v = { "255" = 1.0 }
 # Only scale / rsense matters: level 150 (32640) gives 2.0 A. Sourced as nominal (the maker,
-# quoted in the forum: 2 A through each LED), not measured; 1.8 to 2.2 A is plausible.
+# quoted in the forum: 2 A through each LED), not measured; 1.8 to 2.2 A is plausible, and
+# the recordings fit about equally well with all of these.
 scale = 0.1003921568627451
 
 # Sourced (hwdef.h): op-amp PB0, boost converter PC0. A soft start is not modelled.
@@ -35,7 +35,8 @@ rsense_ohm = 0.05
 # Estimates, all four. Efficiency: the maker says 90 to 95 %; 0.85 to 0.93 is plausible.
 # Input limit: not reached above about 3 V. Lower end: reports disagree, one unit did not
 # light at 3 V, another did.
-# All of the loss goes to the driver board, where the sensor is: a guess.
+# All of the loss goes to the driver board, where the sensor is: a guess that the recordings
+# neither confirm nor refute.
 [boost]
 efficiency = 0.90
 i_in_max_a = 12.0
@@ -47,20 +48,18 @@ vin_hiccup_v = 2.3
 model = "nichia-519a-sm503"
 series = 4
 
-# Estimates, taken from the fit of emisar-d4v2.toml and not from the X4 Stellar's: that
-# light has the same number of LEDs, the same cell and 78 g, this one 75 g; the X4 has
-# more metal and another driver. The weight is the bound: at most 68 J/K at 0.9 J/(g K),
-# and the cell (47 g) 40 to 47 J/K, so at most 115 J/K in sum. Here 110: the D4v2's values
-# with the body 3 J/K smaller, for the 3 g.
-# The D4v2's fit determined only the delay of driver and k_head_driver (10 to 14 s). Here
-# the board also has a heat source of its own, so their size matters, and is unknown.
+# Fitted to steps, ceiling and one turbo of a real light of 75 g; ranges in dm11b.md. The
+# values belong together, and to 2.0 A: at 1.8 or 2.2 A all move by about 10 %. Together
+# they are 53 J/K, less than metal and cell weigh (at most 115 J/K): the cell seems to take
+# part only slowly. The loss to the air is that of the measuring place, including what the
+# light stood on. The error of that light's sensor (-6.5 C) is not part of the model.
 [thermal]
-c_head_j_per_k = 19.0
-c_driver_j_per_k = 4.1
-k_head_driver_w_per_k = 0.25
-k_driver_ambient_w_per_k = 0.073
-c_body_j_per_k = 87.0
-k_head_body_w_per_k = 0.31
+c_head_j_per_k = 17.0
+c_driver_j_per_k = 4.5
+k_head_driver_w_per_k = 0.78
+k_driver_ambient_w_per_k = 0.195
+c_body_j_per_k = 31.0
+k_head_body_w_per_k = 0.30
 
 [battery]
 default = "sony-vtc6"

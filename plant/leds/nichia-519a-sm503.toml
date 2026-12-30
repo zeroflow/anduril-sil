@@ -2,14 +2,15 @@
 # than 3 A. nichia-519a.toml is the same LED from the datasheet, up to 2.4 A, for the
 # lights fitted to it. Schema: plant/README.md.
 schema = 1
-source = "koef3, budgetlightforum.com/t/223258, 2024-03-14: sm503 on a copper board at 25 C, read from the charts; optic, temperature loss and the points at 0 and 1 mA are estimates"
+source = "koef3, budgetlightforum.com/t/223258, 2024-03-14: sm503 on a copper board at 25 C, read from the charts; optic and the points at 0 and 1 mA are estimates"
 # Forward voltage read by eye, about 0.01 V. The source has it at 25 C board temperature.
 i_a = [0.0, 0.001, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 3.0]
 vf_v = [2.35, 2.45, 2.70, 2.78, 2.83, 2.87, 2.91, 2.945, 2.98, 3.005, 3.03, 3.055, 3.08, 3.10, 3.125, 3.165]
 # The source's flux times 0.85 for the optic (estimate): 616 lm at 2 A become 524. Its text
 # gives 5 % more than its chart (698 against 666 lm at 2.2 A), so only the shape is good.
 flux_lm = [0.0, 0.3, 69.0, 127.0, 188.0, 240.0, 294.0, 342.0, 394.0, 438.0, 485.0, 524.0, 566.0, 605.0, 645.0, 719.0]
-# Estimate: the source's luminance is about 13 % lower at 85 C.
-flux_drop_per_k = 0.0022
+# Measured on one light before its first step-down: 0.07 to 0.11 % per C of the head, at 1.1
+# and 2 A. The source's luminance falls faster, about 13 % up to 85 C.
+flux_drop_per_k = 0.0009
 # Estimate, as in nichia-519a.toml.
 lm_per_w = 290.0

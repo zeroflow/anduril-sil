@@ -56,8 +56,8 @@ chatter = true
 name = "plant-lvp"
 
 # Turbo from a full cell at 35 C, so that the light gets hot enough for a check. The
-# plant's heat values are estimates (plant/lights/noctigon-dm11-boost.toml). On the lock
-# commit the MCU peaks at 50.2 C at 63 s of turbo and is at 45.9 C at 480 s: at least 1 C both ways.
+# plant's heat values are fitted (plant/lights/noctigon-dm11-boost.toml). On the lock
+# commit the MCU peaks at 49.2 C at 70 s of turbo and is at 45.3 C at 480 s: at least 1 C both ways.
 [[scenario]]
 name = "plant-thermal"
 thermal = { max_c = 48, by_ms = 480000 }
