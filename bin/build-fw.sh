@@ -102,7 +102,11 @@ if [ "$FAKE$TEST" = 00 ]; then
         yasimavr-test/*) MCU=attiny1616 WANT=yasimavr DIR="$TARGET" NAME="${TARGET#*/}"
             case "$NAME" in */*) MCU="${NAME%%/*}" NAME="${NAME#*/}" ;; esac
             TARGET="test/$NAME" ;;
-        *) MCU="$(git -C "$REPO" show "$SHA:hw/$TARGET/arch" 2>/dev/null | head -1)" || true ;;
+        *) D="$TARGET"  # a variant in a subdirectory shares its light's arch file, as in Anduril's detect-mcu.sh
+            while [ -z "$MCU" ] && [ "$D" != . ]; do
+                MCU="$(git -C "$REPO" show "$SHA:hw/$D/arch" 2>/dev/null | head -1)" || true
+                D="$(dirname "$D")"
+            done ;;
     esac
     if [ "$LIST" = 1 ]; then
         case "$MCU" in attiny1634|attiny85) echo yasimavr simavr ;; attiny1616|avr32dd20) echo host avr ;; ?*) echo host ;; esac
