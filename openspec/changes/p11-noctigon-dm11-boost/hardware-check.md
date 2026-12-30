@@ -78,7 +78,13 @@ first 2C did not make it brighter than step 8, it was not turbo: see step 3.
 - Clamp meter in turbo. Only a rough check: a wire in place of the tailcap adds contacts.
   Nothing in the model depends on it.
 
-## Bench, planning trial
+## Prediction of the start model
+
+Frozen before any recording was looked at. 25 °C, full cell, thermal limit 45 °C, Advanced UI,
+a light of 75 g without the cell. Scenarios: `dm11b-steps.json`, `dm11b-ceiling.json`,
+`dm11b-turbo.json`; all values with ranges: `data/dm11b-*-prediction.csv`. Light in percent
+of the value 1 s after the level was reached. The ranges come from changing one estimate at a
+time: current 1.8 to 2.2 A, efficiency 0.85 to 0.93, five heat values.
 
 | Steps | 1 | 2 | 3 | 4 | 5 | 6 | 7 | turbo |
 |---|---|---|---|---|---|---|---|---|
@@ -86,10 +92,19 @@ first 2C did not make it brighter than step 8, it was not turbo: see step 3.
 | Light, % of turbo | 0.03 | 0.44 | 2.0 | 6.5 | 16 | 34 | 61 | 100 |
 | LED current, mA | 0.6 | 6.7 | 31 | 99 | 252 | 555 | 1,100 | 2,000 |
 
-| Turbo after | 5 s | 10 s | 15 s | 20 s | 30 s | 1 min | 2 min | 3 min | 5 min | 10 min |
-|---|---|---|---|---|---|---|---|---|---|---|
-| Light, %, heat values of a small host | 99 | 96 | 86 | 78 | 58 | 53 | 44 | 40 | 32 | 19 |
-| Light, %, heat values of a heavier host | 100 | 99 | 99 | 98 | 96 | 87 | 58 | 51 | 39 | 29 |
-| Head, C, small host | 30 | 33 | 37 | 39 | 42 | 46 | 49 | 49 | 50 | 50 |
+| Turbo after | 5 s | 10 s | 15 s | 20 s | 30 s | 1 min | 2 min | 3 min | 5 min |
+|---|---|---|---|---|---|---|---|---|---|
+| Light, % | 99 | 96 | 86 | 78 | 58 | 53 | 44 | 40 | 32 |
+| range | 99 | 88-98 | 71-96 | 60-90 | 56-70 | 50-57 | 40-48 | 33-43 | 28-35 |
+| Head, C | 30 | 33 | 37 | 39 | 42 | 46 | 49 | 50 | 50 |
+| Light, sensor reads 5 C low | 99 | 98 | 93 | 84 | 74 | 58 | 51 | 47 | 37 |
+| Light, sensor reads 5 C high | 99 | 93 | 77 | 65 | 56 | 47 | 37 | 31 | 23 |
 
-Start: 25 °C, full cell, thermal limit 45 °C. The first row is the start model.
+| Ceiling (level 130) after | 10 s | 30 s | 1 min | 2 min | 3 min | 5 min |
+|---|---|---|---|---|---|---|
+| Light, % | 99 | 97 | 93 | 78 | 68 | 54 |
+| range | 99 | 95-98 | 88-95 | 71-86 | 58-73 | 47-61 |
+| Head, C | 29 | 36 | 42 | 48 | 49 | 50 |
+
+The sensor's error is not known before the readout of step 6. The readout then picks the
+row; that is not a fit. The bench itself shows 28 °C at 25 °C.
