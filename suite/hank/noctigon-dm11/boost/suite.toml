@@ -1,5 +1,5 @@
 # SiL suite of the boost driver 0273 (hank/noctigon-dm11/boost). The firmware is the AVR
-# image in an emulator: yasimavr by default, or simavr. Scenarios and tolerances are the
+# image in an emulator: yasimavr by default (goldens), or simavr. Scenarios and tolerances are the
 # D4v2's; every press is at least 4 ms from a watchdog tick here too. The button LED is in
 # the traces (reg.ddra, reg.porta, reg.puea, bit 2); no check decodes it.
 target = "hank/noctigon-dm11/boost"
@@ -8,30 +8,38 @@ settle_us = 200
 
 [[scenario]]
 name = "boot"
+golden = true
 
 [[scenario]]
 name = "on-off"
+golden = true
 
 [[scenario]]
 name = "ramp-hold"
+golden = true
 
 # 10H leaves the Simple UI, 6C while on switches to the stepped ramp (levels
 # 10 to 130 in 7 steps), then hold from off.
 [[scenario]]
 name = "ramp-stepped"
+golden = true
 
 [[scenario]]
 name = "turbo-2c"
+golden = true
 
 # From the Advanced UI (10H first), as on the D4K.
 [[scenario]]
 name = "battcheck-3c"
+golden = true
 
 [[scenario]]
 name = "lockout-4c"
+golden = true
 
 [[scenario]]
 name = "aux-config-7c"
+golden = true
 
 # Lockout while vbat steps from 4.0 to 3.6 to 3.2 V.
 [[scenario]]

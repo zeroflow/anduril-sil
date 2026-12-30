@@ -726,7 +726,7 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(fw)) })
 	be := "avr"
-	if tgt == d4k || tgt == d4s || tgt == d4v2 {
+	if tgt == d4k || tgt == d4s || tgt == d4v2 || tgt == dm11b {
 		be = "yasimavr" // the default of these
 	}
 	s, err := suite.Load(root, tgt, be, backends)
@@ -774,6 +774,12 @@ func TestD4SGoldens(t *testing.T) {
 // The D4v2's clicks, too.
 func TestD4V2Goldens(t *testing.T) {
 	avrGoldens(t, d4v2, []string{"yasimavr", "simavr"}, ",78,80,82,85,", ",78,80,83,85,", "reg.ocr1a",
+		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "ramp-stepped", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
+}
+
+// The 0273's clicks are the D4v2's.
+func TestDM11BGoldens(t *testing.T) {
+	avrGoldens(t, dm11b, []string{"yasimavr", "simavr"}, ",505,539,", ",504,539,", "pwm.main",
 		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "ramp-stepped", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
 }
 

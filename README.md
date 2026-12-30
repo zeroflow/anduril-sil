@@ -211,7 +211,9 @@ backend/yasimavr/build.sh --test        # yasimavr's own tests, with our patches
     emulators. The datasheet's wording (table 11-1, 11.7.4) says so without
     naming CPU writes. The firmware does this at every level change.
   - The same for TCNT1 and TOV1 (table 12-1, 12.8.4), which the 0273 writes when it
-    turns on or off. 12.6.3 advises against a write of 0 while the counter counts down.
+    turns on or off. 12.6.3 advises against a write of 0 while the counter counts down,
+    without saying what follows. The firmware does it in about half of these writes. Both
+    emulators set TOV1 and count up from 0; a chip might skip the turn at 0 once.
   - A free-running conversion takes 13 ADC clocks in the text of 19.5 and 14
     in table 19-1. Both emulators use 13.
   - WDTCSR: table 4-1 lists it as protected by CCP, table 8-3 and 8.5.2 describe
@@ -401,8 +403,7 @@ files.
 On a target with two backends, runs on the AVR image take the time
 tolerance and `settle_us` from the manifest's `[avr]` table and have goldens
 of their own in `golden-avr/`. `--update-golden` touches only the goldens of
-the backend it runs on. The D4K, the D4S and the D4v2 have goldens for yasimavr only, and the 0273
-has none yet: their `[simavr]`
+the backend it runs on. The D4K, the D4S, the D4v2 and the 0273 have goldens for yasimavr only: their `[simavr]`
 tables say `goldens = false`, and `asil compare` checks the two emulators
 against each other instead. `verdict.json`, `junit.xml` and `summary.md` name the
 backend.
