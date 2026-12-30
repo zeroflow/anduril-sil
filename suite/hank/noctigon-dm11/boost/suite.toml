@@ -1,0 +1,71 @@
+# SiL suite of the boost driver 0273 (hank/noctigon-dm11/boost). The firmware is the AVR
+# image in an emulator: yasimavr by default, or simavr. Scenarios and tolerances are the
+# D4v2's; every press is at least 4 ms from a watchdog tick here too. The button LED is in
+# the traces (reg.ddra, reg.porta, reg.puea, bit 2); no check decodes it.
+target = "hank/noctigon-dm11/boost"
+golden_tolerance_ms = 5
+settle_us = 200
+
+[[scenario]]
+name = "boot"
+
+[[scenario]]
+name = "on-off"
+
+[[scenario]]
+name = "ramp-hold"
+
+# 10H leaves the Simple UI, 6C while on switches to the stepped ramp (levels
+# 10 to 130 in 7 steps), then hold from off.
+[[scenario]]
+name = "ramp-stepped"
+
+[[scenario]]
+name = "turbo-2c"
+
+# From the Advanced UI (10H first), as on the D4K.
+[[scenario]]
+name = "battcheck-3c"
+
+[[scenario]]
+name = "lockout-4c"
+
+[[scenario]]
+name = "aux-config-7c"
+
+# Lockout while vbat steps from 4.0 to 3.6 to 3.2 V.
+[[scenario]]
+name = "sleep-voltage"
+sleep_voltage = true
+
+# Lockout with 20 mV seeded gaussian jitter around the green/cyan switching
+# voltage, the D4K's scenario.
+[[scenario]]
+name = "aux-chatter"
+chatter = true
+
+[[scenario]]
+name = "plant-lvp"
+
+# Turbo from a full cell at 35 C, so that the light gets hot enough for a check. The
+# plant's heat values are estimates (plant/lights/noctigon-dm11-boost.toml). On the lock
+# commit the MCU peaks at 50.2 C at 63 s of turbo and is at 45.9 C at 480 s: at least 1 C both ways.
+[[scenario]]
+name = "plant-thermal"
+thermal = { max_c = 48, by_ms = 480000 }
+
+[escape]
+default = "1C"
+states = { lockout_state = "4C" }
+
+# Goldens are kept for one emulator; `asil compare` checks the two.
+[simavr]
+settle_us = 200
+goldens = false
+
+[compare]
+tolerance_ms = 5
+awake_percent = 1
+carry_ms = 1000
+# As on the D4K and the D4v2.
+short_us = 400
