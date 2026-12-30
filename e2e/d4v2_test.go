@@ -191,8 +191,8 @@ func TestD4V2Plant(t *testing.T) {
 	if is := currents(75); len(is) == 0 || math.Abs(is[len(is)-1]-350) > 3.5 {
 		t.Errorf("the 7135 at full duty gives %v mA, want 350", is)
 	}
-	if is := currents(150); len(is) == 0 || is[len(is)-1] > 17000 || is[len(is)-1] < 15000 {
-		t.Errorf("turbo gives %v mA, want 17000 at most, from the FET alone", is)
+	if is := currents(150); len(is) == 0 || is[len(is)-1] > 15000 || is[len(is)-1] < 13500 {
+		t.Errorf("turbo gives %v mA, want about 14300 on a full cell, from the FET alone", is)
 	}
 
 	ev = plantRun(t, "c", []string{"--target", d4v2, "--soc", "0.03"}, cmds(advancedUI, [][]string{{"step", "3m"}}))

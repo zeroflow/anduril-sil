@@ -92,11 +92,13 @@ type PlantBlock struct {
 	Battery string   `json:"battery"`
 	SOC     *float64 `json:"soc"`
 	Ambient *float64 `json:"ambient"`
+	// SensorOffset is the error of the MCU's temperature sensor of one real light, C
+	SensorOffset float64 `json:"sensor_offset"`
 }
 
 // Choice is the block as a plant choice.
 func (b *PlantBlock) Choice() plant.Choice {
-	ch := plant.Choice{Battery: b.Battery, SOC: plant.DefaultSOC, Ambient: plant.DefaultAmbient}
+	ch := plant.Choice{Battery: b.Battery, SOC: plant.DefaultSOC, Ambient: plant.DefaultAmbient, SensorOffset: b.SensorOffset}
 	if b.SOC != nil {
 		ch.SOC = *b.SOC
 	}

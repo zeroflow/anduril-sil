@@ -637,7 +637,7 @@ The same command and limits. All differences are below 0.1 ms, the median is at 
 [`docs/hardware-checks/x4-stellar.md`](docs/hardware-checks/x4-stellar.md)
 lists bench predictions to compare with a real X4 Stellar, and
 [`docs/hardware-checks/d4v2.md`](docs/hardware-checks/d4v2.md) those for a real D4v2,
-with how to identify and back up the light first.
+with how to identify and back up the light first, the measurements of one light, and what they verify.
 
 ## CI
 
@@ -693,7 +693,9 @@ read when an instance starts: a new cell is one new file, no rebuild.
 accepts (`battery_incompatible` otherwise). A scenario file takes the same
 choice as an optional block, `"plant": {"battery": "nimh-aa", "soc": 0.5,
 "ambient": 25}`; it then may not set `vbat` or `temp` but may change
-`ambient`, and without it `asil run` behaves as before.
+`ambient`, and without it `asil run` behaves as before. `sensor_offset` (C, -10
+to 10, default 0) in the block is for comparisons with one real light: the
+error of its temperature sensor, added to `temp` but not to `plant.t_driver`.
 
 Limits of the model:
 

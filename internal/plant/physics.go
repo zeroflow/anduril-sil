@@ -4,6 +4,7 @@ package plant
 
 import (
 	"math"
+	"slices"
 	"strconv"
 )
 
@@ -42,8 +43,12 @@ func Commanded(l *Light, regs map[string]float64) float64 {
 	return 0
 }
 
-// commanded is the current in A that one linear channel regulates to.
-func (c *PWMChannel) commanded(regs map[string]float64) float64 {
+// commanded is the mean current in A that one linear channel regulates to.
+func (c *PWMChannel) commanded(regs map[string]float64) float64 { return c.MaxA * c.duty(regs) }
+
+// duty is the duty of a linear channel, less what the rise of the current costs;
+// 0 while the channel is not enabled.
+func (c *PWMChannel) duty(regs map[string]float64) float64 {
 	if !c.Enable.holds(regs[c.Enable.Ch]) {
 		return 0
 	}
@@ -51,7 +56,11 @@ func (c *PWMChannel) commanded(regs map[string]float64) float64 {
 	if v := regs[c.TopCh]; c.TopCh != "" && v > 0 {
 		top = v
 	}
-	return c.MaxA * math.Min(1, math.Max(0, regs[c.DutyCh]/top))
+	d := math.Min(1, math.Max(0, regs[c.DutyCh]/top))
+	if c.RiseShare > 0 && d < 1 {
+		d -= c.RiseShare * (1 - math.Exp(-d/c.RiseShare))
+	}
+	return d
 }
 
 // vf is the forward voltage of one LED at current i (A).
@@ -95,6 +104,7 @@ type operating struct {
 	iCmd, iLed float64 // A
 	iBat, vbat float64 // A, V
 	pIn, pLed  float64 // W: from the battery, into the LEDs
+	pBody      float64 // W: the part of pIn-pLed that heats the body, not the driver
 	lumens     float64
 	limited    bool // the boost input was limited
 	uvlo       bool // the boost hiccups at its UVLO threshold (or is off)
@@ -166,9 +176,71 @@ func operateCold(c *Config, soc, vrc float64, regs map[string]float64) operating
 		for i := range cmd {
 			cmd[i] = c.Light.Channels[i].commanded(regs)
 		}
+		for i := range c.Light.Channels {
+			if ch := &c.Light.Channels[i]; ch.Switched {
+				return solveSwitched(c, soc, vrc, cmd, i, ch.duty(regs))
+			}
+		}
 		return solveLinear(c, soc, vrc, cmd)
 	}
 	return solve(c, soc, vrc, Commanded(&c.Light, regs))
+}
+
+// bodyHeat is what the resistances outside the driver board turn into heat at i.
+func (ch *PWMChannel) bodyHeat(i float64) float64 { return ch.RBodyShare * ch.ROhm * i * i }
+
+// onCurrent is the current of a switched channel while it is on: MaxA, or less where
+// the resistances of the light and the cell leave the LEDs less voltage.
+func (ch *PWMChannel) onCurrent(c *Config, soc, vrc float64) float64 {
+	if ch.ROhm == 0 {
+		return ch.MaxA
+	}
+	e, r, n := c.Battery.OCV(soc)-vrc, c.Battery.Ri(soc)+ch.ROhm, float64(ch.LEDs)
+	left := func(i float64) float64 { return e - r*i - c.LED.vf(i/n) }
+	if left(0) <= 0 {
+		return 0
+	}
+	lo, hi := 0.0, ch.MaxA
+	if left(hi) >= 0 {
+		return hi
+	}
+	for range 50 {
+		if m := (lo + hi) / 2; left(m) > 0 {
+			lo = m
+		} else {
+			hi = m
+		}
+	}
+	return lo
+}
+
+// solveSwitched is the mean of two operating points: channel k on for the share duty
+// of the time, and off for the rest. While it is on, cell and wires set the current:
+// its MaxA is then the current of all channels together. The PWM is far faster than
+// the cell's RC pair and the heat.
+func solveSwitched(c *Config, soc, vrc float64, cmd []float64, k int, duty float64) operating {
+	alone := make([]float64, len(cmd))
+	alone[k] = c.Light.Channels[k].onCurrent(c, soc, vrc)
+	others := slices.Clone(cmd)
+	others[k] = 0
+	switch duty {
+	case 0:
+		return solveLinear(c, soc, vrc, others)
+	case 1:
+		op := solveLinear(c, soc, vrc, alone)
+		op.pBody = c.Light.Channels[k].bodyHeat(op.iLed)
+		return op
+	}
+	on, off := solveLinear(c, soc, vrc, alone), solveLinear(c, soc, vrc, others)
+	on.pBody = c.Light.Channels[k].bodyHeat(on.iLed)
+	mean := func(a, b float64) float64 { return duty*a + (1-duty)*b }
+	return operating{
+		iCmd: mean(on.iCmd, off.iCmd), iLed: mean(on.iLed, off.iLed),
+		iBat: mean(on.iBat, off.iBat), vbat: mean(on.vbat, off.vbat),
+		pIn: mean(on.pIn, off.pIn), pLed: mean(on.pLed, off.pLed), pBody: mean(on.pBody, off.pBody),
+		lumens:  mean(on.lumens, off.lumens),
+		limited: on.limited || off.limited, uvlo: on.uvlo || off.uvlo,
+	}
 }
 
 // solveLinear finds the operating point of a linear driver for the commanded
@@ -261,13 +333,13 @@ func (s *state) advance(c *Config, op operating, dt float64) {
 	a := math.Exp(-dt / b.RcTauS)
 	s.vrc = s.vrc*a + op.iBat*b.RcROhm*(1-a)
 	pHead := math.Max(0, op.pLed-op.lumens/c.LED.LmPerW)
-	pDriver := op.pIn - op.pLed
+	pDriver := op.pIn - op.pLed - op.pBody
 	qHD := th.KHeadDriverWPerK * (s.tHead - s.tDriver)
 	qDA := th.KDriverAmbientWPerK * (s.tDriver - s.ambient)
 	if th.hasBody() {
 		qHB := *th.KHeadBodyWPerK * (s.tHead - s.tBody)
 		pHead -= qHB
-		s.tBody += qHB / *th.CBodyJPerK * dt
+		s.tBody += (qHB + op.pBody) / *th.CBodyJPerK * dt
 	}
 	s.tHead += (pHead - qHD) / th.CHeadJPerK * dt
 	s.tDriver += (pDriver + qHD - qDA) / th.CDriverJPerK * dt

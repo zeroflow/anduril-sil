@@ -184,7 +184,7 @@ func (p *Plant) values(force bool) (inputs, debug []Value) {
 	if v, ok := pick(ChVBat, op.vbat); ok {
 		inputs = append(inputs, v)
 	}
-	if v, ok := pick(ChTemp, p.st.tDriver); ok {
+	if v, ok := pick(ChTemp, p.st.tDriver+p.cfg.SensorOffset); ok {
 		inputs = append(inputs, v)
 	}
 	dbg := map[string]float64{

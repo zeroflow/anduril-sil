@@ -446,6 +446,15 @@ class Levels(TempDir):
 
 
 class Compare(TempDir):
+    def test_room_light_at_the_start(self):
+        # brighter than the light late in turbo: subtracted, it looked switched off
+        def rows(start):
+            return ([(t / 2, start) for t in range(40)] + [(20 + t / 2, 0) for t in range(20)]
+                    + [(30 + t / 2, 600) for t in range(40)] + [(50 + t / 2, 200) for t in range(200)])
+        _, _, lit, _ = luxlog.analyse(rows(290))
+        self.assertEqual(lit, luxlog.analyse(rows(0))[2])
+        self.assertAlmostEqual(lit[30], 100 / 3)
+
     def test_reads_old_volt_file(self):
         values = [(t / 2, 0.001 if t < 20 else 1.5, 30.0, 22.0) for t in range(200)]
         out = self.compare(self.write("v.csv", "t_s,volt,head_c,ambient_c", values))

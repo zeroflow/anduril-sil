@@ -169,6 +169,32 @@ in the measurement while the bench holds it. **Alternative:** a FET channel with
 resistance. It needs current at two cell voltages, so it waits for the measurement
 (decision Q5).
 
+**Fit of 2026-12-29, third version, verified for turbo from a full cell.** The table above holds the start values; the
+light model now has these. The first fit took level 130 for turbo. The second was fitted to level 130
+only, and its frozen prediction for turbo failed (light 13.5 points rms, an undershoot it did not have).
+
+| Value | Start | Now |
+|---|---|---|
+| FET | 17 A steady | `switched`, `r_ohm` 0.032, `rise_share` 0.04, `r_body_share` 0.75 |
+| Head, driver | 32, 10 J/K | 19, 4.1 J/K |
+| Head to driver, driver to air | 2.5, 0.18 W/K | 0.25, 0.073 W/K |
+| Tube and cell | none | 90 J/K, 0.31 W/K to the head |
+| Mass | 58 or 75 g published | 78 g, cell 47 g, weighed |
+
+- **Cause of early step-down and missing undershoot:** the model heated the board of the sensor
+  with all losses between cell and LEDs. `r_body_share` moves the part of springs, wires and
+  contacts to the body. It is one more fitted value, with a physical reason; without it no set
+  fits (tests in `docs/hardware-checks/d4v2.md`). Other lights do not use it.
+- **Not needed:** a second delay before the sensor, or more ways for heat to the air.
+- **Q5, the FET has a resistance,** but its value is not measured: clamp readings exist only
+  without the tailcap. It is fitted within 28 to 50 mΩ and hardly determined.
+- **One set of values for all three recordings:** light 1.6 to 3.1 points rms, head 0.8 to 1.4 °C.
+  Old and new place of the measurement do not agree fully; the model has no factor for that.
+- **`sensor_offset`** is a value of one light and part of its scenarios, not of the model.
+- **Run 3 confirmed the frozen prediction:** all five criteria passed, light 1.4 points and head
+  1.5 °C rms. It repeats the conditions of run 2, which was in the fit. The currents stay
+  unverified, and the head is up to 4 °C too warm at about 7 min.
+
 ### D6: Suite
 
 The D4K's twelve scenarios, with these differences:
@@ -177,6 +203,7 @@ The D4K's twelve scenarios, with these differences:
   peaks at 43.0 °C and ends at 41.3 °C, too close for a check. At 35 °C, with the
   SST-20 and 17 A, it peaks at 47.7 °C and is at 40.4 °C by 480 s: 2.7 and 4.6 °C of
   margin. The trial, with 14.5 A, had 46.4 and 41 °C.
+  With the fit (D5) it is 48.4 and 41.4 °C, so 35 °C stays.
 - `aux_chatter` is a known issue, as on the D4K, D3AA and X4.
 - Replays: `d4v2-aux-chatter-canary` and `d4v2-therm-stepdown-floor`.
 - `golden_tolerance_ms`, `settle_us` and the limits of `[compare]` start with the
@@ -259,7 +286,10 @@ green CI were approved later that day. Flashing is not approved.
 
 LED and cell of the light, added later that day: Luminus SST-20, 4500 K,
 70 CRI, and a US18650VTC6. Four LEDs follows from the model.
-Used in D5. SST-20 fits a 0113 (it is no 219), but does not replace the readout.
+Used in D5. Four was confirmed later. SST-20 fits a 0113 (it is no 219), but does not replace the readout.
+
+Readout, later that day: version check 0113 with date 2026-12-11, red board with 4+2 pads.
+The light already runs the release, so flashing is not needed (Q1, Q4).
 
 ## Questions for the user
 

@@ -155,8 +155,13 @@ func TestDriverKindParameters(t *testing.T) {
 		"linear, no channel": {strings.Replace(linearLight, channel, "", 1), "channels"},
 		"no LEDs":            {strings.Replace(linearLight, "leds = 1", "leds = 0", 1), "channels[0].leds"},
 		"period is the duty": {strings.Replace(linearLight, "leds = 1", "leds = 1\ntop_ch = \"pwm.a\"", 1), "channels[0].top_ch"},
-		"boost, no boost":    {strings.Replace(testLight, boost, "", 1), "boost.efficiency"},
-		"boost, channels":    {testLight + channel, "channels"},
+		"two switched": {strings.Replace(linearLight, channel, strings.Replace(channel, "leds = 1", "leds = 1\nswitched = true", 1)+
+			strings.Replace(channel, "leds = 1", "leds = 1\nswitched = true", 1), 1), "channels[1].switched"},
+		"rise, not switched":       {strings.Replace(linearLight, "leds = 1", "leds = 1\nrise_share = 0.1", 1), "channels[0].rise_share"},
+		"resistance, not switched": {strings.Replace(linearLight, "leds = 1", "leds = 1\nr_ohm = 0.1", 1), "channels[0].r_ohm"},
+		"share without resistance": {strings.Replace(linearLight, "leds = 1", "leds = 1\nr_body_share = 0.5", 1), "channels[0].r_body_share"},
+		"boost, no boost":          {strings.Replace(testLight, boost, "", 1), "boost.efficiency"},
+		"boost, channels":          {testLight + channel, "channels"},
 	} {
 		_, _, err := testRepo(t, map[string]string{file: c.text}).Light("x")
 		d := apperr.AsError(err).Detail
@@ -216,5 +221,104 @@ func TestD4V2Ramp(t *testing.T) {
 	}
 	if regs["reg.icr1"] = 40; seven.commanded(regs) != 0.35 {
 		t.Errorf("51 of 40: %g A, want full duty", seven.commanded(regs))
+	}
+}
+
+// plant-model "Part duty of the FET": light, current and power are the time shares
+// of the FET being on and off, so the light is nearly proportional to the duty.
+func TestD4V2Switched(t *testing.T) {
+	cfg, found, err := Library{Root: fwtest.RepoRoot(t)}.Resolve("hank/emisar-d4v2", Choice{SOC: 1, Ambient: 25})
+	if err != nil || !found {
+		t.Fatalf("D4v2 plant: %v, %v", found, err)
+	}
+	at := func(fet float64) operating {
+		return operate(cfg, &state{soc: 1, tHead: 25}, map[string]float64{"reg.ocr1a": 255, "reg.ocr1b": fet, "reg.icr1": 255, "reg.ddrb": 1 << 3, "reg.ddra": 1 << 6})
+	}
+	fet := &cfg.Light.Channels[1]
+	fet.RiseShare = 0
+	off, on, part := at(0), at(255), at(51)
+	for name, v := range map[string][3]float64{
+		"iLed": {off.iLed, on.iLed, part.iLed}, "iBat": {off.iBat, on.iBat, part.iBat}, "vbat": {off.vbat, on.vbat, part.vbat},
+		"pIn": {off.pIn, on.pIn, part.pIn}, "pLed": {off.pLed, on.pLed, part.pLed}, "lumens": {off.lumens, on.lumens, part.lumens},
+	} {
+		if want := 0.8*v[0] + 0.2*v[1]; math.Abs(v[2]-want) > 1e-9 {
+			t.Errorf("%s at a fifth of the duty: %g, want %g", name, v[2], want)
+		}
+	}
+	// the same mean current without the switching gives clearly more light
+	fet.Switched = false
+	if steady := at(51); steady.lumens < 1.2*part.lumens {
+		t.Errorf("steady current gives %g lm, switched %g lm: want at least 20 %% more", steady.lumens, part.lumens)
+	}
+	// plant-model "Rise of the current": a long pulse loses the time constant, full duty nothing
+	fet.Switched, fet.RiseShare = true, 0.02
+	if got, want := at(51).iLed, off.iLed+0.18*(on.iLed-off.iLed); math.Abs(got-want) > 1e-3 {
+		t.Errorf("a fifth of the duty with a rise of 0.02: %g A, want %g A", got, want)
+	}
+	if got := at(255).iLed; got != on.iLed {
+		t.Errorf("full duty with a rise: %g A, want %g A", got, on.iLed)
+	}
+}
+
+// plant-model "Current from the cell's voltage": the voltages around the loop add up.
+func TestD4V2Resistance(t *testing.T) {
+	cfg, _, err := Library{Root: fwtest.RepoRoot(t)}.Resolve("hank/emisar-d4v2", Choice{SOC: 1, Ambient: 25})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fet := &cfg.Light.Channels[1]
+	fet.ROhm, fet.MaxA = 0.04, 30
+	last := math.Inf(1)
+	for _, soc := range []float64{1, 0.8, 0.5, 0.2} {
+		op := operate(cfg, &state{soc: soc, tHead: 25}, map[string]float64{"reg.ocr1b": 255, "reg.icr1": 255, "reg.ddra": 1 << 6})
+		if got, want := op.vbat-0.04*op.iLed, cfg.LED.vf(op.iLed/4); math.Abs(got-want) > 1e-6 {
+			t.Errorf("at %g: %g V left for the LEDs, they need %g V at %g A", soc, got, want, op.iLed)
+		}
+		if op.iLed >= last || op.iLed <= 0 {
+			t.Errorf("at %g: %g A, want less than %g A with a lower cell", soc, op.iLed, last)
+		}
+		last = op.iLed
+	}
+	// plant-model "Heat of the resistance": what the body gets, the driver does not
+	fet.RBodyShare = 0.75
+	regs := map[string]float64{"reg.ocr1b": 255, "reg.icr1": 255, "reg.ddra": 1 << 6}
+	op := operate(cfg, &state{soc: 1, tHead: 25}, regs)
+	if want := 0.75 * 0.04 * op.iLed * op.iLed; math.Abs(op.pBody-want) > 1e-9 || op.pBody >= op.pIn-op.pLed {
+		t.Errorf("body gets %g W of %g W, want %g W", op.pBody, op.pIn-op.pLed, want)
+	}
+	rise := func(share float64) (driver, body float64) {
+		fet.RBodyShare = share
+		s := state{soc: 1, tHead: 25, tDriver: 25, tBody: 25, ambient: 25}
+		s.advance(cfg, operate(cfg, &s, regs), 0.01)
+		return s.tDriver - 25, s.tBody - 25
+	}
+	d0, b0 := rise(0)
+	d1, b1 := rise(1)
+	th := cfg.Light.Thermal
+	if b0 != 0 || math.Abs((d0-d1)*th.CDriverJPerK-b1**th.CBodyJPerK) > 1e-6 || b1 <= 0 {
+		t.Errorf("heat moved from the driver (%g K) does not equal the body's (%g K)", d0-d1, b1)
+	}
+	if fet.MaxA = 1; fet.onCurrent(cfg, 1, 0) != 1 {
+		t.Error("max_a does not limit the current")
+	}
+}
+
+// plant-model "Sensor error of one light": only what the firmware reads moves.
+func TestSensorOffset(t *testing.T) {
+	lib := Library{Root: fwtest.RepoRoot(t)}
+	cfg, _, err := lib.Resolve("hank/emisar-d4v2", Choice{SOC: 1, Ambient: 25, SensorOffset: -4.4})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]float64{}
+	inputs, debug := New(cfg).Boot()
+	for _, v := range append(inputs, debug...) {
+		got[v.Ch] = v.V
+	}
+	if got[ChTemp] != 20.6 || got[ChTDriver] != 25 {
+		t.Errorf("temp %g, driver %g: want 20.6 and 25", got[ChTemp], got[ChTDriver])
+	}
+	if _, _, err := lib.Resolve("hank/emisar-d4v2", Choice{SOC: 1, Ambient: 25, SensorOffset: 11}); code(err) != "value_out_of_range" {
+		t.Errorf("offset 11: %v, want value_out_of_range", err)
 	}
 }
