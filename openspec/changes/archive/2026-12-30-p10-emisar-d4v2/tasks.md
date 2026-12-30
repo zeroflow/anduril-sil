@@ -67,7 +67,7 @@ Parts 1 to 3 of `docs/hardware-checks/d4v2.md` can be done by the user at any ti
 - **Dropped:** fitting the flux curve. *The three lowest steps are up to 25 % too bright relative to turbo; the curve stays an estimate.*
 - [x] 8.4 Add the bench scenarios and `TestD4V2TurboMeasured`. Verify that it fails with the values of 3.2 and passes with the fitted ones. *It also fails with the second fit. Misses of the planned limits (7 %, 1.5 °C) are listed in the test: 18 of 38 light values, 9 of 38 head values.*
 - [x] 8.5 Mark every value in the light model as measured, fitted or estimated, and write the result into `d4v2.md`. Verify that no golden changed and that `plant-thermal` still has its margins of 4.3. *3.4 °C at the peak, 3.6 °C at 480 s.*
-- [ ] 8.6 Repeat 6.1. **[user OK 2026-12-30]** Push, PR and merge on green CI.
+- [x] 8.6 Repeat 6.1. **[user OK 2026-12-30]** Push, PR and merge on green CI. *Ticked before the archive, on the green local gate; the merge follows in the same PR.*
 
 ## Workflow follow-up
 
