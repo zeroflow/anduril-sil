@@ -248,3 +248,15 @@ starts, every second from 1 to 570 s:
 Run 1 passes all five. The start model fails criteria 3, 4 and 5, with and without its sensor 5 C low.
 Run 2 repeats run 1, so this checks that the light repeats itself and that the fit is not
 an accident of one run. It does not check other cells, levels or temperatures.
+
+`TestDM11BMeasured` repeats the comparison with turbo run 1 and the ceiling run at listed times, within
+7 % of the light and 1.5 C, the limits of the X4. The light has no misses. The head misses in turbo from
+60 to 240 s and at the ceiling at 420 s; the test lists them and fails when one no longer misses. It
+fails with the start values.
+
+```sh
+build/asil run docs/hardware-checks/dm11b-turbo-run1.json --target hank/noctigon-dm11/boost --trace build/dm11b-run1.ndjson
+bin/luxlog.py compare docs/hardware-checks/data/dm11b-2026-12-30-turbo-run1.csv build/dm11b-run1.ndjson
+```
+
+The other recordings: `dm11b-ceiling-run1.json`, `dm11b-steps-run1.json`.

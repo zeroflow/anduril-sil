@@ -651,8 +651,9 @@ most 1 us.
 lists bench predictions to compare with a real X4 Stellar, and
 [`docs/hardware-checks/d4v2.md`](docs/hardware-checks/d4v2.md) those for a real D4v2,
 with how to identify and back up the light first, the measurements of one light, and what they verify.
-[`docs/hardware-checks/dm11b.md`](docs/hardware-checks/dm11b.md) has the measurements to
-make on a light with the boost driver 0273, and a prediction written before them.
+[`docs/hardware-checks/dm11b.md`](docs/hardware-checks/dm11b.md) has the same for a light with
+the boost driver 0273: the prediction before the measurements, why it missed, the fit, and a
+prediction for one more run.
 
 ## CI
 

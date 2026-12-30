@@ -277,6 +277,29 @@ No golden depends on plant values, so the fit changes none.
   up to 16 ms at 4 MHz. That is a guess; only a chip can tell. Emulators unchanged.
 - Goldens: recorded on 2026-12-30 after approval, 3,997 lines, equal to the trial recording.
 
+## Implementation of part B
+
+2026-12-30, local. Details and tables: `docs/hardware-checks/dm11b.md`.
+
+- **The start prediction failed:** turbo run 1 missed by 11.6 points and 7.3 C rms. Its row for a
+  sensor that reads 5 C low, which is what the light's own readout says, missed by 6.4 and 3.7.
+- **Causes, each checked against something outside the fit:** the light's sensor reads 5.0 to 6.7 C low
+  (its own readout); the LEDs fade by 0.09 % per C and not by 0.22 (read from the light at a constant
+  level); more heat goes to the air, and less metal takes part (the cooldown recording, not fitted).
+- **Result:** one set for all three recordings. Turbo 1.5 points and 1.6 C rms, ceiling 1.5 and 0.9, in
+  the bench with the real firmware.
+- **Heat values far from D4's start:** body 31 J/K, board to air 0.195 W/K, head to board 0.78 W/K. The
+  D4v2's were no good guess for this light and place.
+- **Q5, no resistance added:** it was tried with its heat on board, head and body, without a gain. No
+  plant code changed, so the other lights cannot change.
+- **Unknown:** in turbo the head gets up to 3.3 C warmer than in the bench. A loss that grows with
+  the square of the current explains a third of it at best. As D10 asks, nothing was added to
+  hide it: the times are listed as misses in the test.
+- **Not determined:** LED current (1.8 to 2.2 A fit alike, the heat values follow), efficiency, and where the
+  converter's loss goes.
+- `plant-thermal`: 49.2 C at the peak, 45.3 C at 480 s; ambient and limit unchanged.
+- The prediction for turbo run 2 was committed before anyone who fitted had seen that recording.
+
 ## Questions for the owner
 
 | | Question | Recommendation |
