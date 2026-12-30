@@ -4,43 +4,46 @@
 wait. Tasks marked **[user OK]** must not start without the user's explicit
 approval. Builds go under `build/`, one heavy job at a time; `/tmp` is RAM here.
 
-Part A (1 to 6) needs no light and starts after Q1. The measurement (7) can be done at any
+Go-ahead for part A, local work up to the stop before 4.6: user, 2026-12-30. Goldens, push and
+merge need another OK each.
+
+Part A (1 to 6) needs no light. The measurement (7) can be done at any
 time. Part B (8) needs both.
 
 ## 1. Reference
 
-- [ ] 1.1 **[user OK]** Start part A. Save verdicts and traces of `asil check` for all targets and backends, and all `asil compare` reports, in `build/`. Verify that a second run is identical.
+- [x] 1.1 **[user OK 2026-12-30]** Start part A. Save verdicts and traces of `asil check` for all targets and backends, and all `asil compare` reports, in `build/`. Verify that a second run is identical. *The second run is the one of 6.1, on the changed tree: 272 files, all byte-identical.*
 
 ## 2. Build and emulators (host-firmware-build, avr-emulator-backend, D1, D2)
 
-- [ ] 2.1 Look up `arch` in the parent directories. Verify "Variant in a subdirectory", and that the image hashes of all other targets are unchanged.
-- [ ] 2.2 Add the board line. Verify boot, click and the readings in both emulators, and that both build records name the same hash.
-- [ ] 2.3 Write `tcnt1.c` with its e2e test, with the datasheet chapter. Verify that it passes in both emulators, and list the open point in the README.
-- [ ] 2.4 Add the test of the dithered mean. Verify that it fails when the board line names no level variable.
+- [x] 2.1 Look up `arch` in the parent directories. Verify "Variant in a subdirectory", and that the image hashes of all other targets are unchanged.
+- [x] 2.2 Add the board line. Verify boot, click and the readings in both emulators, and that both build records name the same hash.
+- [x] 2.3 Write `tcnt1.c` with its e2e test, with the datasheet chapter. Verify that it passes in both emulators, and list the open point in the README.
+- [x] 2.4 Add the test of the dithered mean. Verify that it fails when the board line names no level variable. *Without the variable the test finds 0 instead of the level.*
 
 ## 3. Plant (plant-model, plant-library, D3 to D5)
 
-- [ ] 3.1 Add the LED file, each value with its source. Verify that `nichia-519a.toml` is unchanged.
-- [ ] 3.2 Add the light model, every value marked. Verify the scenarios of "Light model of the 0273", and that no file in `internal/plant` changed except tests.
+- [x] 3.1 Add the LED file, each value with its source. Verify that `nichia-519a.toml` is unchanged.
+- [x] 3.2 Add the light model, every value marked. Verify the scenarios of "Light model of the 0273", and that no file in `internal/plant` changed except tests. *The start prediction was committed right after it, before any recording was opened.*
 
 ## 4. Suite and comparison (sil-suite, bug-replays, backend-comparison, D6)
 
-- [ ] 4.1 Add manifest and scenarios without goldens, and the known issue. List the distance of every press from the watchdog ticks, and move presses by the 4 ms rule. Verify with a repeated list in both emulators.
-- [ ] 4.2 Verify that the suite passes in both emulators with the D4v2's tolerances. If one must be wider, stop and ask.
-- [ ] 4.3 Verify at least 1 °C between `max_c` and both the peak and the value at 480 s in `plant-thermal`.
-- [ ] 4.4 Add both replays. Verify them in both emulators.
-- [ ] 4.5 Compare the emulators. Verify that no difference is listed.
-- [ ] 4.6 **[user OK]** Present the eight goldens as a table: scenario, levels, key times. After approval record them once. Verify that a second `asil check` passes without an update.
+- [x] 4.1 Add manifest and scenarios without goldens, and the known issue. List the distance of every press from the watchdog ticks, and move presses by the 4 ms rule. Verify with a repeated list in both emulators. *432 button changes in both emulators: the closest is 4.04 ms from a tick, so none had to move.*
+- [x] 4.2 Verify that the suite passes in both emulators with the D4v2's tolerances. If one must be wider, stop and ask.
+- [x] 4.3 Verify at least 1 °C between `max_c` and both the peak and the value at 480 s in `plant-thermal`. *50.2 C and 45.9 C, limit 48 C.*
+- [x] 4.4 Add both replays. Verify them in both emulators.
+- [x] 4.5 Compare the emulators. Verify that no difference is listed.
+- [ ] 4.6 **[user OK]** Present the eight goldens as a table: scenario, levels, key times. After approval record them once, and add `TestDM11BGoldens`. Verify that a second `asil check` passes without an update.
 
 ## 5. CI and documents (sil-ci)
 
-- [ ] 5.1 Add the `sil` and the `compare` entry. Verify with a YAML lint and that each e2e test runs in exactly one of the two jobs.
-- [ ] 5.2 Update the README. Verify that every command shown runs.
-- [ ] 5.3 Move `hardware-check.md` to `docs/hardware-checks/`, with predictions from the final model. Verify that `luxlog.py compare` accepts the bench trace.
+- [x] 5.1 Add the `sil` and the `compare` entry. Verify with a YAML lint and that each e2e test runs in exactly one of the two jobs.
+- [x] 5.2 Update the README. Verify that every command shown runs.
+- [x] 5.3 Move `hardware-check.md` to `docs/hardware-checks/`, with predictions from the final model. Verify that `luxlog.py compare` accepts the bench trace. *As `dm11b.md`, with the frozen start prediction.*
 
 ## 6. Finish part A
 
-- [ ] 6.1 Run all checks, comparisons and tests, and `openspec validate p11-noctigon-dm11-boost --strict`. Verify that everything passes and all other lights equal 1.1. If one differs, stop and ask.
+- [x] 6.1 Run all checks, comparisons and tests, and `openspec validate p11-noctigon-dm11-boost --strict`. Verify that everything passes and all other lights equal 1.1. If one differs, stop and ask. *Without goldens; repeat after 4.6.*
 - [ ] 6.2 **[user OK]** Push the branch and open the PR to `claude/main`. Verify that CI is green, and note the times against D8. Answer Q6 with them.
 - [ ] 6.3 **[user OK]** Merge on green CI. The change stays open for 7 and 8.
 

@@ -116,7 +116,7 @@ tests, only if the fit fails without it (Q5).
 | Input current limit | 12 A | **estimate**, not reached above about 3 V |
 | Low cell | full current down to 2.5 V, off at 2.3 V | **estimate**. Reports disagree: one unit did not light at 3 V, another did |
 | LED curve | D5 | mixed |
-| Heat capacities and paths | the D4v2's fit: head 19 J/K, driver 4.1, body 90; 0.25, 0.073, 0.31 W/K | **estimate**: fitted for another light, a small host with four LEDs |
+| Heat capacities and paths | the D4v2's fit: head 19 J/K, driver 4.1, body 87 (the D4v2's 90, less 3 g); 0.25, 0.073, 0.31 W/K | **estimate**: fitted for another light, 78 g with four LEDs and the same cell. A light with this driver weighs 75 g, so at most 68 J/K without and 115 J/K with the cell; here 110. The X4's values belong to more metal |
 | Cell | `sony-vtc6` | as for the D4v2 |
 
 **Input current** follows from power: LED power / efficiency / cell voltage. It rises as
@@ -258,6 +258,19 @@ No golden depends on plant values, so the fit changes none.
 - The light reports another number than 0273, or a date outside the table in D7.
 - The frozen prediction for the held-out run fails.
 - `test` takes more than 11 min in CI.
+
+## Implementation of part A
+
+2026-12-30, local. Differences from the plan above:
+
+- **Start prediction:** committed before any recording was opened. Steps, ceiling and turbo in
+  `docs/hardware-checks/dm11b.md` and `data/dm11b-*-prediction.csv`, with ranges and with the
+  sensor 5 °C off either way.
+- `plant-thermal`: 50.2 °C at the peak and 45.9 °C at 480 s, with the body at 87 J/K.
+- Button presses: 432 checked in both emulators, the closest 4.04 ms from a tick. None moved.
+- The datasheet (12.6.3) advises against writing 0 to TCNT1 while it counts down. The firmware
+  can do that when it turns on or off. On a chip one PWM period may then be wrong; what the emulators do with it was not checked.
+- Goldens are only a trial recording outside the repo so far.
 
 ## Questions for the owner
 
