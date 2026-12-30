@@ -164,6 +164,28 @@ func TestAVRTCNT0Write(t *testing.T) {
 	})
 }
 
+// "Counter restarted": the same for TCNT1 with TOP in ICR1 (tables 12-1 and 12-5 mode 10, 12.8.4).
+// OPEN in the same way: TOV1 is set "each time the counter reaches BOTTOM" (12.8.4),
+// which does not name CPU writes. The 0273 writes there with its overflow interrupt on.
+func TestAVRTCNT1Write(t *testing.T) {
+	inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {
+		vs := classicResults(prog("tcnt1", 20, scenario.Options{}))
+		if len(vs) != 9 {
+			t.Fatalf("tcnt1.c: %d results %v, want 9", len(vs), vs)
+		}
+		for i, name := range []string{"0 while counting up", "0 while counting down", "100 while counting up"} {
+			t.Logf("write of %s, at %d: TOV1 after %d clocks, the next one after %d more", name, vs[3*i], vs[3*i+1], vs[3*i+2])
+			first := []int{16, 16, 510 - 100}[i] // as in TestAVRTCNT0Write
+			if d := vs[3*i+1] - first; d < -16 || d > 16 {
+				t.Errorf("tcnt1.c: write of %s: TOV1 after %d clocks, want about %d", name, vs[3*i+1], first)
+			}
+			if d := vs[3*i+2] - 510; d < -8 || d > 8 {
+				t.Errorf("tcnt1.c: write of %s: the next TOV1 after %d clocks, want 510", name, vs[3*i+2])
+			}
+		}
+	})
+}
+
 // "Awake tick", "Reset enable bit" (8.5.2, tables 8-2 and 8-3): wdt.c.
 func TestAVRWatchdog(t *testing.T) {
 	inBoth(t, func(t *testing.T, prog func(string, int64, scenario.Options) run) {
