@@ -169,7 +169,7 @@ in the measurement while the bench holds it. **Alternative:** a FET channel with
 resistance. It needs current at two cell voltages, so it waits for the measurement
 (decision Q5).
 
-**Provisional fit of 2026-12-29, third version.** The table above holds the start values; the
+**Fit of 2026-12-29, third version, verified for turbo from a full cell.** The table above holds the start values; the
 light model now has these. The first fit took level 130 for turbo. The second was fitted to level 130
 only, and its frozen prediction for turbo failed (light 13.5 points rms, an undershoot it did not have).
 
@@ -191,7 +191,9 @@ only, and its frozen prediction for turbo failed (light 13.5 points rms, an unde
 - **One set of values for all three recordings:** light 1.6 to 3.1 points rms, head 0.8 to 1.4 °C.
   Old and new place of the measurement do not agree fully; the model has no factor for that.
 - **`sensor_offset`** is a value of one light and part of its scenarios, not of the model.
-- **The prediction for run 3 is frozen** in `docs/hardware-checks/d4v2.md`, with limits that refute it.
+- **Run 3 confirmed the frozen prediction:** all five criteria passed, light 1.4 points and head
+  1.5 °C rms. It repeats the conditions of run 2, which was in the fit. The currents stay
+  unverified, and the head is up to 4 °C too warm at about 7 min.
 
 ### D6: Suite
 
@@ -201,7 +203,7 @@ The D4K's twelve scenarios, with these differences:
   peaks at 43.0 °C and ends at 41.3 °C, too close for a check. At 35 °C, with the
   SST-20 and 17 A, it peaks at 47.7 °C and is at 40.4 °C by 480 s: 2.7 and 4.6 °C of
   margin. The trial, with 14.5 A, had 46.4 and 41 °C.
-  With the provisional fit (D5) it is 48.4 and 41.4 °C, so 35 °C stays.
+  With the fit (D5) it is 48.4 and 41.4 °C, so 35 °C stays.
 - `aux_chatter` is a known issue, as on the D4K, D3AA and X4.
 - Replays: `d4v2-aux-chatter-canary` and `d4v2-therm-stepdown-floor`.
 - `golden_tolerance_ms`, `settle_us` and the limits of `[compare]` start with the

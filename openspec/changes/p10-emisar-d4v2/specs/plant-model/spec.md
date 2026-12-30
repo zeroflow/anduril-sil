@@ -106,10 +106,15 @@ be compared, and at least one of them SHALL not have been used for the fit. A ti
 which the bench misses a limit SHALL be listed with its cause, and SHALL fail the
 test when it no longer misses.
 
-#### Scenario: Repeatable check
+#### Scenario: Repeatable check of the D4v2
 
 - **WHEN** the end-to-end tests run
 - **THEN** they compare the turbo of the bench with both recordings, and fail when an unlisted time is beyond a limit
+
+#### Scenario: Frozen prediction
+
+- **WHEN** the turbo of the bench is compared with the recording that was not used for the fit
+- **THEN** both meet the criteria written down before that comparison: time of the step-down, undershoot, cooling of the head, level from 2 to 5 min, and 5 points and 2.5 °C rms
 
 #### Scenario: Recording from another driver
 

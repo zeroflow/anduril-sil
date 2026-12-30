@@ -66,7 +66,7 @@ func TestX4TurboMeasured(t *testing.T) {
 	} {
 		t.Run(run.name, func(t *testing.T) {
 			light, head := recording(t, filepath.Join(fwtest.RepoRoot(t), "docs/hardware-checks/data", run.csv), run.turbo, run.dark)
-			bench := turboBench(t, run.scenario)
+			bench := turboBench(t, x4, run.scenario)
 
 			scaleAt := run.scaleAt
 			if scaleAt == nil {
@@ -115,21 +115,21 @@ func TestX4TurboMeasured(t *testing.T) {
 
 // turboBench runs a scenario of docs/hardware-checks and returns its channels as
 // functions of the seconds since the bench reached turbo.
-func turboBench(t *testing.T, name string) func(ch string, s float64) float64 {
+func turboBench(t *testing.T, target, name string) func(ch string, s float64) float64 {
 	t.Helper()
 	root := fwtest.RepoRoot(t)
 	sc, err := scenario.Load(filepath.Join(root, "docs/hardware-checks", name))
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg, _, err := plant.Library{Root: root}.Resolve(x4, sc.Plant.Choice())
+	cfg, _, err := plant.Library{Root: root}.Resolve(target, sc.Plant.Choice())
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := clock.WithTimeout(context.Background(), wall, 2*time.Minute)
 	defer cancel()
 	var buf bytes.Buffer
-	if _, err := scenario.Run(ctx, fwtest.Firmware(t, x4, false), sc, &buf, scenario.Options{Plant: cfg}); err != nil {
+	if _, err := scenario.Run(ctx, fwtest.Firmware(t, target, false), sc, &buf, scenario.Options{Plant: cfg}); err != nil {
 		t.Fatal(err)
 	}
 	ev, err := scenario.ReadTrace(buf.Bytes())

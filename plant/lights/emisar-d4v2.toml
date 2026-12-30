@@ -2,13 +2,14 @@
 # in parallel, fed by one 7135 regulator and, for the upper levels, by a FET.
 # Lights of this name with another driver need another model.
 # Schema: plant/README.md. Each value is marked: sourced, measured, fitted or estimate.
-# PROVISIONAL: resistance and heat values are fitted to three recordings of our light
-# (2026-12-29: level 130, steps with 12 s of turbo, turbo from rest; see
-# docs/hardware-checks/d4v2.md). A further turbo run will check them.
+# Resistance and heat values are fitted to three recordings of one light (2026-12-29:
+# level 130, steps with 12 s of turbo, turbo from rest; docs/hardware-checks/d4v2.md). A
+# prediction written down before held for a fourth, the same turbo again. Checked
+# independently is only that: turbo, full cell, about 25 C. The currents are not verified.
 schema = 1
 target = "hank/emisar-d4v2"
 driver = "linear-pwm"
-source = "pins and duties: hw/hank/emisar-d4v2/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); FET resistance and heat values: fitted to docs/hardware-checks/data/d4v2-2026-12-29*.csv, provisional; the rest is estimated, see the comments"
+source = "pins and duties: hw/hank/emisar-d4v2/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); FET resistance and heat values: fitted to docs/hardware-checks/data/d4v2-2026-12-29*.csv; the rest is estimated, see the comments"
 
 # Sourced: registers and pins. Both channels share timer 1, whose period (ICR1) is
 # 255 to 4095 by level. The driver has no enable pins: a channel is off while its
@@ -54,7 +55,7 @@ enable = { ch = "reg.ddra", bit = 6, level = 1 }
 model = "luminus-sst20-70cri"
 series = 1
 
-# Fitted to the three recordings, provisional, with the weighed mass as bound: the light has
+# Fitted to the three recordings, with the weighed mass as bound: the light has
 # 78 g without the cell, so at most 70 J/K at 0.9 J/(g K), and the cell 47 g, 40 to 47
 # J/K. About equally good: head 14 to 21 J/K; head to body 0.23 to 0.36, to the air 0.055
 # to 0.09 W/K. Of driver and k_head_driver only the delay of 10 to 14 s is

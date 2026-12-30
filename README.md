@@ -637,7 +637,7 @@ The same command and limits. All differences are below 0.1 ms, the median is at 
 [`docs/hardware-checks/x4-stellar.md`](docs/hardware-checks/x4-stellar.md)
 lists bench predictions to compare with a real X4 Stellar, and
 [`docs/hardware-checks/d4v2.md`](docs/hardware-checks/d4v2.md) those for a real D4v2,
-with how to identify and back up the light first.
+with how to identify and back up the light first, the measurements of one light, and what they verify.
 
 ## CI
 
