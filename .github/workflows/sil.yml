@@ -2,7 +2,7 @@
 # every target and backend in the matrix with its reports as artifact and job
 # summary, and the comparison of two backends for each light: the host build and
 # the AVR image of the D3AA and the X4 Stellar, the two emulators of the D4K, the
-# D4S and the D4v2. The suites of these three run in yasimavr only.
+# D4S, the D4v2 and the 0273. The suites of these four run in yasimavr only.
 #
 # The job yasimavr builds that emulator once per run, or takes it from the cache.
 # Every job that runs an AVR image in it waits for that job and gets the result as
@@ -159,10 +159,11 @@ jobs:
           - { target: hank/emisar-d4k-3ch, backend: avr }
           - { target: hank/emisar-d4s, backend: avr }
           - { target: hank/emisar-d4v2, backend: avr }
+          - { target: hank/noctigon-dm11/boost, backend: avr }
     steps: *suite
 
   # is the fast host build close enough to the real AVR image, and do the two
-  # emulators of the D4K, the D4S and the D4v2 agree?
+  # emulators of the D4K, the D4S, the D4v2 and the 0273 agree?
   compare:
     needs: yasimavr
     if: ${{ !cancelled() }}
@@ -170,7 +171,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [hank/emisar-d3aa, fireflies/lume-x1/attiny1616, hank/emisar-d4k-3ch, hank/emisar-d4s, hank/emisar-d4v2]
+        target: [hank/emisar-d3aa, fireflies/lume-x1/attiny1616, hank/emisar-d4k-3ch, hank/emisar-d4s, hank/emisar-d4v2, hank/noctigon-dm11/boost]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
