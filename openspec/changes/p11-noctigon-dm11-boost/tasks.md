@@ -33,7 +33,7 @@ time. Part B (8) needs both.
 - [x] 4.3 Verify at least 1 °C between `max_c` and both the peak and the value at 480 s in `plant-thermal`. *50.2 C and 45.9 C, limit 48 C.*
 - [x] 4.4 Add both replays. Verify them in both emulators.
 - [x] 4.5 Compare the emulators. Verify that no difference is listed.
-- [ ] 4.6 **[user OK]** Present the eight goldens as a table: scenario, levels, key times. After approval record them once, and add `TestDM11BGoldens`. Verify that a second `asil check` passes without an update.
+- [x] 4.6 **[user OK 2026-12-30]** Present the eight goldens as a table: scenario, levels, key times. After approval record them once, and add `TestDM11BGoldens`. Verify that a second `asil check` passes without an update. *3,997 lines, byte-identical to the trial recording that was presented.*
 
 ## 5. CI and documents (sil-ci)
 
@@ -43,7 +43,7 @@ time. Part B (8) needs both.
 
 ## 6. Finish part A
 
-- [x] 6.1 Run all checks, comparisons and tests, and `openspec validate p11-noctigon-dm11-boost --strict`. Verify that everything passes and all other lights equal 1.1. If one differs, stop and ask. *Without goldens; repeat after 4.6.*
+- [x] 6.1 Run all checks, comparisons and tests, and `openspec validate p11-noctigon-dm11-boost --strict`. Verify that everything passes and all other lights equal 1.1. If one differs, stop and ask. *Run before and again after 4.6.*
 - [ ] 6.2 **[user OK]** Push the branch and open the PR to `claude/main`. Verify that CI is green, and note the times against D8. Answer Q6 with them.
 - [ ] 6.3 **[user OK]** Merge on green CI. The change stays open for 7 and 8.
 

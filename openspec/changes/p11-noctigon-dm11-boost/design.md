@@ -269,8 +269,13 @@ No golden depends on plant values, so the fit changes none.
 - `plant-thermal`: 50.2 °C at the peak and 45.9 °C at 480 s, with the body at 87 J/K.
 - Button presses: 432 checked in both emulators, the closest 4.04 ms from a tick. None moved.
 - The datasheet (12.6.3) advises against writing 0 to TCNT1 while it counts down. The firmware
-  can do that when it turns on or off. On a chip one PWM period may then be wrong; what the emulators do with it was not checked.
-- Goldens are only a trial recording outside the repo so far.
+  does: in the ten scenarios without a plant, 76 of 159 writes (25 when turning on, 51 when
+  turning off), the same in both emulators. It writes whenever the light turns on or off, without
+  looking at the direction. Both emulators then set TOV1 at once and count up from 0, as
+  `tcnt1.c` checks; neither models a missed compare match. The datasheet names a consequence only
+  for a write of TOP: the counter runs on to 0xFFFF. If the same held at 0, one period would last
+  up to 16 ms at 4 MHz. That is a guess; only a chip can tell. Emulators unchanged.
+- Goldens: recorded on 2026-12-30 after approval, 3,997 lines, equal to the trial recording.
 
 ## Questions for the owner
 
