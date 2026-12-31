@@ -1,0 +1,17 @@
+# Luminus SFT-40-W, 6500 K, 70 CRI, one LED. Schema: plant/README.md.
+schema = 1
+source = "djozz, budgetlightforum.com/t/67043, 2021-06-29: one SFT-40-WCS (flux bin N5, voltage bin VJ) on a cooled copper mount, 0.5 to 10.5 A, light and voltage read from the chart; Luminus PDS-003134 Rev 05 for bins, temperature and the point at 0.1 A; optic and the points at 0 and 1 mA are estimates"
+# Read from the chart, voltage within about 0.02 V. The datasheet, corrected to Tj 25 C, has 2.88 V
+# at 1.5 A and 3.37 V at 5 A. The source heats the chip more at high current, so it reads lower.
+# The maker rates the LED to 8 A.
+i_a = [0.0, 0.001, 0.1, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0, 3.5, 4.0, 4.5, 5.0, 5.5, 6.0, 6.5, 7.0, 7.5, 8.0, 8.5, 9.0, 9.5, 10.0]
+vf_v = [2.35, 2.45, 2.62, 2.73, 2.80, 2.87, 2.93, 2.98, 3.03, 3.08, 3.13, 3.18, 3.22, 3.27, 3.31, 3.35, 3.39, 3.43, 3.47, 3.50, 3.54, 3.59, 3.63]
+# The source's light times 0.78: 0.92 because the source says its lumens are 7 to 11 % high, and
+# 0.85 for reflector and glass (estimate, as for the other LEDs). 1852 lm at 7.5 A; the
+# maker of the light says 1600 lm, a review measured 2200 lm on a similar light with 9 A.
+# Only the shape is good. 0.1 A: the datasheet's 8 % of the value at 1.5 A.
+flux_lm = [0.0, 0.4, 45.0, 211.0, 398.0, 564.0, 721.0, 860.0, 995.0, 1117.0, 1234.0, 1340.0, 1448.0, 1539.0, 1628.0, 1708.0, 1782.0, 1852.0, 1913.0, 1963.0, 2008.0, 2037.0, 2057.0]
+# Datasheet: at Tj 85 C the flux is 1 / 1.131 of that at 25 C (1.5 A).
+flux_drop_per_k = 0.0019
+# Estimate, as for the SST-20 with 70 CRI.
+lm_per_w = 320.0
