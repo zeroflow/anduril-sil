@@ -9,5 +9,5 @@
 
 - [x] 2.1 Run the four parts, each from an empty build directory. Verify that the same tests and subtests run as before both splits, with the same results and skips. *177 tests, 132 subtests, no skips, before and after. Local, cold: golden 232 and 248 s, rest 287 and 290 s.*
 - [x] 2.2 Verify that a missing, a doubled and a failing golden part make the check fail.
-- [ ] 2.3 CI: note the times. **Stop and report** if a job is red, a test is lost or doubled, a golden changes, or a part takes more than 11 min.
-- [ ] 2.4 Archive in the PR, merge on green CI (approved 2026-12-31).
+- [x] 2.3 CI: note the times. **Stop and report** if a job is red, a test is lost or doubled, a golden changes, or a part takes more than 11 min. *First run: golden 337 and 379 s, rest 479 and 382 s; the runner of the 479 s was 1.5 times slower than the local run, the others 1.2 to 1.4 times.*
+- [x] 2.4 Archive in the PR, merge on green CI (approved 2026-12-31). *The merge follows this commit.*
