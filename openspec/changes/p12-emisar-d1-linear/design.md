@@ -1,0 +1,120 @@
+# Design
+
+## Context
+
+See proposal.md for the reason. Templates are the D4v2 (same chip, PWM with a changing period, body
+node), the D4K (same battery divider and aux wiring) and the 0273 (last light added). The page for the
+real light is `docs/hardware-checks/d1v2.md`.
+
+Marks: **sourced** (a named source says it), **measured** (in the bench or on hardware), **estimate**.
+
+"This light" means the target 0125 with one SFT-40 6500 K.
+
+## What the firmware uses
+
+| Part | This light | Status |
+|---|---|---|
+| Level | OCR1A (PB3) with the period in ICR1: 16383 at the lowest levels, 255 from level 80 up | as the D4v2; the plant key `top_ch` covers it |
+| Op-amp enable | PB0 | plain output |
+| Battery | ADC6 with divider 4.3, slope 1046 | as the D4K |
+| Switch | PB2 | only the board line differs |
+| Aux, button LED | PA5, PA4, PA3; PA2 | as the D4K |
+| Ramp | 150 levels; ceiling 130, floor 11; steps 11, 30, 50, 70, 90, 110, 130; turbo 150 | the KR4 configuration without a FET |
+| Heat | limit 45 °C, faster step-down above level 140, no step-down below level 80, no default calibration | as below |
+
+**No emulator change.** Both emulators boot and run the unmodified image; the comparison lists no
+difference (largest 0.2 ms, median at most 1 us).
+
+**Sensor calibration.** The firmware's calibration value is 0 until a factory reset sets it, and
+flashing over the ISP erases the EEPROM with the fuses the Anduril repo sets. Without a reset
+afterwards the light regulates to 45 °C on an uncalibrated sensor. How far that sensor is off is a
+property of the chip: `sensor_offset` in the scenarios, and only the light's own readout tells it.
+
+## Decisions
+
+### D1: The existing driver type `linear-pwm`
+
+One channel, `duty_ch` OCR1A over `top_ch` ICR1, one LED, `enable` PB0. The cell carries the LED
+current, and what the LED leaves of the cell's voltage is heat in the driver, next to the sensor.
+That covered everything the start model needed, without plant code.
+
+Not modelled: the op-amp's offset. Level 1 has PWM 0 in the ramp table, so the model gives no light
+there. The lowest level the page measures is 11.
+
+### D2: Start values
+
+| Value | Start value | Status |
+|---|---|---|
+| LED current at level 150 | 7.5 A, plausible 5 to 9 | **estimate** from three statements about related lights: 9 A for the SFT-40 in the KR1 (budgetlightforum.com/t/57210), 7.5 A in the DM11 with this LED (t/69864), 5 A in a D1 with another LED (tgreviews.com, 2022-08-13) |
+| LED curve to 9 A | one test of an SFT-40 (budgetlightforum.com/t/67043), scaled to flux in the light | **sourced** for the shape, **estimate** for lumens |
+| Loss with temperature | 0.19 % per C (Luminus PDS-003134) | **sourced** |
+| Heat values | the 0273's fit, head and body times 95/75 for the weight | **estimate** |
+| Cell | `sony-vtc6` | the cell of the measured light |
+
+### D3: Prediction before the measurement
+
+Steps, turbo and ceiling, each with a range from changing one estimate at a time, committed before any
+recording was opened (`4a5ac09`). The steps recording fell inside all ranges.
+
+### D4: Resistance outside the driver board
+
+Turbo run 1 missed the start model by 18 points and 3.5 C rms. The real light keeps full level for
+55 s, then falls within 45 s to a fifth, below the value it settles at.
+
+The causes were tested with a fast copy of plant and regulation (not committed). Each was fitted to
+turbo run 1 together with the steps, with all heat values and the sensor error free:
+
+| Cause | Light, points rms | Head, C rms | Result |
+|---|---|---|---|
+| Start model, nothing changed | 16 | 3.4 | |
+| Heat values and sensor error alone | 3.2 to 3.5 | 0.9 | explains most of the miss, not the shape: the light starts to fall too early and then too slowly |
+| Resistance, heat in the tube | 1.4 to 2.2 | 0.6 to 0.9 | **chosen** |
+| Resistance, heat on the driver board | 3.3 to 3.4 | 0.85 | ruled out: no better than none |
+| LED current 9 A, no resistance | 1.5 | 0.8 | ruled out by the steps: level 130 to turbo and the others miss by five times their error |
+| Part of the regulator's heat goes straight to head or body | 3.3 to 3.7 | 0.8 | no gain; tested without the steps |
+| Sensor follows the board with a delay | 3.0 | 0.9 | little gain; tested without the steps |
+| Board coupled to the body too | 4.9 | 2.0 | worse; tested without the steps |
+| Inside colder than the head at the start (water cooling) | 3.3 | 1.0 | no gain; tested without the steps |
+
+**What the resistance does.** In turbo it takes most of the voltage that the LED leaves, so the regulator
+is almost fully open and hardly heats the board: the sensor lags behind the head. When the firmware
+steps down, the regulator has to take more voltage at a still large current. The board gets more heat
+although the light gets less, and the firmware overshoots.
+
+**Checked with the real firmware** in the bench: two fits with the resistance miss by 1.4 and 2.0 points
+and 1.2 and 0.6 C, the one without it by 3.4 points and 0.9 C.
+
+**Not proven.** The fits agree on a resistance, not on its size (0.07 to 0.14 ohm), nor on the
+current (5.9 to 6.9 A) and the sensor error (-1 to -6 C): these replace each other. The light also fades
+faster at a constant level than the LED's 0.19 % per C explains; the LED being warmer than the head by
+some degrees would do it. A turbo start from a cell at 3.75 V would test the resistance directly: with
+it the light starts at about 75 to 90 % of that with a full cell, without it at about 100 %.
+
+**The change:** `r_tube_ohm` for a regulated channel. `r_ohm` could not be used: it needs `switched`,
+which means a FET without a regulator. A channel without the key computes exactly as before.
+
+**Alternative:** the resistance in the cell's own `ri_ohm`. Rejected: the bench does not model the
+cell's own heat, so the heat would vanish, and the cell file is shared with other lights.
+
+### D5: Suite
+
+- Scenarios and tolerances of the 0273. `aux_chatter` is a known issue, as on the other lights
+  with this firmware part. Replays: `d1v2-aux-chatter-canary`, `d1v2-therm-stepdown-floor`.
+- `plant-thermal` needs at least 1 °C between its limit and both the peak and the value at 480 s.
+  With the start model the peak is 45.9 °C, below the limit of 48: the check says "inconclusive" and
+  the replay is blind. Limit and ambient temperature are set after the fit, because they follow from it.
+- No goldens before the owner has seen them.
+
+### D6: Stop and ask
+
+- Before goldens are recorded, before push and PR, before merge.
+- A trace or golden of another light changes.
+- The cause of a deviation is unknown. No value is added to the model only because it fits.
+- The frozen prediction for the held-out run fails.
+
+## Risks / Trade-offs
+
+- [Fit to one light and one cell] → a second turbo recording that was not used checks it.
+- [LED current, resistance, sensor error and heat values replace each other in part] → the ceiling
+  recording and the light's own temperature readout come before the final fit.
+- [Lights of this name exist with other drivers and LEDs] → the light model says which one it is for.
