@@ -23,7 +23,7 @@ marked **[user OK]** must not start without the owner's explicit approval. Build
 - [x] 4.1 Add manifest and scenarios without goldens, the known issue and both replays.
 - [x] 4.2 List the distance of every press from the watchdog ticks in both emulators; at least 4 ms. *216 button changes in each; the closest is 4.04 ms from a tick.*
 - [x] 4.3 Compare the emulators. Verify that no difference is listed. *12 of 12 scenarios the same, largest difference 0.2 ms.*
-- [ ] 4.4 After the fit: set limit and ambient temperature of `plant-thermal`, with at least 1 °C to both the peak and the value at 480 s. Verify suite and both replays in both emulators.
+- [x] 4.4 After the fit: set limit and ambient temperature of `plant-thermal`, with at least 1 °C to both the peak and the value at 480 s. Verify suite and both replays in both emulators. *34 °C and 48 °C; 40 passed, 1 known, 0 failed in each.*
 - [x] 4.5 Record trial goldens under `build/` and present them as a table. *4,547 lines; a second run and the golden test pass with them. Not in the branch.*
 - [ ] 4.6 **[user OK]** Record the eight goldens and add their test.
 
@@ -45,6 +45,6 @@ marked **[user OK]** must not start without the owner's explicit approval. Build
 
 ## 7. Finish
 
-- [ ] 7.1 (after the fit once more) Repeat 1.1 on the changed tree. Verify that all older lights are byte-identical; if one differs, stop and ask. *First pass with the new plant key: 280 traces byte-identical, all verdicts and reports equal.*
-- [ ] 7.2 Run all tests and `openspec validate p12-emisar-d1-linear --strict`.
+- [x] 7.1 (after the fit once more) Repeat 1.1 on the changed tree. Verify that all older lights are byte-identical; if one differs, stop and ask. *With both new plant keys: 280 traces byte-identical, all verdicts and reports equal.*
+- [x] 7.2 Run all tests and `openspec validate p12-emisar-d1-linear --strict`.
 - [ ] 7.3 **[user OK]** Push, PR, merge, archive.
