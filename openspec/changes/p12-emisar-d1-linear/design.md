@@ -102,7 +102,8 @@ cell's own heat, so the heat would vanish, and the cell file is shared with othe
   with this firmware part. Replays: `d1v2-aux-chatter-canary`, `d1v2-therm-stepdown-floor`.
 - `plant-thermal` needs at least 1 °C between its limit and both the peak and the value at 480 s.
   With the start model the peak is 45.9 °C, below the limit of 48: the check says "inconclusive" and
-  the replay is blind. Limit and ambient temperature are set after the fit, because they follow from it.
+  the replay is blind. Limit and ambient temperature are set after the fit, because they follow from it. Two
+  candidate fits peak at 49.1 and 47.7 °C, so the scenario may have to change.
 - No goldens before the owner has seen them.
 
 ### D6: Stop and ask
