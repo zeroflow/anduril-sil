@@ -67,6 +67,9 @@ each explanation predicts for the next runs, are in `docs/hardware-checks/d1v2.m
 cold start alone fits no better (2.9 to 4.2 points), a resistance fits better with or without it, and
 run 1 alone cannot decide.
 
+**A worn cell acts like the resistance.** The cells were of different age, so what fits run 1 as a resistance may be
+that run's cell. The page has the study of the start conditions.
+
 The first tests used a fast copy of plant and regulation (not committed). Each was fitted to
 turbo run 1 together with the steps, with all heat values and the sensor error free:
 
