@@ -12,8 +12,9 @@ measured, so its light model can be checked and not only guessed.
   one known issue, two replays, comparison of the emulators. No emulator change.
 - **New LED file** for the Luminus SFT-40 6500 K, up to 9 A.
 - **New optional plant key `r_tube_ohm`**: resistance between cell and LED outside the driver
-  board, for a regulated channel. No light uses it yet. It is one possible explanation of the first
-  turbo recording, not a settled one (design, D4), and is removed if later runs speak against it.
+  board, for a regulated channel. The D1 uses it (design, D4).
+- **New optional plant key `sensor_delay_s`**: the time constant with which the MCU's temperature sensor follows
+  the driver board. The D1 uses it, no other light does.
 - **CI:** one suite entry and one comparison entry.
 - **A measurement page** with a switch-off rule and a prediction that was committed before any
   recording was opened.

@@ -45,6 +45,27 @@ SHALL go to the body. Channels without it SHALL behave exactly as before.
 - **WHEN** a light model has the resistance but no thermal body, or on a switched channel
 - **THEN** loading fails and names the key
 
+### Requirement: Delay of the temperature sensor
+
+A light model SHALL accept a time constant with which the temperature the firmware reads follows the
+driver board. At the start the two SHALL be equal. The delay SHALL change only what the firmware reads,
+not the plant's own temperatures. Lights without it SHALL behave exactly as before.
+
+#### Scenario: Reading after a jump of the board
+
+- **WHEN** the board's temperature jumps and then stays, on a light with the delay
+- **THEN** after one time constant the reading has covered 63 % of the jump
+
+#### Scenario: Light without the delay
+
+- **WHEN** a light model does not have the key
+- **THEN** the firmware reads the driver board's temperature, and all traces stay as they were
+
+#### Scenario: Negative delay
+
+- **WHEN** a light model has a negative delay
+- **THEN** loading fails and names the key
+
 ### Requirement: Protections act on the D1 plant
 
 With the plant, the firmware's own protections SHALL work on `hank/emisar-d1v2/nofet`: an empty cell lowers

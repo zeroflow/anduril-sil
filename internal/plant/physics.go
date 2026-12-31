@@ -323,6 +323,7 @@ type state struct {
 	soc, vrc       float64
 	tHead, tDriver float64
 	tBody          float64
+	tSensor        float64 // follows tDriver; only with SensorDelayS
 	ambient        float64
 }
 
@@ -345,4 +346,15 @@ func (s *state) advance(c *Config, op operating, dt float64) {
 	}
 	s.tHead += (pHead - qHD) / th.CHeadJPerK * dt
 	s.tDriver += (pDriver + qHD - qDA) / th.CDriverJPerK * dt
+	if th.SensorDelayS > 0 {
+		s.tSensor += (s.tDriver - s.tSensor) * (1 - math.Exp(-dt/th.SensorDelayS))
+	}
+}
+
+// sensed is the temperature at the MCU's sensor, without the sensor's own error.
+func (s *state) sensed(th *Thermal) float64 {
+	if th.SensorDelayS > 0 {
+		return s.tSensor
+	}
+	return s.tDriver
 }

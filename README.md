@@ -663,7 +663,7 @@ with how to identify and back up the light first, the measurements of one light,
 the boost driver 0273: the prediction before the measurements, why it missed, the fit, and a
 prediction for one more run.
 [`docs/hardware-checks/d1v2.md`](docs/hardware-checks/d1v2.md) has the measurements to make on a D1
-with the linear driver, when to switch it off, and a prediction written before them.
+with the linear driver, when to switch it off, the predictions written before each run, why they missed, and the fit.
 
 ## CI
 

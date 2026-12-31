@@ -397,6 +397,7 @@ func validateLight(file string, m *Light) error {
 		c.positive("thermal.c_body_j_per_k", *t.CBodyJPerK)
 		c.positive("thermal.k_head_body_w_per_k", *t.KHeadBodyWPerK)
 	}
+	c.nonNegative("thermal.sensor_delay_s", t.SensorDelayS)
 	if c.err == nil && t.minTau() < 0.1 {
 		c.fail("thermal", "the smallest time constant C/k is %.3g s, below 0.1 s (the 10 ms plant tick would be unstable)", t.minTau())
 	}

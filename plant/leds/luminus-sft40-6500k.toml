@@ -11,7 +11,8 @@ vf_v = [2.35, 2.45, 2.62, 2.73, 2.80, 2.87, 2.93, 2.98, 3.03, 3.08, 3.13, 3.18, 
 # maker of the light says 1600 lm, a review measured 2200 lm on a similar light with 9 A.
 # Only the shape is good. 0.1 A: the datasheet's 8 % of the value at 1.5 A.
 flux_lm = [0.0, 0.4, 45.0, 211.0, 398.0, 564.0, 721.0, 860.0, 995.0, 1117.0, 1234.0, 1340.0, 1448.0, 1539.0, 1628.0, 1708.0, 1782.0, 1852.0, 1913.0, 1963.0, 2008.0, 2037.0, 2057.0]
-# Datasheet: at Tj 85 C the flux is 1 / 1.131 of that at 25 C (1.5 A).
-flux_drop_per_k = 0.0019
+# Measured on the Emisar D1: the fall of light at constant level while the head warmed by 7 C. The datasheet has 0.0019 (at Tj
+# 85 C the flux is 1 / 1.131 of that at 25 C, 1.5 A), but the LED warms more than the head, which is what this multiplies.
+flux_drop_per_k = 0.0026
 # Estimate, as for the SST-20 with 70 CRI.
 lm_per_w = 320.0

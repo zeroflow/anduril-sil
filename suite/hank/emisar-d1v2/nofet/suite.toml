@@ -47,9 +47,11 @@ chatter = true
 [[scenario]]
 name = "plant-lvp"
 
-# Turbo from a full cell at 35 C, so that the light gets hot enough for a check. Limit and
-# temperature are provisional until the light model is fitted: with the start model the
-# driver only reaches 45.9 C, so the check cannot decide.
+# Turbo from a full cell at 34 C, so that the light gets hot enough for a check. The plant's
+# heat values are fitted (plant/lights/emisar-d1v2-nofet.toml). On the lock commit the MCU peaks at
+# 49.8 C at 40 s of the scenario, 1.8 C above the limit, and is at 45.8 C at 480 s and at most 46.1 C
+# after that, 1.9 C below it. Wanted is at least 1 C both ways: at 32 C it never gets above the limit, and at
+# 35 C it ends at 47.0 C. The light is then at level 80, below which the firmware does not step down.
 [[scenario]]
 name = "plant-thermal"
 thermal = { max_c = 48, by_ms = 480000 }

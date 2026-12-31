@@ -1,5 +1,5 @@
 {
- "plant": {"battery": "sony-vtc6", "soc": 1.0, "ambient": 35},
+ "plant": {"battery": "sony-vtc6", "soc": 1.0, "ambient": 34},
  "initial": [{"ch": "button", "v": 0}],
  "events": [
   {"t_ms": 8000, "ch": "button", "v": 1},

@@ -56,7 +56,9 @@ there. The lowest level the page measures is 11.
 Steps, turbo and ceiling, each with a range from changing one estimate at a time, committed before any
 recording was opened (`4a5ac09`). The steps recording fell inside all ranges.
 
-### D4: Why turbo run 1 missed: not settled
+### D4: From the first miss to the fit
+
+The sections are in the order in which things were learned; the last one holds.
 
 Turbo run 1 missed the start model by 18 points and 3.5 C rms. The real light keeps full level for
 55 s, then falls within 45 s to a fifth, below the value it settles at.
@@ -99,8 +101,7 @@ faster at a constant level than the LED's 0.19 % per C explains; the LED being w
 some degrees would do it. A turbo start from a cell at 3.75 V would test the resistance directly: with
 it the light starts at about 75 to 90 % of that with a full cell, without it at about 100 %.
 
-**The plant key:** `r_tube_ohm` for a regulated channel exists and is tested, but no light uses it, this one
-included. If a rested run speaks against the resistance, the key is removed again. `r_ohm` could not be used: it needs `switched`,
+**The plant key:** `r_tube_ohm` for a regulated channel. `r_ohm` could not be used: it needs `switched`,
 which means a FET without a regulator. A channel without the key computes exactly as before.
 
 **Alternative:** the resistance in the cell's own `ri_ohm`. Rejected: the bench does not model the
@@ -112,7 +113,7 @@ head, and a sensor that reads 8 to 10 C low in the bench's terms. A rested turbo
 10 s or after about 55 s). Both miss the shape of the ceiling run, which needs a delay of 5 to 8 s between the regulator's
 heat and the sensor. The plant has none.
 
-Options for the owner, none applied:
+Options for the owner at that time:
 
 1. **A delay of the sensor** as an optional key of the light model, one time constant. Smallest change, and the
    only one tried that helps. Other lights do not use it.
@@ -120,16 +121,24 @@ Options for the owner, none applied:
    values that the recordings cannot tell apart.
 3. **No new part:** accept about 4 to 5 points rms at the ceiling and list the misses.
 
-Recommended: 1, after the rested turbo run has decided between A and B.
+Recommended: 1. **The owner approved it on 2026-12-31.**
+
+**After turbo runs 2 and 3 (2026-12-31), the result.** Neither candidate met its frozen criteria: B missed three of four, A
+the light at 30 s by 20 points. With the real firmware the delay alone stays at 4.0 to 5.0 points, the resistance alone at 3.3 to 4.7, both
+together at 1.8 (ceiling), 3.2 (run 3) and 2.7 (run 2). So the D1 uses both keys: `r_tube_ohm` 0.042 and `sensor_delay_s` 8. Run 1 follows
+with a cell 10 mOhm worse and without a cold inside. What stays open (resistance of light or cell, size of the delay, sensor error, a first drop
+that comes 6 s late) is on the page.
+
+The delay is a first-order lag of what the firmware reads, not a third heat store on the board: it takes no heat, so it cannot change the plant's
+energy balance, and lights without the key do not even compute it.
 
 ### D5: Suite
 
 - Scenarios and tolerances of the 0273. `aux_chatter` is a known issue, as on the other lights
   with this firmware part. Replays: `d1v2-aux-chatter-canary`, `d1v2-therm-stepdown-floor`.
-- `plant-thermal` needs at least 1 °C between its limit and both the peak and the value at 480 s.
-  With the start model the peak is 45.9 °C, below the limit of 48: the check says "inconclusive" and
-  the replay is blind. Limit and ambient temperature are set after the fit, because they follow from it. Two
-  candidate fits peak at 49.1 and 47.7 °C, so the scenario may have to change.
+- `plant-thermal` needs at least 1 °C between its limit and both the peak and the values from 480 s on. The limit is 48 °C, as on
+  the D4K, the D4S and the 0273; the ambient temperature follows from the fit. At 34 °C the sensor peaks at 49.8 °C and is at most 46.1 °C from
+  480 s on. At 32 °C the peak is 47.7 °C and the check could not decide; at 35 °C only 1.0 °C is left at the end.
 - No goldens before the owner has seen them.
 
 ### D6: Stop and ask

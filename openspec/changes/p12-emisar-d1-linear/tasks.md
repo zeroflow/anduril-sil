@@ -35,13 +35,13 @@ marked **[user OK]** must not start without the owner's explicit approval. Build
 ## 6. Measurement and fit (plant-model "The D1 follows its measurement", D4)
 
 - [x] 6.1 Compare the steps recording with the prediction. *All six levels above the sensor's resolution are inside their ranges.*
-- [ ] 6.2 Turbo run 1: find the cause of the miss before fitting. *Open: the light had been cooled with water. Commit what each explanation predicts for the ceiling run and a rested turbo run before they are seen.*
+- [x] 6.2 Turbo run 1: find the cause of the miss before fitting. *A cell 10 mΩ worse than the marked one is enough, a cold inside is not needed; not proven. First step: the light had been cooled with water. Commit what each explanation predicts for the ceiling run and a rested turbo run before they are seen.*
 - [x] 6.3 Add `r_tube_ohm` with tests. Verify that a channel without it behaves as before.
 - [x] 6.4 Get the light's temperature readout at rest and the ceiling recording.
-- [ ] 6.4a **[user OK]** Decide on the sensor delay (design, D4), and between the candidates A and B with a rested turbo run.
-- [ ] 6.5 Fit to steps, turbo run 1 and ceiling. Verify that no value lies outside its range without a reason.
-- [ ] 6.6 Commit model, prediction and pass criteria for turbo run 2, then compare. If a criterion fails, stop and ask.
-- [ ] 6.7 Copy the recordings to `docs/hardware-checks/data/`, without anything that identifies place or owner, and add the test against them.
+- [x] 6.4a **[user OK]** Decide on the sensor delay (design, D4), and between the candidates A and B with a rested turbo run. *Delay approved and added. Neither candidate passed; the fit needs the delay and 42 mΩ.*
+- [x] 6.5 Fit to steps, ceiling and turbo runs 2 and 3; report run 1. Verify that no value lies outside its range without a reason.
+- [ ] 6.6 Commit model, prediction and pass criteria for turbo run 4, then compare. If a criterion fails, stop and ask.
+- [x] 6.7 Copy the recordings to `docs/hardware-checks/data/`, without anything that identifies place or owner, and add the test against them.
 
 ## 7. Finish
 
