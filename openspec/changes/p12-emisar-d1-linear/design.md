@@ -56,28 +56,34 @@ there. The lowest level the page measures is 11.
 Steps, turbo and ceiling, each with a range from changing one estimate at a time, committed before any
 recording was opened (`4a5ac09`). The steps recording fell inside all ranges.
 
-### D4: Resistance outside the driver board
+### D4: Why turbo run 1 missed: not settled
 
 Turbo run 1 missed the start model by 18 points and 3.5 C rms. The real light keeps full level for
 55 s, then falls within 45 s to a fifth, below the value it settles at.
 
-The causes were tested with a fast copy of plant and regulation (not committed). Each was fitted to
+**Run 1 started after cooling with water**, so the inside was colder than the head by an unknown amount.
+That competes with every explanation below. It was not known when this table was made; the tests with it, and what
+each explanation predicts for the next runs, are in `docs/hardware-checks/d1v2.md`. In short: a
+cold start alone fits no better (2.9 to 4.2 points), a resistance fits better with or without it, and
+run 1 alone cannot decide.
+
+The first tests used a fast copy of plant and regulation (not committed). Each was fitted to
 turbo run 1 together with the steps, with all heat values and the sensor error free:
 
 | Cause | Light, points rms | Head, C rms | Result |
 |---|---|---|---|
 | Start model, nothing changed | 16 | 3.4 | |
 | Heat values and sensor error alone | 3.2 to 3.5 | 0.9 | explains most of the miss, not the shape: the light starts to fall too early and then too slowly |
-| Resistance, heat in the tube | 1.4 to 2.2 | 0.6 to 0.9 | **chosen** |
-| Resistance, heat on the driver board | 3.3 to 3.4 | 0.85 | ruled out: no better than none |
+| Resistance, heat in the tube | 1.4 to 2.2 | 0.6 to 0.9 | best fit, a hint |
+| Resistance, heat on the driver board | 3.3 to 3.4 | 0.85 | no better than none |
 | LED current 9 A, no resistance | 1.5 | 0.8 | ruled out by the steps: level 130 to turbo and the others miss by five times their error |
 | Part of the regulator's heat goes straight to head or body | 3.3 to 3.7 | 0.8 | no gain; tested without the steps |
 | Sensor follows the board with a delay | 3.0 | 0.9 | little gain; tested without the steps |
 | Board coupled to the body too | 4.9 | 2.0 | worse; tested without the steps |
-| Inside colder than the head at the start (water cooling) | 3.3 | 1.0 | no gain; tested without the steps |
+| Driver board up to 4 C colder than the head at the start, tube not | 3.3 | 1.0 | too narrow a test, see above |
 
-**What the resistance does.** In turbo it takes most of the voltage that the LED leaves, so the regulator
-is almost fully open and hardly heats the board: the sensor lags behind the head. When the firmware
+**What a resistance would do.** In turbo it takes most of the voltage that the LED leaves, so the regulator
+would be almost fully open and hardly heat the board: the sensor would lag behind the head. When the firmware
 steps down, the regulator has to take more voltage at a still large current. The board gets more heat
 although the light gets less, and the firmware overshoots.
 
@@ -90,7 +96,8 @@ faster at a constant level than the LED's 0.19 % per C explains; the LED being w
 some degrees would do it. A turbo start from a cell at 3.75 V would test the resistance directly: with
 it the light starts at about 75 to 90 % of that with a full cell, without it at about 100 %.
 
-**The change:** `r_tube_ohm` for a regulated channel. `r_ohm` could not be used: it needs `switched`,
+**The plant key:** `r_tube_ohm` for a regulated channel exists and is tested, but no light uses it, this one
+included. If a rested run speaks against the resistance, the key is removed again. `r_ohm` could not be used: it needs `switched`,
 which means a FET without a regulator. A channel without the key computes exactly as before.
 
 **Alternative:** the resistance in the cell's own `ri_ohm`. Rejected: the bench does not model the

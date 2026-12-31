@@ -35,7 +35,7 @@ marked **[user OK]** must not start without the owner's explicit approval. Build
 ## 6. Measurement and fit (plant-model "The D1 follows its measurement", D4)
 
 - [x] 6.1 Compare the steps recording with the prediction. *All six levels above the sensor's resolution are inside their ranges.*
-- [x] 6.2 Turbo run 1: find the cause of the miss before fitting. *D4.*
+- [ ] 6.2 Turbo run 1: find the cause of the miss before fitting. *Open: the light had been cooled with water. Commit what each explanation predicts for the ceiling run and a rested turbo run before they are seen.*
 - [x] 6.3 Add `r_tube_ohm` with tests. Verify that a channel without it behaves as before.
 - [ ] 6.4 Get the light's temperature readout at rest and the ceiling recording.
 - [ ] 6.5 Fit to steps, turbo run 1 and ceiling. Verify that no value lies outside its range without a reason.
