@@ -1,0 +1,143 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package plant
+
+import (
+	"reflect"
+	"strings"
+	"testing"
+
+	"github.com/zeroflow/anduril-sil/internal/fwtest"
+)
+
+// Every light says what the web page needs: a name, its LEDs, its extra LED.
+func TestLightsForDisplay(t *testing.T) {
+	lights, err := Library{Root: fwtest.RepoRoot(t)}.Lights()
+	if err != nil {
+		t.Fatal(err)
+	}
+	type show struct {
+		leds  int
+		aux1  string
+		place string
+	}
+	want := map[string]show{
+		"emisar-d1v2-nofet":   {1, "button", "button"},
+		"emisar-d3aa":         {3, "button", ""},
+		"emisar-d4k-3ch":      {4, "button", ""},
+		"emisar-d4s":          {4, "front", "none"},
+		"emisar-d4v2":         {4, "button", ""},
+		"noctigon-dm11-boost": {4, "button", ""},
+		"x4-stellar":          {4, "button", ""},
+	}
+	if len(lights) != len(want) {
+		t.Errorf("%d lights, want %d", len(lights), len(want))
+	}
+	for _, l := range lights {
+		got := show{leds: l.LEDCount(), place: "none"}
+		if l.Aux1 != nil {
+			got.aux1 = l.Aux1.Place
+		}
+		if l.Aux != nil {
+			got.place = l.Aux.Place
+		}
+		if l.Name == "" || got != want[l.ID] {
+			t.Errorf("%s: name %q %+v, want %+v", l.ID, l.Name, got, want[l.ID])
+		}
+	}
+}
+
+func TestDisplayValidation(t *testing.T) {
+	const aux1 = "\n[aux1]\nplace = \"front\"\npin = { ch = \"reg.ddrb\", out = \"reg.portb\", pull = \"reg.portb\", bit = 4 }\n"
+	const pwm = "\n[aux_pwm]\nrun_ch = \"a\"\nr_ch = \"b\"\ng_ch = \"c\"\nb_ch = \"d\"\nfull_scale = 255\n"
+	load := func(add string) error {
+		_, _, err := testRepo(t, map[string]string{"plant/lights/test-light.toml": testLight + add}).Light("test/light")
+		return err
+	}
+	for _, ok := range []string{aux1, pwm} {
+		if err := load(ok); err != nil {
+			t.Errorf("%s: %v", ok, err)
+		}
+	}
+	for add, param := range map[string]string{
+		strings.Replace(aux1, "front", "back", 1):                        "aux1.place",
+		strings.Replace(aux1, `pull = "reg.portb"`, `pull = "reg.x"`, 1): "aux1.pin.pull",
+		strings.Replace(aux1, "bit = 4", "bit = 9", 1):                   "aux1.pin.bit",
+		strings.Replace(pwm, "255", "0", 1):                              "aux_pwm.full_scale",
+		strings.Replace(pwm, `run_ch = "a"`, "", 1):                      "aux_pwm.run_ch",
+	} {
+		if err := load(add); code(err) != "invalid_model" || !strings.Contains(err.Error(), param) {
+			t.Errorf("%s: %v, want invalid_model on %s", add, err, param)
+		}
+	}
+}
+
+// The attiny85 sets a pull-up with the output bit of an input (arch/attiny85.c).
+func TestAuxLevelWithoutPullRegister(t *testing.T) {
+	p := AuxPin{Ch: "reg.ddrb", Out: "reg.portb", Pull: "reg.portb", Bit: 4}
+	for _, c := range []struct {
+		ddr, port float64
+		want      int
+	}{{0, 0, AuxOff}, {0, 16, AuxLow}, {16, 16, AuxHigh}, {16, 0, AuxOff}} {
+		if got := p.Level(map[string]float64{"reg.ddrb": c.ddr, "reg.portb": c.port}); got != c.want {
+			t.Errorf("%+v: level %d", c, got)
+		}
+	}
+}
+
+func TestAuxPWMDuties(t *testing.T) {
+	p := &AuxPWM{RunCh: "run", RCh: "r", GCh: "g", BCh: "b", FullScale: 255}
+	if _, ok := p.Duties(map[string]float64{"r": 255}); ok {
+		t.Error("duties while the timer is off")
+	}
+	if got, ok := p.Duties(map[string]float64{"run": 1, "r": 255, "g": 51}); !ok || got != [3]float64{1, 0.2, 0} {
+		t.Errorf("duties %v %v", got, ok)
+	}
+}
+
+func TestChannelCurrents(t *testing.T) {
+	l := &Light{Driver: DriverLinearPWM, Channels: []PWMChannel{
+		{Name: "a", DutyCh: "da", FullScale: 100, MaxA: 2, Enable: Pin{Ch: "en", Bit: 0, Level: 1}},
+		{Name: "b", DutyCh: "db", FullScale: 100, MaxA: 4, Enable: Pin{Ch: "en", Bit: 1, Level: 1}}}}
+	got := ChannelCurrents(l, map[string]float64{"da": 50, "db": 50, "en": 1})
+	if !reflect.DeepEqual(got, map[string]float64{"a": 1, "b": 0}) {
+		t.Errorf("channel currents %v", got)
+	}
+}
+
+// A new cell: its voltage and charge at once, the heat of the light as it was, and the
+// configuration of the caller untouched.
+func TestSetCell(t *testing.T) {
+	lib := Library{Root: fwtest.RepoRoot(t)}
+	cfg, _, err := lib.Resolve("hank/emisar-d1v2/nofet", Choice{SOC: 1, Ambient: 25})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := New(cfg)
+	p.Boot()
+	for ch, v := range map[string]float64{"reg.ocr1a": 255, "reg.icr1": 255, "reg.portb": 1} {
+		p.Observe(0, ch, v)
+	}
+	p.Step(60_000_000)
+	hot := p.Debug()
+	if hot[ChTHead] < 40 || hot[ChSOC] >= 1 {
+		t.Fatalf("after a minute at full power: %v", hot)
+	}
+	p.ResetOutputs(60_000_000)
+	cell, err := lib.Cell(&cfg.Light, "sony-vtc6")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.SetCell(60_000_000, cell, 0.5)
+	p.Step(60_000_000)
+	now := p.Debug()
+	if now[ChSOC] != 0.5 || now[ChPVBat] != Round(ChPVBat, cell.OCV(0.5)) || now[ChTHead] != hot[ChTHead] || now[ChLumens] != 0 {
+		t.Errorf("after the swap: %v, want soc 0.5, %g V and a head of %g C", now, cell.OCV(0.5), hot[ChTHead])
+	}
+	if cfg.SOC != 1 {
+		t.Error("SetCell changed the caller's configuration")
+	}
+	if _, err := lib.Cell(&cfg.Light, "nimh-aa"); code(err) != "battery_incompatible" {
+		t.Errorf("an AA cell in a D1: %v", err)
+	}
+}

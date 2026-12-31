@@ -4,6 +4,7 @@
 # Schema: plant/README.md. Each value is marked: sourced, measured, fitted or
 # estimate. The fit, its checks and what it leaves open: docs/hardware-checks/d1v2.md.
 schema = 1
+name = "Emisar D1 (linear)"
 target = "hank/emisar-d1v2/nofet"
 driver = "linear-pwm"
 source = "pins and duties: hw/hank/noctigon-kr4/hwdef.h, nofet/hwdef.c, nofet/anduril.h (fork commit in anduril.lock); LED: Luminus PDS-003134 and budgetlightforum.com/t/67043; current: budgetlightforum.com/t/57210 post 3957 and t/69864 post 10; current, resistance and heat: fitted to recordings of 2026-12-31; see the comments"
@@ -49,9 +50,16 @@ sensor_delay_s = 8.0
 default = "sony-vtc6"
 form_factors = ["18650"]
 
-# Sourced (hwdef.h): passive aux RGB LEDs, wired and driven as on the D4K. The
-# button LED (PA2) is not part of the model.
+# Sourced (hwdef.h): passive aux RGB LEDs, wired and driven as on the D4K.
 [aux]
+# In the button, hw/hank/emisar-d1v2/nofet/anduril.h.
+place = "button"
 r = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 5 }
 g = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 4 }
 b = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 3 }
+
+# AUX1_LED in hw/hank/noctigon-kr4/hwdef.h, "on some models"; nofet/anduril.h of the D1: "some models use a
+# simple button LED, others use RGB".
+[aux1]
+place = "button"
+pin = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 2 }

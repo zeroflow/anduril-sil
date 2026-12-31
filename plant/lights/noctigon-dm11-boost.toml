@@ -4,6 +4,7 @@
 # Schema: plant/README.md. Each value is marked: sourced, measured, fitted or estimate.
 # [thermal] is fitted to three recordings of one light, docs/hardware-checks/dm11b.md.
 schema = 1
+name = "Boost driver 0273"
 target = "hank/noctigon-dm11/boost"
 driver = "dac-ranges"
 source = "pins and levels: hw/hank/noctigon-dm11/boost/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); LEDs and current: budgetlightforum.com/t/57210, posts 4717, 4874 and 5286; heat: fitted, docs/hardware-checks/dm11b.md; the rest is estimated, see the comments"
@@ -65,9 +66,13 @@ k_head_body_w_per_k = 0.30
 default = "sony-vtc6"
 form_factors = ["18650"]
 
-# Sourced (hwdef.h): passive aux RGB LEDs, wired and driven as on the D4K. The
-# button LED (PA2) is not part of the model.
+# Sourced (hwdef.h): passive aux RGB LEDs, wired and driven as on the D4K.
 [aux]
 r = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 5 }
 g = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 4 }
 b = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 3 }
+
+# AUX1_LED in hwdef.h, "some variants".
+[aux1]
+place = "button"
+pin = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 2 }

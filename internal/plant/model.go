@@ -108,6 +108,9 @@ type LEDRef struct {
 	Model    string `toml:"model" json:"model"`
 	Series   int    `toml:"series" json:"series"`
 	Parallel *int   `toml:"parallel" json:"parallel,omitempty"`
+	// Count is the number of LEDs of a linear-pwm light whose channels do not all feed
+	// the same LEDs. For display only.
+	Count int `toml:"count" json:"count,omitempty"`
 }
 
 // strings is the number of equal LED strings in parallel.
@@ -156,8 +159,10 @@ type BatterySlot struct {
 
 // Light is a light model (plant/lights/ID.toml).
 type Light struct {
-	ID     string         `toml:"-" json:"id"`
-	Schema int            `toml:"schema" json:"-"`
+	ID     string `toml:"-" json:"id"`
+	Schema int    `toml:"schema" json:"-"`
+	// Name is what people call the light. For display only.
+	Name   string         `toml:"name" json:"name,omitempty"`
 	Target string         `toml:"target" json:"target"`
 	Driver string         `toml:"driver" json:"driver"`
 	Source string         `toml:"source" json:"source"`
@@ -173,6 +178,11 @@ type Light struct {
 	Battery  BatterySlot  `toml:"battery" json:"battery"`
 	// Aux, when present, are the passive aux RGB pins (sil-invariants).
 	Aux *Aux `toml:"aux" json:"aux,omitempty"`
+	// AuxPWM, when present, is the timer that can drive the aux RGB pins instead.
+	AuxPWM *AuxPWM `toml:"aux_pwm" json:"aux_pwm,omitempty"`
+	// Aux1, when present, is the light's single extra LED (the firmware's AUX1_LED), in
+	// most lights in the button.
+	Aux1 *Aux1 `toml:"aux1" json:"aux1,omitempty"`
 	// Clamp, when present, is the pin that forces the LED output to zero.
 	Clamp *Clamp `toml:"clamp" json:"clamp,omitempty"`
 }
@@ -215,11 +225,99 @@ type AuxPin struct {
 	Pull string `toml:"pull" json:"pull,omitempty"`
 }
 
+// Levels of an aux pin.
+const (
+	AuxOff  = 0 // output low, or a floating input
+	AuxLow  = 1 // input with pull-up
+	AuxHigh = 2 // output high
+)
+
+// Level decodes the pin's level from the output channels.
+func (p AuxPin) Level(v map[string]float64) int {
+	m := uint64(1) << p.Bit
+	if uint64(v[p.Ch])&m == 0 {
+		if p.Pull != "" && uint64(v[p.Pull])&m == 0 {
+			return AuxOff // floating
+		}
+		return AuxLow
+	}
+	if uint64(v[p.Out])&m != 0 {
+		return AuxHigh
+	}
+	return AuxOff
+}
+
 // Aux are the red, green and blue aux pins.
 type Aux struct {
 	R AuxPin `toml:"r" json:"r"`
 	G AuxPin `toml:"g" json:"g"`
 	B AuxPin `toml:"b" json:"b"`
+	// Place is where the LEDs sit, front (the default) or button. For display only.
+	Place string `toml:"place" json:"place,omitempty"`
+}
+
+// AuxPWM is the timer that drives the aux RGB pins while RunCh, its register of enabled
+// outputs, is not 0. A duty is the value of its channel over FullScale.
+type AuxPWM struct {
+	RunCh     string  `toml:"run_ch" json:"run_ch"`
+	RCh       string  `toml:"r_ch" json:"r_ch"`
+	GCh       string  `toml:"g_ch" json:"g_ch"`
+	BCh       string  `toml:"b_ch" json:"b_ch"`
+	FullScale float64 `toml:"full_scale" json:"full_scale"`
+}
+
+// Duties are the duties of red, green and blue, 0 to 1; ok is false while the timer does
+// not drive the pins.
+func (p *AuxPWM) Duties(v map[string]float64) (rgb [3]float64, ok bool) {
+	if v[p.RunCh] == 0 {
+		return rgb, false
+	}
+	for i, ch := range []string{p.RCh, p.GCh, p.BCh} {
+		rgb[i] = math.Min(1, v[ch]/p.FullScale)
+	}
+	return rgb, true
+}
+
+// Aux1 is a single extra LED: its pin and where it sits, front or button.
+type Aux1 struct {
+	Pin   AuxPin `toml:"pin" json:"pin"`
+	Place string `toml:"place" json:"place"`
+}
+
+// Places of aux LEDs.
+const (
+	PlaceFront  = "front"
+	PlaceButton = "button"
+)
+
+// LEDCount is the number of LEDs of the light.
+func (l *Light) LEDCount() int {
+	if l.LED.Count > 0 {
+		return l.LED.Count
+	}
+	if l.Driver != DriverLinearPWM {
+		return l.LED.Series * l.LED.strings()
+	}
+	n := 0
+	for _, c := range l.Channels {
+		n = max(n, c.LEDs)
+	}
+	return n
+}
+
+// MainChannel is the name of the one channel of a dac-ranges driver.
+const MainChannel = "main"
+
+// ChannelCurrents is the current in A that each channel regulates to, by its name.
+func ChannelCurrents(l *Light, regs map[string]float64) map[string]float64 {
+	if l.Driver != DriverLinearPWM {
+		return map[string]float64{MainChannel: Commanded(l, regs)}
+	}
+	out := make(map[string]float64, len(l.Channels))
+	for i := range l.Channels {
+		out[l.Channels[i].Name] = l.Channels[i].commanded(regs)
+	}
+	return out
 }
 
 // Clamp is the pin and level at which the driver forces the LED output to

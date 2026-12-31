@@ -2,6 +2,7 @@
 # driver by loneoceans, 4 LEDs, DAC current control with three current paths
 # (UDR). Schema: plant/README.md.
 schema = 1
+name = "FireflyLite X4 Stellar"
 target = "fireflies/lume-x1/attiny1616"
 driver = "dac-ranges"
 source = "hw/fireflies/lume-x1/attiny1616/anduril.h, hwdef.h, hwdef.c (fork commit in anduril.lock); loneoceans, Lume X1 driver, budgetlightforum.com/t/65319; reviews: zeroair.org 2024-10-18, budgetlightforum.com/t/233192"
@@ -89,3 +90,16 @@ form_factors = ["21700", "18650"]
 r = { ch = "reg.portc_dir", out = "reg.portc_out", bit = 0 }
 g = { ch = "reg.portb_dir", out = "reg.portb_out", bit = 0 }
 b = { ch = "reg.portb_dir", out = "reg.portb_out", bit = 1 }
+
+# AUX1_LED in hwdef.h.
+[aux1]
+place = "button"
+pin = { ch = "reg.portc_dir", out = "reg.portc_out", bit = 1 }
+
+# TCA0 and TCB0 drive the aux RGB pins in the HSV channel mode: hwdef.h, set_auxrgb_pwm in hwdef.c.
+[aux_pwm]
+run_ch = "reg.tca0_single_ctrlb"
+r_ch = "reg.tcb0_ccmph"
+g_ch = "reg.tca0_single_cmp0buf"
+b_ch = "reg.tca0_single_cmp1buf"
+full_scale = 255

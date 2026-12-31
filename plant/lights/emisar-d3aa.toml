@@ -1,6 +1,7 @@
 # Emisar D3AA: one AA/14500 cell, MP3432 boost, 3 LEDs in series, DAC
 # current control with two sense ranges (HDR). Schema: plant/README.md.
 schema = 1
+name = "Emisar D3AA"
 target = "hank/emisar-d3aa"
 driver = "dac-ranges"
 source = "hw/hank/emisar-d3aa/anduril.h, hwdef.h, hwdef.c (fork commit in anduril.lock); thefreeman, Emisar D3AA driver technical information, budgetlightforum.com/t/223513; MP3432 datasheet Rev 1.0 2019-03-05; reviews: 1lumen.com/review/emisar-d3aa, zeroair.org 2025-02-21 and 2025-03-14"
@@ -81,3 +82,16 @@ b = { ch = "reg.porta_dir", out = "reg.porta_out", bit = 0 }
 # switches; upstream 4154e46 holds it until after the boost turns off.
 [clamp]
 pin = { ch = "reg.portd_out", bit = 4, level = 1 }
+
+# AUX1_LED in hwdef.h.
+[aux1]
+place = "button"
+pin = { ch = "reg.porta_dir", out = "reg.porta_out", bit = 7 }
+
+# TCA0 drives the aux RGB pins in the HSV channel mode: hwdef.h, set_auxrgb_pwm in hwdef.c.
+[aux_pwm]
+run_ch = "reg.tca0_split_ctrlb"
+r_ch = "reg.tca0_split_hcmp0"
+g_ch = "reg.tca0_split_lcmp2"
+b_ch = "reg.tca0_split_lcmp0"
+full_scale = 255

@@ -134,6 +134,16 @@ func (p *Plant) SetAmbient(t int64, c float64) {
 	p.st.ambient = c
 }
 
+// SetCell puts in another cell with state of charge soc at sim time t (at or after the last
+// step). The light keeps its heat. The configuration given to New is not changed.
+func (p *Plant) SetCell(t int64, b Battery, soc float64) {
+	p.advance(t)
+	cfg := *p.cfg
+	cfg.Battery, cfg.SOC = b, soc
+	p.cfg = &cfg
+	p.st.soc, p.st.vrc = soc, 0
+}
+
 // Step advances the plant to sim time t (design D2): it integrates over the
 // segments between the recorded output changes, then returns the inputs
 // and debug values at t whose rounded value changed since they were last

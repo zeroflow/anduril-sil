@@ -45,6 +45,9 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | `thermal.sensor_delay_s` | s | optional: time constant with which the MCU's temperature sensor follows the driver board, for a board whose hot part is not next to the MCU. `plant.t_driver` stays the board; only the firmware's reading lags |
 | `battery.default`, `battery.form_factors` | | default battery id and the form factors the light takes |
 | `[aux] r/g/b = { ch, out, bit, pull }` | | optional: passive aux RGB pins, `ch` the port direction channel (`reg.port<x>_dir`, or `reg.ddr<x>` on the attiny1634), `out` the same port's output channel (`reg.port<x>_out` or `reg.port<x>`), `bit` 0 to 7; output low = off, input with pull-up = low, output high = high; `pull` is the pull-up register `reg.pue<x>` on the attiny1634, where an input without pull-up is off (sil-invariants aux colour) |
+| `name`, `led.count`, `aux.place` | | optional, for display only: what people call the light; the number of LEDs, where the channels of a `linear-pwm` driver do not all feed the same ones; `front` (default) or `button` |
+| `[aux1] pin = { ch, out, bit, pull }`, `place` | | optional: the single extra LED (the firmware's `AUX1_LED`) with its place, `front` or `button`. Levels as for `[aux]`. On the attiny85, which has no pull-up register, `pull` is the same channel as `out` |
+| `[aux_pwm] run_ch`, `r_ch`, `g_ch`, `b_ch`, `full_scale` | | optional: the timer that drives the aux RGB pins while `run_ch` is not 0; duty = channel / `full_scale` |
 | `[clamp] pin = { ch, bit, level }` | | optional: the pin that forces the LED output to zero at `level` (D3AA IN- NFET); without it the power-off invariant is `not_applicable` |
 
 The commanded LED current of `dac-ranges` is `code / 2^bits * vref * scale / rsense`.

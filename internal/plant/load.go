@@ -206,6 +206,44 @@ func (c *checker) auxPin(param string, p AuxPin) {
 	}
 }
 
+func (c *checker) place(param, v string) {
+	if v != PlaceFront && v != PlaceButton {
+		c.fail(param, "must be %s or %s, got %q", PlaceFront, PlaceButton, v)
+	}
+}
+
+// Lights loads every light model, sorted by id.
+func (l Library) Lights() ([]Light, error) {
+	out := []Light{}
+	for _, id := range l.ids(DirLights) {
+		var m Light
+		rel, err := l.decode(DirLights, "light", id, &m)
+		if err != nil {
+			return nil, err
+		}
+		m.ID = id
+		if err := validateLight(rel, &m); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, nil
+}
+
+// Cell loads the battery model id and checks that light takes it.
+func (l Library) Cell(light *Light, id string) (Battery, error) {
+	bat, err := l.Battery(id)
+	if err != nil {
+		return Battery{}, err
+	}
+	if !slices.Contains(light.Battery.FormFactors, bat.FormFactor) {
+		return Battery{}, apperr.Failed("battery_incompatible",
+			fmt.Sprintf("battery %s is a %s cell; light %s takes %s", bat.ID, bat.FormFactor, light.ID, strings.Join(light.Battery.FormFactors, ", ")),
+			map[string]any{"battery": bat.ID, "form_factor": bat.FormFactor, "light": light.ID, "accepted": light.Battery.FormFactors})
+	}
+	return bat, nil
+}
+
 // Light loads the light model whose target is target. found is false when
 // no model names it.
 func (l Library) Light(target string) (light Light, found bool, err error) {
@@ -380,6 +418,9 @@ func validateLight(file string, m *Light) error {
 	if m.LED.Series < 1 {
 		c.fail("led.series", "must be at least 1, got %d", m.LED.Series)
 	}
+	if m.LED.Count < 0 || (m.LED.Count > 0 && m.Driver != DriverLinearPWM) {
+		c.fail("led.count", "must be positive and needs driver %s", DriverLinearPWM)
+	}
 	if p := m.LED.Parallel; p != nil && *p < 1 {
 		c.fail("led.parallel", "must be at least 1, got %d", *p)
 	}
@@ -408,6 +449,24 @@ func validateLight(file string, m *Light) error {
 		}{{"aux.r", a.R}, {"aux.g", a.G}, {"aux.b", a.B}} {
 			c.auxPin(x.name, x.p)
 		}
+		if a.Place != "" {
+			c.place("aux.place", a.Place)
+		}
+	}
+	if p := m.AuxPWM; p != nil {
+		for _, x := range [][2]string{{"run_ch", p.RunCh}, {"r_ch", p.RCh}, {"g_ch", p.GCh}, {"b_ch", p.BCh}} {
+			c.str("aux_pwm."+x[0], x[1])
+		}
+		c.positive("aux_pwm.full_scale", p.FullScale)
+	}
+	if a := m.Aux1; a != nil {
+		p := a.Pin
+		if p.Pull != "" && p.Pull == p.Out {
+			// the attiny85 has no pull-up register: an input's output bit is its pull-up
+			p.Pull = "reg.pue" + strings.TrimPrefix(p.Ch, "reg.ddr")
+		}
+		c.auxPin("aux1.pin", p)
+		c.place("aux1.place", a.Place)
 	}
 	if m.Clamp != nil {
 		c.pin("clamp.pin", m.Clamp.Pin)
@@ -514,14 +573,9 @@ func (l Library) Resolve(target string, ch Choice) (cfg *Config, found bool, err
 	if id == "" {
 		id = light.Battery.Default
 	}
-	bat, err := l.Battery(id)
+	bat, err := l.Cell(&light, id)
 	if err != nil {
 		return nil, true, err
-	}
-	if !slices.Contains(light.Battery.FormFactors, bat.FormFactor) {
-		return nil, true, apperr.Failed("battery_incompatible",
-			fmt.Sprintf("battery %s is a %s cell; light %s takes %s", bat.ID, bat.FormFactor, light.ID, strings.Join(light.Battery.FormFactors, ", ")),
-			map[string]any{"battery": bat.ID, "form_factor": bat.FormFactor, "light": light.ID, "accepted": light.Battery.FormFactors})
 	}
 	return &Config{Light: light, LED: led, Battery: bat, SOC: ch.SOC, Ambient: ch.Ambient, SensorOffset: ch.SensorOffset}, true, nil
 }
