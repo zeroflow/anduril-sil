@@ -652,6 +652,9 @@ The same command and limits. All differences are below 0.1 ms, the median is at 
 The 0273 and the D1 have the same limits, too. All differences are at most 0.1 ms (0273) and 0.2 ms
 (D1), the median is at most 1 us.
 
+For every light, the first step of a hardware check is the light's own temperature readout after at least
+an hour at rest. Calibrate its sensor only after all runs.
+
 [`docs/hardware-checks/x4-stellar.md`](docs/hardware-checks/x4-stellar.md)
 lists bench predictions to compare with a real X4 Stellar, and
 [`docs/hardware-checks/d4v2.md`](docs/hardware-checks/d4v2.md) those for a real D4v2,

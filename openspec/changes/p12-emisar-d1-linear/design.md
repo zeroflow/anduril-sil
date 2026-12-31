@@ -106,6 +106,22 @@ which means a FET without a regulator. A channel without the key computes exactl
 **Alternative:** the resistance in the cell's own `ri_ohm`. Rejected: the bench does not model the
 cell's own heat, so the heat would vanish, and the cell file is shared with other lights.
 
+**After the ceiling run (2026-12-31).** Two candidates fit steps, ceiling and run 1: A, no resistance and a worn cell in run 1; B,
+60 to 85 mOhm in the light and a cold start of run 1. Both have a light driver board, hardly connected to the
+head, and a sensor that reads 8 to 10 C low in the bench's terms. A rested turbo run separates them (below 90 % after about
+10 s or after about 55 s). Both miss the shape of the ceiling run, which needs a delay of 5 to 8 s between the regulator's
+heat and the sensor. The plant has none.
+
+Options for the owner, none applied:
+
+1. **A delay of the sensor** as an optional key of the light model, one time constant. Smallest change, and the
+   only one tried that helps. Other lights do not use it.
+2. **A second node on the driver board** (regulator and controller). Nearer to the real thing, but two more
+   values that the recordings cannot tell apart.
+3. **No new part:** accept about 4 to 5 points rms at the ceiling and list the misses.
+
+Recommended: 1, after the rested turbo run has decided between A and B.
+
 ### D5: Suite
 
 - Scenarios and tolerances of the 0273. `aux_chatter` is a known issue, as on the other lights
