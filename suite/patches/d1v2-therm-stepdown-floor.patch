@@ -1,0 +1,5 @@
+--- a/hw/hank/noctigon-kr4/nofet/anduril.h
++++ b/hw/hank/noctigon-kr4/nofet/anduril.h
+@@ -66,1 +66,1 @@
+-#define MIN_THERM_STEPDOWN 80  // must be > end of dynamic PWM range
++#define MIN_THERM_STEPDOWN 130

@@ -5,15 +5,16 @@ firmware. It runs the real, unmodified Anduril UI and FSM sources for a
 target as an x86-64 Linux program against a simulated MCU, and drives it
 from Go in deterministic virtual time. A scenario of button presses,
 battery voltage and temperature runs in milliseconds and gives the same
-trace every time. Six targets have a suite and a plant model: the Emisar
+trace every time. Seven targets have a suite and a plant model: the Emisar
 D3AA (`hank/emisar-d3aa`, avr32dd20), the FireflyLite X4 Stellar
 (`fireflies/lume-x1/attiny1616`, model 0461), the Emisar D4K with the
 3-channel driver (`hank/emisar-d4k-3ch`, attiny1634, model 0151), the Emisar
 D4S (`hank/emisar-d4s`, attiny85, model 0131), the Emisar D4v2 with the
-FET+1 driver (`hank/emisar-d4v2`, attiny1634, model 0113; not its other drivers) and
+FET+1 driver (`hank/emisar-d4v2`, attiny1634, model 0113; not its other drivers),
 the boost driver "0273" (`hank/noctigon-dm11/boost`, attiny1634, model 0273), which
-is in more than one light.
-The D4K, the D4S, the D4v2 and the 0273 have no host build: their real AVR image runs in the emulator yasimavr, or in a
+is in more than one light, and the Emisar D1 with the linear driver
+(`hank/emisar-d1v2/nofet`, attiny1634, model 0125; not its other drivers).
+The D4K, the D4S, the D4v2, the 0273 and the D1 have no host build: their real AVR image runs in the emulator yasimavr, or in a
 second one, simavr (`--backend simavr`). The D3AA
 and the X4 Stellar have both: the host build, and their AVR image in the
 emulator yasimavr (`--backend avr`). The plant closes the loop: the
@@ -46,7 +47,7 @@ built this are under `openspec/changes/` (P1 host firmware and `asil`, P2
 plant, P3 suite and CI, P4 attiny1616 and the X4 Stellar, P5 simavr and
 the D4K, P6 yasimavr for the X4 Stellar, P7 yasimavr for the D3AA, P8
 yasimavr for the D4K, P8b both emulators for the attiny85 and the D4S,
-P10 the D4v2, P11 the boost driver 0273).
+P10 the D4v2, P11 the boost driver 0273, P12 the D1).
 
 ## Prerequisites
 
@@ -56,7 +57,7 @@ P10 the D4v2, P11 the boost driver 0273).
   the commit from `anduril.lock`, and the gitignored DFPs in
   `arch/dfp/avrdd/` (D3AA) and `arch/dfp/attiny1616/` (X4 Stellar); copy
   them from a checkout that ran `./make dfp`.
-- For the D4K, the D4S, the D4v2 and the 0273 (and `make e2e`, which runs it): avr-gcc and avr-libc in
+- For the D4K, the D4S, the D4v2, the 0273 and the D1 (and `make e2e`, which runs it): avr-gcc and avr-libc in
   `PATH` (Debian/Ubuntu: `gcc-avr avr-libc`), or Docker and an image that has
   them, named by `AVR_IMAGE` (default `anduril-build:latest`). The first
   build fetches simavr, unless `SIMAVR_DIR` names a checkout with the commit
@@ -80,7 +81,7 @@ P10 the D4v2, P11 the boost driver 0273).
 | `make fw-ubsan` | The same with UBSan (abort on the first report), into `build/<sha>/<target>-ubsan/`. |
 | `make test-c` | The fork's C unit tests (runtime under ASan+UBSan) and the C codec test against `protocol/vectors/frames.tsv`, on the pinned commit. |
 | `make test` | `go vet` and the Go unit tests: codec vectors, the lockstep session and the scenario driver against the fork's fake test firmware. |
-| `make e2e` | End-to-end scenarios against the real D3AA, 0461, D4K, D4S, D4v2 and 0273 firmware. |
+| `make e2e` | End-to-end scenarios against the real D3AA, 0461, D4K, D4S, D4v2, 0273 and D1 firmware. |
 | `make e2e-golden`, `make e2e-rest` | The same in two groups: the tests whose names end in `Goldens` or `Compare`, and all others. CI runs both in parts, such as `make e2e-rest PART=1/2`. |
 | `make check-avr` | Build `TARGET` with avr-gcc from the fork's `trunk` branch (upstream) and from the lock commit, and compare the hex files byte for byte. |
 
@@ -123,7 +124,7 @@ build/asil down d4k
 - **What to trust:** arithmetic, UI logic and register values. Both emulators
   of these chips agree within 5 ms ("Comparing the two emulators of the
   D4K"), but nothing here was measured on a real chip.
-- **simavr gaps**, known and left as they are. The D4K, the D4S, the D4v2 and the 0273 do not depend
+- **simavr gaps**, known and left as they are. The D4K, the D4S, the D4v2, the 0273 and the D1 do not depend
   on them; the tests in `e2e/avrclassic_test.go` list them and fail when one is gone:
   a pin with a pull-up
   that nothing drives reads low; after a wake-up the instruction behind SLEEP runs
@@ -141,6 +142,8 @@ build/asil down d4k
   and `dyntop.c` in `backend/attiny1634/test/` check both emulators.
 - **The 0273** is wired like the D4K and dithers one PWM of timer 1 in its overflow
   interrupt, 7,840 times a second. It writes to that timer's counter: `tcnt1.c`.
+- **The D1** has the board of the KR4 without its FET. It dims one regulator with timer 1 and
+  changes the period with the level, as the D4v2 does.
 
 The spike that led here: [`docs/spikes/avr-emulator.md`](docs/spikes/avr-emulator.md).
 Fixes prepared for simavr and Anduril PR #148:
@@ -151,7 +154,7 @@ Fixes prepared for simavr and Anduril PR #148:
 `--backend avr` runs the unmodified AVR image in
 [yasimavr](https://github.com/clesav/yasimavr), for an attiny1616 or avr32dd20
 target (X4 Stellar, D3AA) instead of the host build. For an attiny1634 or attiny85
-target (D4K, D4S, D4v2, 0273) that is the default:
+target (D4K, D4S, D4v2, 0273, D1) that is the default:
 
 ```sh
 bin/build-fw.sh fireflies/lume-x1/attiny1616 --backend avr
@@ -164,7 +167,7 @@ backend/yasimavr/build.sh --test        # yasimavr's own tests, with our patches
 ```
 
 - Both builds sit side by side; the AVR one is in `<target>@avr/`. The D4K, the
-  D4S, the D4v2 and the 0273 have no host build: yasimavr's is in `<target>/`, simavr's in `<target>@simavr/`. Without
+  D4S, the D4v2, the 0273 and the D1 have no host build: yasimavr's is in `<target>/`, simavr's in `<target>@simavr/`. Without
   `--backend`, `asil` uses the host build where the target has one. Every
   result and report names the backend.
 - The executable is a small launcher: yasimavr describes its chips in Python,
@@ -296,7 +299,7 @@ it fails with `instance_ambiguous` and lists the candidates.
 
 **Which backend.** `up`, `run` and `check` build the host build where the
 target has one, else the AVR image; `--backend` chooses. `avr` is the target's
-emulator yasimavr. `simavr` names the second one of the D4K, the D4S, the D4v2 and the 0273. One that the target does not have fails with `backend_unavailable`
+emulator yasimavr. `simavr` names the second one of the D4K, the D4S, the D4v2, the 0273 and the D1. One that the target does not have fails with `backend_unavailable`
 before anything is built. An instance's EEPROM belongs to the target, so it
 can go from one backend to the other.
 
@@ -365,6 +368,7 @@ build/asil check --target hank/emisar-d4k-3ch --backend simavr --out build/sil-d
 build/asil check --target hank/emisar-d4s --out build/sil-d4s               # the D4S suite, on AVR code
 build/asil check --target hank/emisar-d4v2 --out build/sil-d4v2             # the D4v2 suite, on AVR code
 build/asil check --target hank/noctigon-dm11/boost --out build/sil-dm11b    # the 0273 suite, on AVR code
+build/asil check --target hank/emisar-d1v2/nofet --out build/sil-d1v2       # the D1 suite, on AVR code
 build/asil check --out build/sil-out --only on-off      # one scenario and its replays
 build/asil check --out build/sil-out --update-golden    # rewrite differing goldens
 ```
@@ -403,7 +407,7 @@ files.
 On a target with two backends, runs on the AVR image take the time
 tolerance and `settle_us` from the manifest's `[avr]` table and have goldens
 of their own in `golden-avr/`. `--update-golden` touches only the goldens of
-the backend it runs on. The D4K, the D4S, the D4v2 and the 0273 have goldens for yasimavr only: their `[simavr]`
+the backend it runs on. The D4K, the D4S, the D4v2 and the 0273 have goldens for yasimavr only, and the D1 has none yet: their `[simavr]`
 tables say `goldens = false`, and `asil compare` checks the two emulators
 against each other instead. `verdict.json`, `junit.xml` and `summary.md` name the
 backend.
@@ -431,6 +435,7 @@ suite/
   hank/emisar-d4s/                # the same for the D4S
   hank/emisar-d4v2/               # the same for the D4v2
   hank/noctigon-dm11/boost/       # the same for the 0273
+  hank/emisar-d1v2/nofet/         # the same for the D1
   known-issues.toml     # expected violations on the lock commit
   replays/*.toml        # bug replays
   patches/*.patch       # the patches the replays apply
@@ -475,7 +480,7 @@ known issue on AVR code) and `d4k-therm-stepdown-floor` (thermal regulation
 stops at level 130; the KR4 bug that upstream fixed in `43c020c`, re-created
 on the D4K). The D4S suite has the same bug as `d4s-therm-stepdown-floor`. It has
 no aux colour checks: its one aux LED has one colour. The D4v2 suite has both as
-`d4v2-aux-chatter-canary` and `d4v2-therm-stepdown-floor`, the 0273 suite as `dm11b-…`.
+`d4v2-aux-chatter-canary` and `d4v2-therm-stepdown-floor`, the 0273 suite as `dm11b-…`, the D1 suite as `d1v2-…`.
 
 ### Comparing the two backends
 
@@ -490,9 +495,9 @@ build/asil compare --target hank/emisar-d4k-3ch --out build/cmp-d4k    # yasimav
 It runs every scenario of the target's suite on both, without the escape
 sequence. Every channel of the golden projection must have the same values in
 the same order, with a plant only `dbg.state` and `dbg.level`. States shorter
-than `short_us` (X4: 250 us, D3AA: 600 us, D4K, D4S, D4v2 and 0273: 400 us, default 200) are left out. The times may differ
+than `short_us` (X4: 250 us, D3AA: 600 us, D4K, D4S, D4v2, 0273 and D1: 400 us, default 200) are left out. The times may differ
 by `tolerance_ms` plus `awake_percent` of the time the CPU was awake since the
-last button change (20 ms and 5 %; D4K, D4S, D4v2 and 0273: 5 ms and 1 %). For `carry_ms` (1000 ms) after a button
+last button change (20 ms and 5 %; D4K, D4S, D4v2, 0273 and D1: 5 ms and 1 %). For `carry_ms` (1000 ms) after a button
 change, the tolerance from right before it still holds if it is larger: what
 runs on over a press keeps the drift it had. The numbers are in the manifest's
 `[compare]` table. A change that lies within its tolerance of the scenario's
@@ -644,8 +649,8 @@ The same command and limits. All differences are below 0.1 ms, the median is at 
 | timer 1 with TOP in ICR1 | fails, 11 of 12 scenarios | 8.086 s, 11 ms |
 | bandgap measurement | fails, 12 of 12 | 0.021 s, a state |
 
-The 0273 has the same limits, too. All differences are at most 0.1 ms, the median is at
-most 1 us.
+The 0273 and the D1 have the same limits, too. All differences are at most 0.1 ms (0273) and 0.2 ms
+(D1), the median is at most 1 us.
 
 [`docs/hardware-checks/x4-stellar.md`](docs/hardware-checks/x4-stellar.md)
 lists bench predictions to compare with a real X4 Stellar, and
@@ -654,6 +659,8 @@ with how to identify and back up the light first, the measurements of one light,
 [`docs/hardware-checks/dm11b.md`](docs/hardware-checks/dm11b.md) has the same for a light with
 the boost driver 0273: the prediction before the measurements, why it missed, the fit, and a
 prediction for one more run.
+[`docs/hardware-checks/d1v2.md`](docs/hardware-checks/d1v2.md) has the measurements to make on a D1
+with the linear driver, when to switch it off, and a prediction written before them.
 
 ## CI
 
@@ -680,15 +687,15 @@ built yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
   them (`cmd/e2epart check` on the lists that they leave as artifacts).
 - `sil`: `asil check` for every entry of the matrix
   (`hank/emisar-d3aa` and `fireflies/lume-x1/attiny1616` on both backends,
-  `hank/emisar-d4k-3ch`, `hank/emisar-d4s`, `hank/emisar-d4v2` and
-  `hank/noctigon-dm11/boost` in yasimavr). The reports are
+  `hank/emisar-d4k-3ch`, `hank/emisar-d4s`, `hank/emisar-d4v2`,
+  `hank/noctigon-dm11/boost` and `hank/emisar-d1v2/nofet` in yasimavr). The reports are
   uploaded as the artifact `sil-<target with / as ->-<backend>` and
   `summary.md` becomes the job summary, also when checks fail.
   The two entries on the host build are the job `sil-host` and do not wait.
-  The four suites in simavr do not run in CI; `compare` covers the same scenarios.
+  The five suites in simavr do not run in CI; `compare` covers the same scenarios.
 - `compare`: `asil compare` for `fireflies/lume-x1/attiny1616`,
-  `hank/emisar-d3aa`, `hank/emisar-d4k-3ch`, `hank/emisar-d4s`, `hank/emisar-d4v2` and `hank/noctigon-dm11/boost`,
-  with report and job summary. A difference beyond the limits fails the workflow.
+  `hank/emisar-d3aa`, `hank/emisar-d4k-3ch`, `hank/emisar-d4s`, `hank/emisar-d4v2`, `hank/noctigon-dm11/boost`
+  and `hank/emisar-d1v2/nofet`, with report and job summary. A difference beyond the limits fails the workflow.
 
 ## Plant
 

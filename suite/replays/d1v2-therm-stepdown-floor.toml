@@ -1,0 +1,10 @@
+# The bug of d4k-therm-stepdown-floor.toml (upstream 43c020c, KR4), here on the D1 with the
+# linear driver, which takes this setting from the KR4 without a FET: thermal regulation
+# never goes below level 130. The patch puts that floor in place of its own (80).
+target = "hank/emisar-d1v2/nofet"
+scenario = "plant-thermal"
+invariant = "thermal_regulation"
+patch = "d1v2-therm-stepdown-floor.patch"
+direction = "forward"
+bug = "patched"
+reference = "re-creation on the D1 of the KR4 bug fixed by upstream commit 43c020c"
