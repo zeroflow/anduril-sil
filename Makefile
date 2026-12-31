@@ -6,8 +6,11 @@
 TARGET ?= hank/emisar-d3aa
 
 # The name of an e2e test decides its CI job: names that match run in the job
-# e2e-golden (make e2e-golden), all others in the job test (make e2e-rest).
+# e2e-golden (make e2e-golden), all others in one of the parts of the job e2e-rest
+# (make e2e-rest PART=K/N; without PART all of them).
 E2E_GOLDEN = Goldens$$|Compare$$
+PART ?= 1/1
+E2E_REPORT ?= build/e2e-report.json
 
 .PHONY: asil fw fw-ubsan test-c test e2e e2e-golden e2e-rest check-avr
 
@@ -36,12 +39,12 @@ test:
 e2e:
 	go test -count=1 -timeout 20m ./e2e/...
 
-# the same in two parts, split by E2E_GOLDEN
+# the same in groups, split by E2E_GOLDEN and PART (cmd/e2epart); each writes E2E_REPORT
 e2e-golden:
-	go test -count=1 -timeout 20m -run '$(E2E_GOLDEN)' ./e2e/...
+	go run ./cmd/e2epart run --golden '$(E2E_GOLDEN)' --group golden --report $(E2E_REPORT)
 
 e2e-rest:
-	go test -count=1 -timeout 20m -skip '$(E2E_GOLDEN)' ./e2e/...
+	go run ./cmd/e2epart run --golden '$(E2E_GOLDEN)' --group rest:$(PART) --report $(E2E_REPORT)
 
 # the AVR hex of TARGET is byte-identical between trunk and the lock commit
 check-avr:

@@ -75,19 +75,35 @@ jobs:
       - name: C unit tests and codec vectors
         run: make test-c
 
-  test:
+  # The e2e tests: a golden and comparison group (E2E_GOLDEN in the Makefile), and all
+  # others in as many parts as this matrix has entries. For another number of parts
+  # change only the matrix; the job test fails if the entries do not fit together.
+  e2e-rest:
     needs: yasimavr
     if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1/2, 2/2]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
         with:
           yasimavr: ${{ needs.yasimavr.result }}
-      - name: End-to-end tests outside the golden and comparison group
-        run: make e2e-rest
+      - name: One part of the end-to-end tests outside the golden and comparison group
+        env:
+          PART: ${{ matrix.part }}
+        run: make e2e-rest PART="$PART"
+      - name: Hand the list of executed tests to the job test
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report-rest-${{ strategy.job-index }}
+          path: build/e2e-report.json
+          if-no-files-found: error
+          retention-days: 7
 
-  # about half of the e2e time; the Makefile's E2E_GOLDEN splits the two groups
   e2e-golden:
     needs: yasimavr
     if: ${{ !cancelled() }}
@@ -99,6 +115,43 @@ jobs:
           yasimavr: ${{ needs.yasimavr.result }}
       - name: End-to-end tests of the golden and comparison group
         run: make e2e-golden
+      - name: Hand the list of executed tests to the job test
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-report-golden
+          path: build/e2e-report.json
+          if-no-files-found: error
+          retention-days: 7
+
+  # all e2e jobs passed, and together they ran every e2e test exactly once
+  test:
+    needs: [e2e-rest, e2e-golden]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Did every e2e job succeed?
+        env:
+          REST: ${{ needs.e2e-rest.result }}
+          GOLDEN: ${{ needs.e2e-golden.result }}
+        run: |
+          echo "e2e-rest: $REST, e2e-golden: $GOLDEN"
+          [ "$REST" = success ] && [ "$GOLDEN" = success ]
+      - uses: actions/checkout@v7
+        if: always()
+      - uses: actions/setup-go@v7
+        if: always()
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/download-artifact@v8
+        if: always()
+        with:
+          pattern: e2e-report-*
+          path: e2e-reports
+      - name: Did every e2e test run exactly once?
+        if: always()
+        run: go run ./cmd/e2epart check e2e-reports/*/e2e-report.json
 
   # the suites on the host build need no emulator, so they do not wait
   sil-host:
