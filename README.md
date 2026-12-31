@@ -81,7 +81,7 @@ P10 the D4v2, P11 the boost driver 0273).
 | `make test-c` | The fork's C unit tests (runtime under ASan+UBSan) and the C codec test against `protocol/vectors/frames.tsv`, on the pinned commit. |
 | `make test` | `go vet` and the Go unit tests: codec vectors, the lockstep session and the scenario driver against the fork's fake test firmware. |
 | `make e2e` | End-to-end scenarios against the real D3AA, 0461, D4K, D4S, D4v2 and 0273 firmware. |
-| `make e2e-golden`, `make e2e-rest` | The same in two groups: the tests whose names end in `Goldens` or `Compare`, and all others. CI runs the others in parts: `make e2e-rest PART=1/2`. |
+| `make e2e-golden`, `make e2e-rest` | The same in two groups: the tests whose names end in `Goldens` or `Compare`, and all others. CI runs both in parts, such as `make e2e-rest PART=1/2`. |
 | `make check-avr` | Build `TARGET` with avr-gcc from the fork's `trunk` branch (upstream) and from the lock commit, and compare the hex files byte for byte. |
 
 The build reads the fork only through `git archive` of the pinned commit:
@@ -671,11 +671,11 @@ built yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
   package list, build script, Python, compiler), else they build their own and show a
   warning. If the build fails, all of them fail, too.
 - `unit`: `make test`, `make test-c`. Does not wait.
-- `e2e-golden`: `make e2e-golden`. The name of an e2e test decides whether it runs here
-  (`E2E_GOLDEN` in the Makefile).
-- `e2e-rest`: all other e2e tests in two parts, `make e2e-rest PART=1/2` and `PART=2/2`. The parts
-  take turns through the tests in source order, so a new test or light needs no change here. For
-  more parts, change only the `part` list of the matrix.
+- `e2e-golden` and `e2e-rest`: the e2e tests in two groups. The name of a test decides its
+  group (`E2E_GOLDEN` in the Makefile). Each group runs in two parts, `make e2e-golden PART=1/2` and
+  so on. The parts take turns through the tests, ordered by the last word of their names
+  (`…Readings`, `…Measured`), because such tests take about as long for each light. So a new
+  test or light needs no change here. For more parts, change only the `part` list of the matrix.
 - `test`: fails unless the e2e jobs all succeeded and every e2e test ran in exactly one of
   them (`cmd/e2epart check` on the lists that they leave as artifacts).
 - `sil`: `asil check` for every entry of the matrix
