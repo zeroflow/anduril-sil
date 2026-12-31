@@ -6,8 +6,8 @@
 TARGET ?= hank/emisar-d3aa
 
 # The name of an e2e test decides its CI job: names that match run in the job
-# e2e-golden (make e2e-golden), all others in one of the parts of the job e2e-rest
-# (make e2e-rest PART=K/N; without PART all of them).
+# e2e-golden (make e2e-golden), all others in e2e-rest (make e2e-rest). Both run in parts,
+# PART=K/N; without PART, all of the group.
 E2E_GOLDEN = Goldens$$|Compare$$
 PART ?= 1/1
 E2E_REPORT ?= build/e2e-report.json
@@ -41,7 +41,7 @@ e2e:
 
 # the same in groups, split by E2E_GOLDEN and PART (cmd/e2epart); each writes E2E_REPORT
 e2e-golden:
-	go run ./cmd/e2epart run --golden '$(E2E_GOLDEN)' --group golden --report $(E2E_REPORT)
+	go run ./cmd/e2epart run --golden '$(E2E_GOLDEN)' --group golden:$(PART) --report $(E2E_REPORT)
 
 e2e-rest:
 	go run ./cmd/e2epart run --golden '$(E2E_GOLDEN)' --group rest:$(PART) --report $(E2E_REPORT)

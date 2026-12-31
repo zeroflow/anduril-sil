@@ -14,10 +14,11 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
 )
 
-// Group is a selection of the tests: "golden" (the names that match the pattern),
-// "rest" (all others) or "rest:K/N" (the K-th of N parts of the rest).
+// Group is a selection of the tests: "golden" (the names that match the pattern) or "rest" (all
+// others), or one part of these: "golden:K/N", "rest:K/N".
 type Group struct {
 	Golden bool
 	K, N   int
@@ -25,41 +26,51 @@ type Group struct {
 
 // ParseGroup reads a Group.
 func ParseGroup(s string) (Group, error) {
-	switch s {
-	case "golden":
-		return Group{Golden: true}, nil
-	case "rest":
-		return Group{K: 1, N: 1}, nil
+	name, part, parted := strings.Cut(s, ":")
+	g := Group{Golden: name == "golden", K: 1, N: 1}
+	ok := g.Golden || name == "rest"
+	if parted {
+		k, n, slash := strings.Cut(part, "/")
+		var err1, err2 error
+		g.K, err1 = strconv.Atoi(k)
+		g.N, err2 = strconv.Atoi(n)
+		ok = ok && slash && err1 == nil && err2 == nil && g.K >= 1 && g.K <= g.N
 	}
-	part, ok := strings.CutPrefix(s, "rest:")
-	k, n, ok2 := strings.Cut(part, "/")
-	kk, err1 := strconv.Atoi(k)
-	nn, err2 := strconv.Atoi(n)
-	if !ok || !ok2 || err1 != nil || err2 != nil || kk < 1 || kk > nn {
-		return Group{}, fmt.Errorf("group %q: want golden, rest or rest:K/N with 1 <= K <= N", s)
+	if !ok {
+		return Group{}, fmt.Errorf("group %q: want golden or rest, or a part of it such as rest:K/N with 1 <= K <= N", s)
 	}
-	return Group{K: kk, N: nn}, nil
+	return g, nil
 }
 
-// Select returns the tests of g, in the order of all. The parts of the rest take turns: the
-// tests of one light stand next to each other in the source, so each part gets a
-// share of every light, of a new one too.
+// Select returns the tests of g. The parts take turns through the tests, ordered by kind:
+// tests of one kind take about as long for each light, so every part gets
+// its share of the slow kinds, and of a new light.
 func (g Group) Select(all []string, golden *regexp.Regexp) []string {
-	var out []string
-	i := 0
+	var group, out []string
 	for _, name := range all {
-		if golden.MatchString(name) {
-			if g.Golden {
-				out = append(out, name)
-			}
-			continue
+		if golden.MatchString(name) == g.Golden {
+			group = append(group, name)
 		}
-		if !g.Golden && i%g.N == g.K-1 {
+	}
+	slices.SortStableFunc(group, func(a, b string) int { return strings.Compare(kind(a), kind(b)) })
+	for i, name := range group {
+		if i%g.N == g.K-1 {
 			out = append(out, name)
 		}
-		i++
 	}
 	return out
+}
+
+// kind is the last word of a test's name: TestD4KReadings and TestX4Readings are "Readings".
+func kind(name string) string {
+	upper := func(i int) bool { return unicode.IsUpper(rune(name[i])) }
+	for i := len(name) - 1; i > 0; i-- {
+		// a word starts after a small letter or digit, or before a small letter
+		if upper(i) && (!upper(i-1) || i+1 < len(name) && unicode.IsLower(rune(name[i+1]))) {
+			return name[i:]
+		}
+	}
+	return name
 }
 
 // Pattern is the -run argument that matches exactly names.

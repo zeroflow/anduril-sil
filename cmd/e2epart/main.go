@@ -43,7 +43,7 @@ func run(args []string) error {
 func runGroup(args []string) error {
 	fs := flag.NewFlagSet("run", flag.ContinueOnError)
 	golden := fs.String("golden", "", "names of the golden group")
-	name := fs.String("group", "", "golden, rest or rest:K/N")
+	name := fs.String("group", "", "golden, rest, golden:K/N or rest:K/N")
 	report := fs.String("report", "", "write the report here")
 	if err := fs.Parse(args); err != nil {
 		return err

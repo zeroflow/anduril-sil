@@ -36,14 +36,21 @@ func TestEveryTestInOneGroup(t *testing.T) {
 	for _, names := range [][]string{
 		{"golden", "rest"},
 		{"golden", "rest:1/2", "rest:2/2"},
-		{"golden", "rest:1/3", "rest:2/3", "rest:3/3"},
+		{"golden:1/2", "golden:2/2", "rest:1/3", "rest:2/3", "rest:3/3"},
 	} {
 		if wrong := Check(groups(t, names...)); len(wrong) > 0 {
 			t.Errorf("%v: %v", names, wrong)
 		}
 	}
-	if got := (Group{K: 2, N: 2}).Select(all, golden); !slices.Equal(got, []string{"TestB", "TestD", "TestGoldensToo"}) {
-		t.Errorf("rest:2/2 = %v", got)
+}
+
+// Slow kinds are spread, also when the source order would put them all in one part.
+func TestPartsShareTheKinds(t *testing.T) {
+	names := []string{"TestX4Measured", "TestX4Click", "TestD4KMeasured", "TestD4KClick", "TestD4KCompare", "TestEEPROM"}
+	for k, want := range [][]string{{"TestX4Click", "TestEEPROM", "TestD4KMeasured"}, {"TestD4KClick", "TestX4Measured"}} {
+		if got := (Group{K: k + 1, N: 2}).Select(names, golden); !slices.Equal(got, want) {
+			t.Errorf("part %d: %v, want %v", k+1, got, want)
+		}
 	}
 }
 
@@ -54,6 +61,8 @@ func TestCheckFindsLostAndDoubled(t *testing.T) {
 		want string
 	}{
 		{"a part is missing", groups(t, "golden", "rest:1/2"), "TestB ran in no group"},
+		{"a golden part is missing", groups(t, "golden:1/2", "rest"), "ran in no group"},
+		{"a golden part twice", groups(t, "golden:1/2", "golden:2/2", "golden:2/2", "rest"), "ran 2 times, in the groups golden:2/2, golden:2/2"},
 		{"parts of another count", groups(t, "golden", "rest:1/2", "rest:2/3"), "ran in no group"},
 		{"a part twice", groups(t, "golden", "rest:1/2", "rest:2/2", "rest:1/2"), "TestA ran 2 times"},
 		{"no reports", nil, "no reports"},
@@ -76,7 +85,7 @@ func TestCheckFindsLostAndDoubled(t *testing.T) {
 }
 
 func TestParseGroup(t *testing.T) {
-	for _, bad := range []string{"", "rest:", "rest:0/2", "rest:3/2", "rest:1", "1/2", "rest:a/b"} {
+	for _, bad := range []string{"", "rest:", "rest:0/2", "rest:3/2", "rest:1", "1/2", "golden:3/2", "gold", "other:1/2", "rest:a/b"} {
 		if _, err := ParseGroup(bad); err == nil {
 			t.Errorf("%q is accepted", bad)
 		}
