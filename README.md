@@ -81,7 +81,7 @@ P10 the D4v2, P11 the boost driver 0273).
 | `make test-c` | The fork's C unit tests (runtime under ASan+UBSan) and the C codec test against `protocol/vectors/frames.tsv`, on the pinned commit. |
 | `make test` | `go vet` and the Go unit tests: codec vectors, the lockstep session and the scenario driver against the fork's fake test firmware. |
 | `make e2e` | End-to-end scenarios against the real D3AA, 0461, D4K, D4S, D4v2 and 0273 firmware. |
-| `make e2e-golden`, `make e2e-rest` | The same in two parts, as CI runs them: the tests whose names end in `Goldens` or `Compare`, and all others. |
+| `make e2e-golden`, `make e2e-rest` | The same in two groups: the tests whose names end in `Goldens` or `Compare`, and all others. CI runs the others in parts: `make e2e-rest PART=1/2`. |
 | `make check-avr` | Build `TARGET` with avr-gcc from the fork's `trunk` branch (upstream) and from the lock commit, and compare the hex files byte for byte. |
 
 The build reads the fork only through `git archive` of the pinned commit:
@@ -665,15 +665,19 @@ built yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
 (`.github/actions/setup`).
 
 - `yasimavr`: builds the emulator once per run, or takes it from the cache, and
-  hands it to the other jobs as an artifact. `test`, `e2e-golden`, `compare` and the
+  hands it to the other jobs as an artifact. `e2e-rest`, `e2e-golden`, `compare` and the
   AVR entries of `sil` wait for it. They use it only if
   `backend/yasimavr/build.sh --key` gives the same name on their runner (lock, patches,
   package list, build script, Python, compiler), else they build their own and show a
   warning. If the build fails, all of them fail, too.
 - `unit`: `make test`, `make test-c`. Does not wait.
-- `test`: `make e2e-rest`.
-- `e2e-golden`: `make e2e-golden`. The name of an e2e test decides its job
-  (`E2E_GOLDEN` in the Makefile), so every test runs in exactly one of the two.
+- `e2e-golden`: `make e2e-golden`. The name of an e2e test decides whether it runs here
+  (`E2E_GOLDEN` in the Makefile).
+- `e2e-rest`: all other e2e tests in two parts, `make e2e-rest PART=1/2` and `PART=2/2`. The parts
+  take turns through the tests in source order, so a new test or light needs no change here. For
+  more parts, change only the `part` list of the matrix.
+- `test`: fails unless the e2e jobs all succeeded and every e2e test ran in exactly one of
+  them (`cmd/e2epart check` on the lists that they leave as artifacts).
 - `sil`: `asil check` for every entry of the matrix
   (`hank/emisar-d3aa` and `fireflies/lume-x1/attiny1616` on both backends,
   `hank/emisar-d4k-3ch`, `hank/emisar-d4s`, `hank/emisar-d4v2` and
