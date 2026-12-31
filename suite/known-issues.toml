@@ -30,3 +30,10 @@ scenario = "aux-chatter"
 invariant = "aux_chatter"
 reason = "open upstream bug: the voltage colour of the aux LEDs has no hysteresis and flickers with cell voltage jitter around a threshold"
 reference = "replay d4v2-aux-chatter-canary; fork branch fix-aux-voltage-hysteresis"
+
+[[issue]]
+target = "hank/noctigon-dm11/boost"
+scenario = "aux-chatter"
+invariant = "aux_chatter"
+reason = "open upstream bug: the voltage colour of the aux LEDs has no hysteresis and flickers with cell voltage jitter around a threshold"
+reference = "replay dm11b-aux-chatter-canary; fork branch fix-aux-voltage-hysteresis"

@@ -174,7 +174,12 @@ func TestDriverKindParameters(t *testing.T) {
 // ints is one ramp table of a light's anduril.h.
 func ints(t *testing.T, file, name string) (out []int) {
 	t.Helper()
-	for _, f := range levels(t, forkFile(t, file), name) {
+	return intsOf(t, forkFile(t, file), name)
+}
+
+func intsOf(t *testing.T, src, name string) (out []int) {
+	t.Helper()
+	for _, f := range levels(t, src, name) {
 		n, err := strconv.Atoi(f)
 		if err != nil {
 			t.Fatal(err)

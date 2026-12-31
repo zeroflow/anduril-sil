@@ -1,0 +1,5 @@
+--- a/hw/hank/noctigon-dm11/boost/anduril.h
++++ b/hw/hank/noctigon-dm11/boost/anduril.h
+@@ -31,1 +31,1 @@
+-#define MIN_THERM_STEPDOWN   50
++#define MIN_THERM_STEPDOWN   130

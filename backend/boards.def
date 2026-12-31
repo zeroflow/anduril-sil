@@ -14,7 +14,9 @@
 # says 0.25 V). No measurement of a real one was found.
 # The D4v2 (FET+1): drop and slope are the firmware's own correction
 # (VOLTAGE_OFFSET 17, VOLTAGE_SLOPE 1027) taken back, not measured on a light.
+# The 0273 (boost driver): wired like the D4K, with one dithered output.
 # target                 clock    switch vbat     divider slope pwm
 hank/emisar-d4k-3ch      8000000  A7     6        4.3     1046  main2=main2_dsm_lvl,led3=led3_dsm_lvl,led4=led4_dsm_lvl
 hank/emisar-d4s          8000000  B3     vcc-0.20 1       1024  -
 hank/emisar-d4v2         8000000  A2     vcc-0.17 1       1027  -
+hank/noctigon-dm11/boost 8000000  A7     6        4.3     1046  main=ch1_dsm_lvl

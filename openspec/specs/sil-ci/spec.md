@@ -64,8 +64,8 @@ run the e2e tests of that group. Every e2e test SHALL run in exactly one of
 
 A `sil` job SHALL run `asil check` once per entry of its matrix, which is
 `hank/emisar-d3aa` and `fireflies/lume-x1/attiny1616`, each on the host build
-and on the AVR image, and `hank/emisar-d4k-3ch`, `hank/emisar-d4s` and
-`hank/emisar-d4v2` in yasimavr. No other job SHALL
+and on the AVR image, and `hank/emisar-d4k-3ch`, `hank/emisar-d4s`,
+`hank/emisar-d4v2` and `hank/noctigon-dm11/boost` in yasimavr. No other job SHALL
 run a whole suite, apart from the comparison.
 An entry's failure SHALL leave the others running. The entries on the host build SHALL be a
 job of their own that does not wait for yasimavr.
@@ -105,6 +105,11 @@ job of their own that does not wait for yasimavr.
 - **WHEN** the workflow runs
 - **THEN** the `sil` job has one entry for `hank/emisar-d4v2`, with its own artifact and job summary
 
+#### Scenario: 0273 entry
+
+- **WHEN** the workflow runs
+- **THEN** the `sil` job has one entry for `hank/noctigon-dm11/boost`, with its own artifact and job summary
+
 ### Requirement: Artifacts and job summary
 
 Each suite matrix entry SHALL upload its output directory as an artifact
@@ -120,7 +125,8 @@ suite's `summary.md` to the job summary.
 
 The workflow SHALL run `asil compare` for `fireflies/lume-x1/attiny1616`, for
 `hank/emisar-d3aa`, for `hank/emisar-d4k-3ch`,
-for `hank/emisar-d4s` and for `hank/emisar-d4v2`, each as its own entry. A
+for `hank/emisar-d4s`, for `hank/emisar-d4v2` and for
+`hank/noctigon-dm11/boost`, each as its own entry. A
 difference beyond the tolerances SHALL fail the workflow. The job SHALL
 upload the report and append its summary to the job summary, also on
 failure.
@@ -149,6 +155,11 @@ failure.
 
 - **WHEN** a commit makes the two emulators of the D4v2 differ beyond the tolerance
 - **THEN** the D4v2 entry fails, and the other entries still run
+
+#### Scenario: Emulators drift apart on the 0273
+
+- **WHEN** a commit makes the two emulators of the 0273 differ beyond the tolerance
+- **THEN** its entry fails, and the other entries still run
 
 ### Requirement: One yasimavr build per run
 

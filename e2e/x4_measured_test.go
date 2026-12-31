@@ -117,6 +117,12 @@ func TestX4TurboMeasured(t *testing.T) {
 // functions of the seconds since the bench reached turbo.
 func turboBench(t *testing.T, target, name string) func(ch string, s float64) float64 {
 	t.Helper()
+	return levelBench(t, target, name, 150, 0)
+}
+
+// levelBench is turboBench for the first time after from (us) that level is reached.
+func levelBench(t *testing.T, target, name string, level float64, from int64) func(ch string, s float64) float64 {
+	t.Helper()
 	root := fwtest.RepoRoot(t)
 	sc, err := scenario.Load(filepath.Join(root, "docs/hardware-checks", name))
 	if err != nil {
@@ -137,11 +143,11 @@ func turboBench(t *testing.T, target, name string) func(ch string, s float64) fl
 		t.Fatal(err)
 	}
 	for _, l := range ev {
-		if l.Ch == "dbg.level" && l.V == 150 {
+		if l.Ch == "dbg.level" && l.V == level && l.T >= from {
 			return func(ch string, s float64) float64 { return at(ev, ch, l.T+int64(s*1e6), math.NaN()) }
 		}
 	}
-	t.Fatal("the bench never reached level 150")
+	t.Fatalf("the bench never reached level %g", level)
 	return nil
 }
 

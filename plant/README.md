@@ -46,6 +46,8 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | `[clamp] pin = { ch, bit, level }` | | optional: the pin that forces the LED output to zero at `level` (D3AA IN- NFET); without it the power-off invariant is `not_applicable` |
 
 The commanded LED current of `dac-ranges` is `code / 2^bits * vref * scale / rsense`.
+On the boost driver 0273 a PWM is the DAC: `data_ch` is its dithered level, and its fixed
+period stands in for the reference.
 
 With `linear-pwm` the battery gives the current that the LEDs carry, and the
 voltage between cell and LEDs becomes heat in the driver. When the cell under
@@ -78,4 +80,4 @@ in `flux_lm`.
 
 `samsung-50s` (21700) is the default cell of the X4 Stellar, which also
 takes the `sony-vtc6` (18650); the Emisar D4K has the same default and takes both. For the Emisar D4S it stands in for a 26650
-of about the same capacity (estimate). The `sony-vtc6` is the default of the Emisar D4v2. Neither fits the D3AA.
+of about the same capacity (estimate). The `sony-vtc6` is the default of the Emisar D4v2 and the 0273. Neither fits the D3AA.
