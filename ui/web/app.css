@@ -92,7 +92,8 @@ input {
 .cell output { white-space: nowrap; font-size: 15px; line-height: 28px; }
 .cell .big { font-size: 22px; }
 .cell-time { width: 138px; }
-.cell-actual, .cell-skip { width: 82px; }
+.cell-actual { width: 116px; }
+#ui { color: var(--text); }
 .cell-backend { width: 100px; }
 .cell-firmware { width: 170px; }
 .cell-link { width: 132px; border-right: 0; border-left: 1px solid var(--edge); }
@@ -129,7 +130,7 @@ dialog p { margin: 10px 0 16px; line-height: 1.45; }
 #section .axis { fill: none; stroke: #6b737c; stroke-width: 1; stroke-dasharray: 14 3 3 3; }
 #section .hit { fill: transparent; cursor: pointer; }
 .stale #section .val, .stale #section .sub { fill: #5d656d; }
-.stale #simtime, .stale #skipped, .stale #clicks li { color: #5d656d; }
+.stale #simtime, .stale #clicks li { color: #5d656d; }
 
 /* scope */
 .bar { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; padding: 7px 8px; }
@@ -195,7 +196,11 @@ button.chip[aria-pressed="false"] { background: transparent; }
 .field { display: inline-flex; align-items: center; gap: 5px; }
 #cell-type { flex: 1; min-width: 0; }
 .group-cell input { width: 46px; padding: 0 6px; }
-.group-room { width: 164px; }
+.group-room { width: 170px; }
+#sensor { margin-top: 7px; }
+#sensor output { text-transform: none; color: var(--text); font-family: var(--plain); }
+#sensor button { height: 28px; padding: 0 9px; }
+.label + .keys { vertical-align: top; }
 
 @media (max-width: 1500px) {
   .cell { padding: 0 9px; }
@@ -205,7 +210,7 @@ button.chip[aria-pressed="false"] { background: transparent; }
   .group-cell { width: 336px; }
   .ref { margin-left: 0; }
   #ref-pick { width: 190px; }
-  .group-room { width: 152px; padding-right: 8px !important; }
+  .group-room { width: 166px; padding-right: 8px !important; }
   .group-room input { width: 54px; }
   .cell-link { width: 104px; }
   

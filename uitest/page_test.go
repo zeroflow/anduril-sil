@@ -260,6 +260,28 @@ func TestChangeLightFails(t *testing.T) {
 	p.clean()
 }
 
+func TestSimpleUIAndPace(t *testing.T) {
+	b, p := open(t)
+	p.wait(`document.querySelector("#ui").textContent === ", advanced UI" && document.querySelector("#sequences button:nth-child(8)").textContent === "2Hturbo, held"`)
+	b.set(func() { b.ui, b.speed, b.rate = "simple", 20, 14.2 })
+	p.wait(`document.querySelector("#ui").textContent === ", simple UI" && document.querySelector("#seq-note").textContent.includes("no turbo") && !document.querySelector("#sequences").textContent.includes("turbo")`)
+	p.wait(`document.querySelector("#actual").textContent === "x14.2 of x20"`)
+	b.set(func() { b.ui = nil })
+	p.wait(`document.querySelector("#ui").textContent === ""`)
+	p.clean()
+}
+
+func TestSensorError(t *testing.T) {
+	b, p := open(t)
+	p.wait(`document.querySelector("#sensor-ideal").getAttribute("aria-pressed") === "true" && document.querySelector("#sensor-now").textContent === "0.0 \u00b0C"`)
+	p.click("#sensor-real")
+	p.wait(`document.querySelector("#sensor-real").getAttribute("aria-pressed") === "true" && document.querySelector("#sensor-now").textContent === "\u22128.1 \u00b0C"`)
+	if got, want := b.posted(), []string{`set {"values":[["sensor_offset",-8.1]]}`}; !reflect.DeepEqual(got, want) {
+		t.Errorf("posts = %v, want %v", got, want)
+	}
+	p.clean()
+}
+
 func TestUnknownValuesAreDashes(t *testing.T) {
 	b := startBench(t)
 	b.nulls = true

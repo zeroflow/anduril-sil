@@ -44,6 +44,10 @@ type bench struct {
 	nulls   bool
 
 	target   string
+	ui       any
+	speed    float64
+	rate     float64
+	offset   float64
 	switchTo map[string]any // switching
 	switchEr map[string]any // switch_error
 }
@@ -52,7 +56,7 @@ var columns = []string{"t", "lumens", "head_c", "driver_c", "cell_v", "cell_a", 
 
 func startBench(t *testing.T) *bench {
 	t.Helper()
-	b := &bench{t: t, session: "s1", now: 4_000_000, closed: true, target: "hank/emisar-d1v2/nofet", cell: "sony-vtc6", soc: 0.9, peak: 1600, conns: map[*websocket.Conn]bool{}}
+	b := &bench{t: t, session: "s1", now: 4_000_000, closed: true, target: "hank/emisar-d1v2/nofet", ui: "advanced", speed: 1, rate: 1, cell: "sony-vtc6", soc: 0.9, peak: 1600, conns: map[*websocket.Conn]bool{}}
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(ui.FS()))
 	mux.HandleFunc("GET /ws", b.stream)
@@ -95,12 +99,12 @@ func (b *bench) state() map[string]any {
 	r := b.row(b.now)
 	st := map[string]any{
 		"session": b.session, "instance": "t", "target": b.target, "switching": b.switchTo, "switch_error": b.switchEr, "backend": "host", "commit": "",
-		"t": b.now, "phase": "ready", "mode": "realtime", "paused": false, "speed": 1, "rate": 1.0, "lag_us": 0, "skipped_us": 0,
+		"t": b.now, "phase": "ready", "mode": "realtime", "paused": false, "speed": b.speed, "rate": b.rate, "lag_us": 0, "behind_us": 0,
 		"boots": 1, "last_end": nil, "tailcap": "closed",
 		"button":   map[string]any{"down": b.down, "since_t": 0},
-		"firmware": map[string]any{"state": "steady_state", "level": r[7], "volts_v": nil, "temp_c": nil, "sleep": 0},
+		"firmware": map[string]any{"state": "steady_state", "level": r[7], "volts_v": nil, "temp_c": nil, "sleep": 0, "ui": b.ui},
 		"light":    map[string]any{"lumens": r[1], "lumens_peak": b.peak, "i_led_a": r[6], "i_led_cmd_a": r[6], "channels": map[string]any{}},
-		"heat":     map[string]any{"head_c": r[2], "driver_c": r[3], "sensor_c": r[3], "ambient_c": 23},
+		"heat":     map[string]any{"head_c": r[2], "driver_c": r[3], "sensor_c": r[3], "ambient_c": 23, "sensor_offset_c": b.offset},
 		"cell":     map[string]any{"id": b.cell, "soc": b.soc, "volts_v": r[4], "i_a": r[5]},
 		"aux":      map[string]any{"r": "off", "g": "high", "b": "off", "pwm": nil}, "aux1": nil,
 		"clicks": []any{map[string]any{"n": 1, "seq": "3C", "t": 1_500_000, "end_t": 1_900_000, "open": false, "powered": true}},
@@ -243,7 +247,8 @@ func (b *bench) catalog(w http.ResponseWriter, _ *http.Request) {
 	}
 	answer(w, 200, map[string]any{
 		"light": map[string]any{"id": id, "name": name, "target": b.target,
-			"led": map[string]any{"model": "luminus-sft40-6500k", "count": 1}, "channels": []any{}, "aux": map[string]any{"place": "button"}, "aux1": nil},
+			"led": map[string]any{"model": "luminus-sft40-6500k", "count": 1}, "channels": []any{}, "aux": map[string]any{"place": "button"}, "aux1": nil,
+			"fresh_ui": "simple", "measured": map[string]any{"sensor_offset_c": -8.1, "source": "docs/hardware-checks/d1v2.md"}},
 		"cells": []any{map[string]any{"id": "sony-vtc6", "form_factor": "18650", "capacity_ah": 3.0, "full_v": 4.2, "default": true}, map[string]any{"id": "other-18650", "form_factor": "18650", "capacity_ah": 2.0, "full_v": 4.2, "default": false}},
 		"lights": []any{map[string]any{"id": "emisar-d1v2-nofet", "name": "Emisar D1 (linear)", "target": "hank/emisar-d1v2/nofet", "running": []any{map[string]any{"instance": "t", "url": b.url()}}, "command": ""},
 			map[string]any{"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "target": "hank/emisar-d4v2", "running": []any{}, "command": "asil up NAME --target hank/emisar-d4v2 --web"}},
@@ -280,6 +285,7 @@ func (b *bench) post(w http.ResponseWriter, r *http.Request) {
 		Battery string   `json:"battery"`
 		Soc     *float64 `json:"soc"`
 		Closed  bool     `json:"closed"`
+		Values  [][]any  `json:"values"`
 	}
 	_ = json.Unmarshal(raw, &body)
 	switch op {
@@ -290,6 +296,10 @@ func (b *bench) post(w http.ResponseWriter, r *http.Request) {
 	case "tailcap":
 		b.closed = body.Closed
 	case "set":
+		if body.Values[0][0] == "sensor_offset" {
+			b.offset = body.Values[0][1].(float64)
+			break
+		}
 		answer(w, 400, map[string]any{"error": map[string]any{"code": "value_out_of_range", "message": "ambient is out of range"}})
 		return
 	}

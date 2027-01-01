@@ -18,9 +18,8 @@
     <span class="keys"><button id="sim-run" type="button" disabled>RUN</button><button id="sim-stop" type="button" disabled>STOP</button></span></div>
   <div class="cell"><span class="label">Speed</span><span class="keys" id="speeds"></span></div>
   <div class="cell cell-actual"><span class="label">Reached</span><output id="actual">--</output></div>
-  <div class="cell cell-skip"><span class="label">Skipped</span><output id="skipped">--</output></div>
   <div class="cell cell-backend"><span class="label">Emulator</span><output id="backend">--</output></div>
-  <div class="cell cell-firmware"><span class="label">Firmware</span><output id="firmware">&ndash;</output></div>
+  <div class="cell cell-firmware"><span class="label">Firmware<span id="ui"></span></span><output id="firmware">&ndash;</output></div>
   <div id="message" role="status" aria-live="polite"></div>
   <div class="cell cell-link"><span class="label">Link</span><output id="link">CONNECTING</output></div>
 </header>
@@ -54,7 +53,7 @@
     <button id="press" type="button" disabled><span>PRESS</span><small>hold: mouse or space bar</small></button>
   </section>
   <section class="group-seq">
-    <span class="label">Sequences <span class="note">meaning when the light is off</span></span>
+    <span class="label">Sequences <span class="note" id="seq-note">meaning when the light is off</span></span>
     <div id="sequences"></div>
   </section>
   <section class="group-clicks">
@@ -76,6 +75,10 @@
     <div class="fields">
       <span class="field"><input id="ambient" type="text" inputmode="decimal" autocomplete="off" aria-label="Ambient temperature in degrees Celsius" disabled><span class="unit">&deg;C</span></span>
       <button id="ambient-set" type="button" disabled>SET</button>
+    </div>
+    <div id="sensor" hidden>
+      <span class="label">Sensor error <output id="sensor-now">&ndash;</output></span>
+      <span class="keys"><button id="sensor-ideal" type="button">IDEAL</button><button id="sensor-real" type="button">MEASURED</button></span>
     </div>
   </section>
 </footer>

@@ -14,10 +14,11 @@ const params = new URLSearchParams(location.search);
 const demo = params.has("demo");
 const source = demo ? new Demo(params) : new Client();
 
-// Sequences with what they do from off in the advanced UI (docs/anduril-manual.md of Anduril).
+// Sequences with what they do from off in the advanced UI and, where it differs, in the simple one
+// (docs/anduril-manual.md of Anduril).
 const SEQUENCES = [
-  ["1C", "on, off"], ["2C", "ceiling"], ["3C", "battery check"], ["4C", "lockout"], ["5C", "momentary"], ["7C", "aux pattern"],
-  ["1H", "moon, ramp up"], ["2H", "turbo while held"], ["7H", "aux colour"], ["10C", "simple UI"], ["10H", "UI settings"], ["15C", "version"],
+  ["1C", "on, off"], ["2C", "ceiling"], ["3C", "battery check"], ["4C", "lockout"], ["5C", "momentary", ""], ["7C", "aux pattern", ""],
+  ["1H", "moon, ramp up"], ["2H", "turbo, held", "ceiling, held"], ["7H", "aux colour", ""], ["10C", "simple UI", ""], ["10H", "UI settings", "advanced UI"], ["15C", "version"],
 ];
 const SPEEDS = [1, 5, 20];
 const TIMING = { press_ms: 60, gap_ms: 120, hold_ms: 800 };
@@ -267,10 +268,12 @@ function paint() {
   for (const el of $("speeds").children) {
     pressed(el, live && Number(el.dataset.speed) === st.speed);
   }
-  text("actual", live && known(st.rate) ? "x" + fixed(st.rate, st.rate < 10 ? 2 : 1) : DASH);
-  text("skipped", known(st.skipped_us) ? fixed(st.skipped_us / 1e6, 1) + " s" : DASH);
-  $("skipped").classList.toggle("bad", st.skipped_us > 0);
+  const slower = live && !st.paused && known(st.rate) && st.rate < st.speed * 0.95;
+  text("actual", live && known(st.rate) ? "x" + fixed(st.rate, st.rate < 10 ? 2 : 1) + (slower ? " of x" + st.speed : "") : DASH);
+  $("actual").title = slower ? "The emulator is slower than the speed asked for. No sim time is left out." : "";
   text("backend", demo ? "none" : st.backend || DASH);
+  paintUI(st.firmware ? st.firmware.ui : null);
+  paintSensor(live, st.heat);
   text("firmware", live ? firmwareText(st) : DASH);
   const down = live && st.button && st.button.down;
   pressed($("press"), down);
@@ -281,6 +284,37 @@ function paint() {
   follow(st);
   section.show({ state: st, catalog, stale: !live });
 }
+
+// paintUI names the UI that is on, and what the sequence keys mean in it.
+function paintUI(ui) {
+  text("ui", ui ? ", " + ui + " UI" : "");
+  const simple = ui === "simple";
+  text("seq-note", simple ? "simple UI: no turbo. 10H from off changes to the advanced UI." : "meaning when the light is off");
+  SEQUENCES.forEach(([, advanced, other], i) => {
+    const small = $("sequences").children[i].querySelector("small");
+    const s = simple && other !== undefined ? other || "advanced only" : advanced;
+    if (small.textContent !== s) {
+      small.textContent = s;
+    }
+  });
+}
+
+// paintSensor offers the sensor error of the one light that was measured, if there is one.
+function paintSensor(live, heat) {
+  const m = catalog && catalog.light && catalog.light.measured;
+  $("sensor").hidden = !m || !heat || !known(heat.sensor_offset_c);
+  if ($("sensor").hidden) {
+    return;
+  }
+  const now = heat.sensor_offset_c;
+  text("sensor-now", live ? signed(now) : DASH);
+  $("sensor-real").title = "The sensor of the measured light reads " + signed(m.sensor_offset_c) + " (" + m.source + "). Take this to compare with a REF trace.";
+  for (const [id, v] of [["sensor-ideal", 0], ["sensor-real", m.sensor_offset_c]]) {
+    $(id).disabled = !live;
+    pressed($(id), live && now === v);
+  }
+}
+const signed = (v) => (v > 0 ? "+" : v < 0 ? "\u2212" : "") + fixed(Math.abs(v), 1) + " \u00b0C";
 
 const lightName = (target) => {
   const l = catalog && catalog.lights.find((o) => o.target === target);
@@ -551,6 +585,9 @@ function setAmbient() {
     run("set", { body: { values: [["ambient", v]] } });
   }
 }
+const setSensor = (v) => run("set", { body: { values: [["sensor_offset", v]] } });
+click("sensor-ideal", () => setSensor(0));
+click("sensor-real", () => setSensor(catalog.light.measured.sensor_offset_c));
 click("swap", swap);
 click("ambient-set", setAmbient);
 $("ambient").addEventListener("keydown", (ev) => ev.key === "Enter" && setAmbient());
