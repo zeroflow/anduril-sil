@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+
+	"github.com/zeroflow/anduril-sil/internal/clock"
 )
 
 func chromePath(t *testing.T) string {
@@ -57,6 +59,11 @@ type cdpReply struct {
 	Params json.RawMessage `json:"params"`
 }
 
+// The tests watch a real browser, so their clock is the real one.
+var clk = clock.NewReal()
+
+func pause(d time.Duration) { _ = clk.Sleep(context.Background(), d) }
+
 // openPage starts a Chrome of its own, opens url in it and ends it with the test.
 func openPage(t *testing.T, url string) *page {
 	t.Helper()
@@ -72,7 +79,7 @@ func openPage(t *testing.T, url string) *page {
 	if err := cmd.Start(); err != nil {
 		t.Fatal(err)
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	ctx, cancel := clock.WithTimeout(context.Background(), clk, 60*time.Second)
 	p := &page{t: t, ctx: ctx, pending: map[int]chan cdpReply{}}
 	t.Cleanup(func() {
 		if p.ws != nil {
@@ -243,11 +250,11 @@ next:
 
 func eventually(t *testing.T, what string, ok func() bool) {
 	t.Helper()
-	for end := time.Now().Add(12 * time.Second); ; time.Sleep(30 * time.Millisecond) {
+	for end := clk.Now() + 12*time.Second; ; pause(30 * time.Millisecond) {
 		if ok() {
 			return
 		}
-		if time.Now().After(end) {
+		if clk.Now() > end {
 			t.Fatalf("timeout: %s", what)
 		}
 	}

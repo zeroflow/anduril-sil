@@ -33,6 +33,8 @@ export class Demo {
     this.idle = params.has("idle");
     this.ambient = 23;
     this.speed = 1;
+    this.offset = 0;
+    this.ui = "advanced"; // the demo has no EEPROM, and no simple UI
     this.runs = 0;
     this.switching = null;
     this.start(LIGHTS[id] ? id : "emisar-d1v2-nofet");
@@ -244,7 +246,7 @@ export class Demo {
       }
     } else if (level) {
       // A regulation of sorts: above 45 C the limit falls, below it recovers.
-      const err = h.sensor - 45;
+      const err = h.sensor + this.offset - 45;
       f.limit = Math.max(55, Math.min(150, (f.limit || 150) - (err > 0 ? err * 0.35 : err * 0.03) * DT * 3));
       level = Math.min(level, Math.round(f.limit));
     } else {
@@ -298,11 +300,11 @@ export class Demo {
     return {
       session: "demo-" + this.id + "-" + this.runs, instance: "demo", target: this.l.target, backend: "", commit: "",
       t: us(this.t), phase: this.closed ? "ready" : "off", mode: "realtime", paused: this.paused, speed: this.speed,
-      rate: this.paused ? 0 : this.speed, lag_us: 0, skipped_us: 0, switching: this.switching, switch_error: null, boots: this.boots, last_end: null,
+      rate: this.paused ? 0 : this.speed, lag_us: 0, behind_us: 0, switching: this.switching, switch_error: null, boots: this.boots, last_end: null,
       tailcap: this.closed ? "closed" : "open", button: { down: this.pressed === true, since_t: us(this.since) },
-      firmware: this.closed ? { state: f.mode + "_state", level: n.level, volts_v: null, temp_c: null, sleep: 0 } : { state: null, level: null, volts_v: null, temp_c: null, sleep: null },
+      firmware: this.closed ? { state: f.mode + "_state", level: n.level, volts_v: null, temp_c: null, sleep: 0, ui: this.ui } : { state: null, level: null, volts_v: null, temp_c: null, sleep: null, ui: this.ui },
       light: { lumens: n.lm, lumens_peak: this.peak || null, i_led_a: n.i, i_led_cmd_a: n.want, channels: {} },
-      heat: { head_c: this.heat.head, driver_c: this.heat.driver, sensor_c: this.heat.sensor, ambient_c: this.ambient },
+      heat: { head_c: this.heat.head, driver_c: this.heat.driver, sensor_c: this.heat.sensor + this.offset, sensor_offset_c: this.offset, ambient_c: this.ambient },
       cell: { id: this.cell.id, soc: this.cell.soc, volts_v: n.volts, i_a: n.i + 0.00002 },
       aux: this.l.aux ? rgb : null, aux1: this.closed ? (f.mode === "steady" ? "high" : "low") : "off",
       clicks: this.clicks.map(({ count, ...c }) => c), marks: this.marks.slice(-20),
@@ -352,6 +354,8 @@ export class Demo {
               throw new ApiError("value_out_of_range", "ambient must be between -40 and 60.");
             }
             this.ambient = v;
+          } else if (ch === "sensor_offset") {
+            this.offset = v;
           }
         }
         return reply();
@@ -397,6 +401,7 @@ export class Demo {
       light: {
         id: this.id, name: l.name, target: l.target, led: { model: l.led, count: l.n }, channels: [],
         aux: l.aux ? { place: l.aux } : null, aux1: { place: "button" },
+        fresh_ui: "advanced", measured: this.id === "emisar-d1v2-nofet" ? { sensor_offset_c: -8.1, source: "docs/hardware-checks/d1v2.md" } : null,
       },
       cells: l.cells.map((id, i) => ({ id, form_factor: CELLS[id].form_factor, capacity_ah: CELLS[id].capacity_ah, full_v: CELLS[id].full_v, default: i === 0 })),
       lights: Object.entries(LIGHTS).map(([id, o]) => ({ id, name: o.name, target: o.target, running: [{ instance: "demo", url: "?demo=" + id }], command: "" })),

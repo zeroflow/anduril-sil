@@ -27,7 +27,7 @@ func open(t *testing.T) (*bench, *page) {
 func wantEdges(t *testing.T, b *bench, want ...bool) {
 	t.Helper()
 	eventually(t, "the edges at the bench", func() bool { return len(b.sent()) >= len(want) })
-	time.Sleep(100 * time.Millisecond) // nothing more may come
+	pause(100 * time.Millisecond) // nothing more may come
 	if got := b.sent(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("edges = %v, want %v", got, want)
 	}
@@ -226,16 +226,16 @@ func TestChangeLight(t *testing.T) {
 			t.Errorf("an announced restart is called an error: %q", s)
 		}
 	}
-	time.Sleep(3 * time.Second) // longer than the growing pauses take to grow
+	pause(3 * time.Second) // longer than the growing pauses take to grow
 	b.set(func() {
 		b.session, b.now, b.target, b.switchTo = "s2", 2_500_000, "hank/emisar-d4v2", nil
 	})
 	b.drop(false)
-	back := time.Now()
+	back := clk.Now()
 	for _, q := range []*page{p, other} {
 		q.wait(live + ` && asil.state.session === "s2" && asil.catalog.light.id === "emisar-d4v2" && document.querySelector("#light").value === "hank/emisar-d4v2" && document.querySelector("#notice").hidden`)
 	}
-	if d := time.Since(back); d > 1500*time.Millisecond {
+	if d := clk.Now() - back; d > 1500*time.Millisecond {
 		t.Errorf("found again after %v", d)
 	}
 	if p.eval(`asil.scope.ring.head.includes(999) || asil.scope.ref !== null || document.querySelector("#ref-pick").value !== ""`) == true {
@@ -257,6 +257,28 @@ func TestChangeLightFails(t *testing.T) {
 	p.wait(`document.querySelector("#notice").textContent.includes("Changing to Emisar D4v2 (FET+1) failed: make ended with status 2") && document.querySelector("#light").value === "hank/emisar-d1v2/nofet" && !document.querySelector("#light").disabled`)
 	p.click("#notice-ok")
 	p.wait(`document.querySelector("#notice").hidden`)
+	p.clean()
+}
+
+func TestSimpleUIAndPace(t *testing.T) {
+	b, p := open(t)
+	p.wait(`document.querySelector("#ui").textContent === ", advanced UI" && document.querySelector("#sequences button:nth-child(8)").textContent === "2Hturbo, held"`)
+	b.set(func() { b.ui, b.speed, b.rate = "simple", 20, 14.2 })
+	p.wait(`document.querySelector("#ui").textContent === ", simple UI" && document.querySelector("#seq-note").textContent.includes("no turbo") && !document.querySelector("#sequences").textContent.includes("turbo")`)
+	p.wait(`document.querySelector("#actual").textContent === "x14.2 of x20"`)
+	b.set(func() { b.ui = nil })
+	p.wait(`document.querySelector("#ui").textContent === ""`)
+	p.clean()
+}
+
+func TestSensorError(t *testing.T) {
+	b, p := open(t)
+	p.wait(`document.querySelector("#sensor-ideal").getAttribute("aria-pressed") === "true" && document.querySelector("#sensor-now").textContent === "0.0 \u00b0C"`)
+	p.click("#sensor-real")
+	p.wait(`document.querySelector("#sensor-real").getAttribute("aria-pressed") === "true" && document.querySelector("#sensor-now").textContent === "\u22128.1 \u00b0C"`)
+	if got, want := b.posted(), []string{`set {"values":[["sensor_offset",-8.1]]}`}; !reflect.DeepEqual(got, want) {
+		t.Errorf("posts = %v, want %v", got, want)
+	}
 	p.clean()
 }
 
