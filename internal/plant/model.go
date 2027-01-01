@@ -14,6 +14,7 @@
 package plant
 
 import (
+	"maps"
 	"math"
 	"slices"
 )
@@ -220,7 +221,7 @@ func (s *SimpleUI) Active(eeprom []byte) bool {
 	return eeprom[s.EEPROM] != 0
 }
 
-// Outputs are the output channels that decide the LED current, each once.
+// Outputs are the output channels that decide the LED current, each once, always in the same order.
 func (l *Light) Outputs() []string {
 	var chs []string
 	add := func(ch string) {
@@ -230,8 +231,8 @@ func (l *Light) Outputs() []string {
 	}
 	add(l.DAC.DataCh)
 	add(l.DAC.VrefCh)
-	for _, p := range l.Enable {
-		add(p.Ch)
+	for _, k := range slices.Sorted(maps.Keys(l.Enable)) {
+		add(l.Enable[k].Ch)
 	}
 	for _, r := range l.Ranges {
 		if r.When != nil {
