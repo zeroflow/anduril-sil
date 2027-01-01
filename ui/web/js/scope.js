@@ -297,22 +297,22 @@ export class Scope {
     cv.addEventListener("pointerdown", (ev) => {
       const [x, y] = place(ev);
       const g = this.g;
-      if (!g || ev.button !== 0) {
+      if (!g || ev.button !== 0 || drag) { // a second finger does not take over
         return;
       }
       if (x < g.x0) {
         const near = Object.keys(this.ch).filter((n) => this.ch[n].on).map((n) => [Math.abs(this.markY(n) - y), n]).sort((a, b) => a[0] - b[0])[0];
-        if (near && near[0] < 14) {
-          drag = { kind: "mark", name: near[1], y, pos: this.scale(near[1]).pos };
+        if (near && near[0] < (ev.pointerType === "touch" ? 24 : 14)) {
+          drag = { id: ev.pointerId, kind: "mark", name: near[1], y, pos: this.scale(near[1]).pos };
         }
       } else if (this.cursors.on) {
         const f = (x - g.x0) / g.w;
         const i = Math.abs(this.cursors.x[0] - f) <= Math.abs(this.cursors.x[1] - f) ? 0 : 1;
         this.cursors.active = i;
         this.cursors.x[i] = Math.max(0, Math.min(1, f));
-        drag = { kind: "cursor", i };
+        drag = { id: ev.pointerId, kind: "cursor", i };
       } else if (!this.running) {
-        drag = { kind: "pan", x, end: this.end };
+        drag = { id: ev.pointerId, kind: "pan", x, end: this.end };
       }
       if (drag) {
         cv.setPointerCapture(ev.pointerId);
@@ -326,7 +326,7 @@ export class Scope {
         return;
       }
       cv.style.cursor = x < g.x0 ? "ns-resize" : this.cursors.on ? "ew-resize" : this.running ? "default" : "grab";
-      if (!drag) {
+      if (!drag || drag.id !== ev.pointerId) {
         return;
       }
       if (drag.kind === "mark") {
@@ -340,7 +340,11 @@ export class Scope {
       }
       this.touch();
     });
-    const drop = () => (drag = null);
+    const drop = (ev) => {
+      if (drag && drag.id === ev.pointerId) {
+        drag = null;
+      }
+    };
     cv.addEventListener("pointerup", drop);
     cv.addEventListener("pointercancel", drop);
     cv.addEventListener("keydown", (ev) => {
@@ -636,14 +640,16 @@ export class Scope {
       c.fillText(name.slice(2), x0 - 19, y + 4);
       c.fillStyle = this.colour[name];
       c.font = "12px " + NARROW;
-      c.fillText(ch.unit === "V" ? s.ref.toFixed(1) + " V" : s.ref + " " + ch.unit, x0 + 5, y - 4);
+      c.fillText(ch.unit === "V" ? s.ref.toFixed(1) + " V" : s.ref + " " + ch.unit, x0 + 5, y - 15 < y0 ? y + 13 : y - 4);
     }
     // Decades of the light at the right edge.
     if (this.ch.ch1.on && this.ch.ch1.log) {
       c.fillStyle = this.colour.ch1;
       c.font = "12px " + NARROW;
       c.textAlign = "right";
-      for (let e = 2; e >= -3; e--) {
+      // Where a decade is low, as on a phone, every second one is enough.
+      const step = this.toY("ch1", 1) - this.toY("ch1", 10) < 26 ? 2 : 1;
+      for (let e = 2; e >= -3; e -= step) {
         const y = this.toY("ch1", 10 ** e);
         if (y > y0 + 2 && y < y0 + h - 4) {
           const txt = e >= 0 ? 10 ** e + " %" : (10 ** e).toFixed(-e) + " %";

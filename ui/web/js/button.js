@@ -31,6 +31,11 @@ export class PressButton {
         this.free("space");
       }
     });
+    // The pressed element itself may be gone: the drawing is built anew when the window changes its size. Its
+    // pointer then comes up somewhere else.
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      document.addEventListener(type, (ev) => this.free("p" + ev.pointerId));
+    }
     window.addEventListener("blur", () => this.freeAll());
     window.addEventListener("pagehide", () => this.freeAll());
     document.addEventListener("visibilitychange", () => document.hidden && this.freeAll());
@@ -49,6 +54,8 @@ export class PressButton {
     for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
       el.addEventListener(type, (ev) => this.free("p" + ev.pointerId));
     }
+    // Without this a long press selects text or opens the magnifier on some phones. Pointer events come anyway.
+    el.addEventListener("touchstart", (ev) => ev.cancelable && ev.preventDefault(), { passive: false });
     el.addEventListener("contextmenu", (ev) => ev.preventDefault());
   }
 

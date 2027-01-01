@@ -176,8 +176,18 @@ function option(value, text) {
   return o;
 }
 
+// On a narrow screen the list leaves out the maker, the first word: there is no room for it.
+const narrow = matchMedia("(max-width: 1239.98px) and (orientation: portrait)");
+narrow.addEventListener("change", () => {
+  for (const o of catalog ? $("light").options : []) {
+    const l = catalog.lights.find((c) => c.target === o.value);
+    o.textContent = l ? shortName(l.name) : o.value;
+  }
+});
+const shortName = (name) => (narrow.matches ? name.replace(/^\S+ (?=\S)/, "") : name);
+
 function fillCatalog() {
-  $("light").replaceChildren(...catalog.lights.map((l) => option(l.target, l.name)));
+  $("light").replaceChildren(...catalog.lights.map((l) => option(l.target, shortName(l.name))));
   if (!catalog.lights.some((l) => l.target === state.target)) {
     $("light").prepend(option(state.target, state.target));
   }
@@ -287,7 +297,7 @@ function paint() {
 
 // paintUI names the UI that is on, and what the sequence keys mean in it.
 function paintUI(ui) {
-  text("ui", ui ? ", " + ui + " UI" : "");
+  text("ui", ui ? ui + " UI" : "");
   const simple = ui === "simple";
   text("seq-note", simple ? "simple UI: no turbo. 10H from off changes to the advanced UI." : "meaning when the light is off");
   SEQUENCES.forEach(([, advanced, other], i) => {
@@ -459,7 +469,7 @@ function renderScope() {
   }
   const lm = scope.hundred;
   const why = scope.full ? (scope.full.ref ? ", 1 s after the start" : ", set") : lm === scope.peak ? ", highest so far" : " until it is brighter";
-  $("hundred").textContent = "100 % = " + fixed(lm, lm < 10 ? 2 : 0) + " lm" + why;
+  $("hundred").textContent = "100 % = " + fixed(lm, lm < 10 ? 2 : 0) + " lm" + (estimated() ? " EST" : "") + why;
   pressed($("hundred"), scope.full !== null);
   $("hundred").disabled = scope.full === null && !(light.lumens > 0);
   $("timediv").textContent = timeText(scope.time);
@@ -492,6 +502,8 @@ function renderScope() {
   }
 }
 
+const estimated = () => !(catalog && catalog.light && catalog.light.lumens && catalog.light.lumens.estimate === false);
+
 // parseFile reads the CSV of bin/luxlog.py. It names no start, so 0 s of the file is the first sample
 // brighter than half of the brightest one, and 100 % is the brightest.
 function parseFile(name, csv) {
@@ -517,6 +529,19 @@ function useRef(ref) {
   if (scope.full === null) {
     say(ref.name + ": the light has not reached that level yet, so the start is at the left. Press ALIGN after the next switch-on.");
   }
+}
+
+// --- handheld layout ---
+
+// On a narrow screen the softkeys choose what shares the screen with the light and its button; app.css does
+// the rest, and ignores the choice on a desk.
+for (const key of $("softkeys").children) {
+  key.addEventListener("click", () => {
+    document.body.dataset.view = key.dataset.view;
+    for (const k of $("softkeys").children) {
+      pressed(k, k === key);
+    }
+  });
 }
 
 // --- keys ---
@@ -648,6 +673,15 @@ click("switch-yes", () => {
   run("light", { body: { target: $("switch").dataset.target } });
   $("switch").close();
 });
+
+function explainEstimate() {
+  const l = catalog && catalog.light && catalog.light.lumens;
+  text("estimate-text", (l && l.basis ? "It rests on: " + l.basis + ". " : "") + "The recordings of real lights are in percent only. Values in percent do not depend on the estimate.");
+  $("estimate").showModal();
+}
+$("section").addEventListener("click", (ev) => ev.target.closest(".est") && explainEstimate());
+$("section").addEventListener("keydown", (ev) => ev.key === "Enter" && ev.target.closest(".est") && explainEstimate());
+click("estimate-ok", () => $("estimate").close());
 click("notice-ok", () => {
   read = $("notice-ok").dataset.key;
   render();

@@ -116,6 +116,7 @@ export class Section {
     const has = (place) => [l.aux, l.aux1].some((a) => a && a.place === place);
     const light = {
       id: l.id || "", formFactors: cells.map((c) => c.form_factor), leds: l.led ? l.led.count : 1, ledName: l.led ? l.led.model : "",
+      estimate: !(l.lumens && l.lumens.estimate === false),
       front: has("front"), aux: l.aux, aux1: l.aux1,
     };
     const key = [w, h, light.id, ff].join("|");
@@ -186,7 +187,7 @@ export class Section {
   // callout writes a label, a value and a line of detail on a leader that ends at the part.
   callout(name, label, side, y, x, py, detail = true) {
     const left = side === "left";
-    const x0 = left ? 14 : this.w - 14 - this.col;
+    const x0 = left ? this.margin : this.w - this.margin - this.col;
     const x1 = x0 + this.col;
     const g = this.el("g", {});
     const line = Math.round(y) + 0.5;
@@ -194,11 +195,32 @@ export class Section {
     const ay = this.py(py);
     this.el("path", { class: "lead", d: left ? `M${x0} ${line}H${x1}L${ax} ${ay}` : `M${x1} ${line}H${x0}L${ax} ${ay}` }, g);
     this.el("circle", { class: "dot", cx: ax, cy: ay, r: 2 }, g);
-    this.el("text", { class: "cap", x: x0, y: line - 25 }, g).textContent = label;
+    this.el("text", { class: "cap", x: x0, y: line - (this.narrow ? 21 : 25) }, g).textContent = label;
     this.parts[name] = this.el("text", { class: "val", x: x0, y: line - 5 }, g);
     if (detail) {
-      this.parts[name + "Sub"] = this.el("text", { class: "sub", x: x0, y: line + 15 }, g);
+      this.parts[name + "Sub"] = this.el("text", { class: "sub", x: x0, y: line + (this.narrow ? 13 : 15) }, g);
     }
+  }
+
+  // squeeze keeps a long line within its narrow column.
+  squeeze(el) {
+    if (!this.narrow || !el) {
+      return;
+    }
+    el.removeAttribute("textLength");
+    if (el.getComputedTextLength() > this.col + 4) {
+      set(el, { textLength: this.col + 4, lengthAdjust: "spacingAndGlyphs" });
+    }
+  }
+
+  // estimate is the small key beside the lumens: no value of them is measured, and it opens the reason.
+  estimate(line) {
+    const x = this.margin + this.col - 27.5;
+    const y = Math.round(line) - (this.narrow ? 34.5 : 20.5); // narrow: above the value, there is no room beside it
+    const g = this.el("g", { class: "est", role: "button", tabindex: 0, "aria-label": "lm is an estimate: what it rests on" });
+    this.el("rect", { class: "box", x, y, width: 27, height: 15 }, g);
+    this.el("text", { x: x + 13.5, y: y + 12, "text-anchor": "middle" }, g).textContent = "EST";
+    this.el("rect", { class: "hit", x: x - 9, y: y - 15, width: 45, height: 45 }, g);
   }
 
   // --- the drawing ---
@@ -234,9 +256,16 @@ export class Section {
     const yTube = yCap + 7.5;
     const travel = 9.5;
 
-    const top = Math.max(56, h * 0.105);
-    this.s = Math.min((h - top - 48) / (yEnd + travel), (w - 2 * 152) / (2 * R + 8));
-    this.col = Math.min(150, Math.floor((w - (2 * R + 8) * this.s) / 2) - 26);
+    // Narrow is the drawing on a phone: smaller columns for the values, no scale, and the front view only
+    // where there is room above the values.
+    const narrow = w < 460;
+    this.narrow = narrow;
+    svg.classList.toggle("narrow", narrow);
+    this.margin = narrow ? 8 : 14;
+    const top = narrow ? Math.max(26, h * 0.09) : Math.max(56, h * 0.105);
+    const space = narrow ? 100 : 152;
+    this.s = Math.min((h - top - (narrow ? 8 : 48)) / (yEnd + travel), (w - 2 * space) / (2 * R + 8));
+    this.col = Math.min(narrow ? 112 : 150, Math.floor((w - (2 * R + 8) * this.s) / 2) - (narrow ? 12 : 26));
     this.cx = Math.round(w / 2);
     this.y0 = Math.round(top);
 
@@ -412,28 +441,48 @@ export class Section {
 
     // Callouts. Heights are spread so that they never touch.
     const at = (v) => this.y0 + v * this.s;
-    const gap = Math.max(62, h * 0.085);
+    const gap = narrow ? Math.max(49, Math.min(62, (h - 64) / 5)) : Math.max(62, h * 0.085);
     const ySide = bt.y;
-    let ly = Math.max(at(yBoard) - 34, 60);
+    let ly = narrow ? Math.max(at(yBoard) - 24, 36) : Math.max(at(yBoard) - 34, 60);
     this.callout("led", "LIGHT", "left", ly, leds[0][0] - 1, yBoard - 0.9);
+    if (st.light.estimate) {
+      this.estimate(ly);
+    }
     ly = Math.max(at(yShelf + 1), ly + gap);
     this.callout("tHead", "HEAD", "left", ly, -pocket - 0.6, yPocket + 1);
     ly = Math.max(at(yDriver + 3), ly + gap);
     this.callout("tDriver", "DRIVER BOARD", "left", ly, -pocket + 2.4, yDriver + 0.8);
-    const front = Math.min(this.col, 2 * R * this.s, h * 0.2);
+    const withFront = !narrow || h >= 360;
+    const front = withFront ? Math.min(this.col, 2 * R * this.s, h * 0.2) : 0;
     const fr = Math.min(front / 2, (this.col - 20) / (1 + bt.top / R));
-    this.front(sh, st, leds, R, well, w - 14 - this.col / 2 - 4, 26 + front / 2, fr);
-    let ry = Math.max(at(ySide), 26 + front + 92);
+    const y1st = narrow ? 8 : 26;
+    if (withFront) {
+      this.front(sh, st, leds, R, well, w - this.margin - this.col / 2 - 4, y1st + front / 2, fr);
+    } else {
+      p.frontDies = [];
+      p.frontLens = [];
+      p.frontAux = [];
+    }
+    let ry = Math.max(at(ySide), narrow ? (withFront ? y1st + front + 72 : 34) : 26 + front + 92);
     this.callout("button", "BUTTON", "right", ry, bt.top - 0.6, bt.y + rc * 0.5);
-    ry = Math.max(at(yCell + 18), ry + gap);
+    ry = narrow ? ry + gap : Math.max(at(yCell + 18), ry + gap);
     this.callout("vcell", "CELL", "right", ry, cr - 0.4, yCell + 12);
     ry += gap;
     this.callout("icell", "CELL CURRENT", "right", ry, cr - 0.4, Math.min(yCell + cell.l * 0.62, yCell + 12 + gap / this.s), false);
-    ry = Math.max(at(yCell + cell.l * 0.86), ry + 50);
-    this.callout("tail", "TAILCAP", "right", Math.min(ry, h - 26), capR - 1.5, yCap + 5);
+    if (!narrow) {
+      ry = Math.max(at(yCell + cell.l * 0.86), ry + 50);
+      this.callout("tail", "TAILCAP", "right", Math.min(ry, h - 26), capR - 1.5, yCap + 5);
+    }
     ly = Math.max(at(yCell + cell.l * 0.45), ly + gap);
-    this.callout("soc", "CHARGE", "left", ly, -this.roll.x + 1.2, yCell + cell.l * 0.6, false);
-    this.scale(14, h - 34);
+    if (!narrow || ly < h - 8) {
+      this.callout("soc", "CHARGE", "left", ly, -this.roll.x + 1.2, yCell + cell.l * 0.6, false);
+    }
+    if (narrow && ly + gap < h) { // the right column is the shorter one, below the view from the front
+      this.callout("tail", "TAILCAP", "left", Math.min(Math.max(at(yCap), ly + gap - 8), h - 18), -capR + 1.5, yCap + 5);
+    }
+    if (!narrow) {
+      this.scale(14, h - 34);
+    }
 
     // The drawn button can be pressed like the key.
     this.boot = this.el("path", { class: "hit", id: "boot-hit", d: this.rect(bt.flat - 0.5, bt.y - rb, bt.top + 3, bt.y + rb) });
@@ -474,8 +523,10 @@ export class Section {
     // Section line A-A.
     this.el("path", { class: "thin", d: `M${cx - r - 9} ${cy + 0.5}H${cx - r + 5}M${cx + Math.max(R, sh.button.top) * k + 2} ${cy + 0.5}h9` }, g);
     const text = (y) => this.el("text", { class: "sub", x: cx, y, "text-anchor": "middle" }, g);
-    text(cy + r + 18).textContent = st.light.leds + " \u00d7 " + (st.light.ledName || "LED");
-    p.frontText = text(cy + r + 33);
+    if (!this.narrow) {
+      text(cy + r + 18).textContent = st.light.leds + " \u00d7 " + (st.light.ledName || "LED");
+    }
+    p.frontText = text(cy + r + (this.narrow ? 15 : 33));
   }
 
   scale(x, y) {
@@ -511,7 +562,7 @@ export class Section {
 
     const head = stale ? COLD : heatColour(heat.head_c);
     const driver = stale ? COLD : heatColour(heat.driver_c);
-    for (const e of [p.head, ...p.bezel, p.board, p.headFront]) {
+    for (const e of [p.head, ...p.bezel, p.board, p.headFront].filter(Boolean)) {
       set(e, { fill: head });
     }
     for (const e of [p.driver, ...p.driverParts]) {
@@ -560,6 +611,7 @@ export class Section {
     setText(p.button, pressed === null ? DASH : pressed ? "PRESSED" : "RELEASED");
     const two = button.length === 2;
     setText(p.buttonSub, two ? lampText("aux ", [button[0]]) + ", " + lampText("LED ", [button[1]]) : lampText("LED ", button));
+    this.squeeze(p.buttonSub);
     setText(p.vcell, fixed(cell.volts_v, 3) + " V");
     setText(p.vcellSub, cell.id || DASH);
     setText(p.icell, ampere(cell.i_a));
