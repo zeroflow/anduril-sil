@@ -203,8 +203,15 @@ func TestWebLightSwitch(t *testing.T) {
 		}
 		l = ready(target, session)
 		session = l["session"].(string)
-		press("1C")
-		press("1C")
+		if target == d4k {
+			press("1C") // it is a light one can use
+			for l["light"].(obj)["lumens"].(float64) == 0 {
+				if clk.Sleep(ctx, 20*time.Millisecond) != nil {
+					t.Fatal("the other light did not turn on")
+				}
+				l, _ = request("GET", "api/v1/live", "")
+			}
+		}
 	}
 	for l["firmware"].(obj)["sleep"].(float64) == 0 {
 		if clk.Sleep(ctx, 50*time.Millisecond) != nil {
