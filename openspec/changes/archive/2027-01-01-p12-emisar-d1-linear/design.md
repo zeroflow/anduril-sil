@@ -132,6 +132,9 @@ that comes 6 s late) is on the page.
 The delay is a first-order lag of what the firmware reads, not a third heat store on the board: it takes no heat, so it cannot change the plant's
 energy balance, and lights without the key do not even compute it.
 
+**Turbo run 4, the held-out check (2027-01-01).** All criteria hold but one: 48.0 % of light at 1 min, allowed are at most 47 %. Against the recording the bench is at 3.6 points and
+1.9 C rms, limits 4.5 and 2.5. **The owner accepted the model with this miss;** no value, limit or prediction was changed. The test lists it.
+
 ### D5: Suite
 
 - Scenarios and tolerances of the 0273. `aux_chatter` is a known issue, as on the other lights
@@ -139,14 +142,14 @@ energy balance, and lights without the key do not even compute it.
 - `plant-thermal` needs at least 1 °C between its limit and both the peak and the values from 480 s on. The limit is 48 °C, as on
   the D4K, the D4S and the 0273; the ambient temperature follows from the fit. At 34 °C the sensor peaks at 49.8 °C and is at most 46.1 °C from
   480 s on. At 32 °C the peak is 47.7 °C and the check could not decide; at 35 °C only 1.0 °C is left at the end.
-- No goldens before the owner has seen them.
+- Eight goldens, recorded after the owner had seen them (approved 2027-01-01).
 
 ### D6: Stop and ask
 
 - Before goldens are recorded, before push and PR, before merge.
 - A trace or golden of another light changes.
 - The cause of a deviation is unknown. No value is added to the model only because it fits.
-- The frozen prediction for the held-out run fails.
+- The frozen prediction for the held-out run fails. *It did, in one criterion; the owner accepted it.*
 
 ## Risks / Trade-offs
 

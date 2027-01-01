@@ -25,7 +25,7 @@ marked **[user OK]** must not start without the owner's explicit approval. Build
 - [x] 4.3 Compare the emulators. Verify that no difference is listed. *12 of 12 scenarios the same, largest difference 0.2 ms.*
 - [x] 4.4 After the fit: set limit and ambient temperature of `plant-thermal`, with at least 1 °C to both the peak and the value at 480 s. Verify suite and both replays in both emulators. *34 °C and 48 °C; 40 passed, 1 known, 0 failed in each.*
 - [x] 4.5 Record trial goldens under `build/` and present them as a table. *4,547 lines; a second run and the golden test pass with them. Not in the branch.*
-- [ ] 4.6 **[user OK]** Record the eight goldens and add their test.
+- [x] 4.6 **[user OK]** Record the eight goldens and add their test. *Approved 2027-01-01; a fresh run gave the same files as the trial.*
 
 ## 5. CI and documents (sil-ci)
 
@@ -40,11 +40,11 @@ marked **[user OK]** must not start without the owner's explicit approval. Build
 - [x] 6.4 Get the light's temperature readout at rest and the ceiling recording.
 - [x] 6.4a **[user OK]** Decide on the sensor delay (design, D4), and between the candidates A and B with a rested turbo run. *Delay approved and added. Neither candidate passed; the fit needs the delay and 42 mΩ.*
 - [x] 6.5 Fit to steps, ceiling and turbo runs 2 and 3; report run 1. Verify that no value lies outside its range without a reason.
-- [ ] 6.6 Commit model, prediction and pass criteria for turbo run 4, then compare. If a criterion fails, stop and ask.
+- [x] 6.6 Commit model, prediction and pass criteria for turbo run 4, then compare. *One criterion missed by 1.0 point, accepted by the owner.* If a criterion fails, stop and ask.
 - [x] 6.7 Copy the recordings to `docs/hardware-checks/data/`, without anything that identifies place or owner, and add the test against them.
 
 ## 7. Finish
 
 - [x] 7.1 (after the fit once more) Repeat 1.1 on the changed tree. Verify that all older lights are byte-identical; if one differs, stop and ask. *With both new plant keys: 280 traces byte-identical, all verdicts and reports equal.*
 - [x] 7.2 Run all tests and `openspec validate p12-emisar-d1-linear --strict`.
-- [ ] 7.3 **[user OK]** Push, PR, merge, archive.
+- [x] 7.3 **[user OK]** Archive, push, PR, merge on green CI. *Approved 2027-01-01. Push and PR follow this commit, because the archive is part of the PR.*

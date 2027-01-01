@@ -726,7 +726,7 @@ func goldenOf(t *testing.T, tgt string, backends []string, patch, scen string) *
 	}
 	t.Cleanup(func() { _ = os.RemoveAll(filepath.Dir(fw)) })
 	be := "avr"
-	if tgt == d4k || tgt == d4s || tgt == d4v2 || tgt == dm11b {
+	if tgt == d4k || tgt == d4s || tgt == d4v2 || tgt == dm11b || tgt == d1v2 {
 		be = "yasimavr" // the default of these
 	}
 	s, err := suite.Load(root, tgt, be, backends)
@@ -783,6 +783,12 @@ func TestDM11BGoldens(t *testing.T) {
 		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "ramp-stepped", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
 }
 
+// The D1's clicks are the 0273's.
+func TestD1V2Goldens(t *testing.T) {
+	avrGoldens(t, d1v2, []string{"yasimavr", "simavr"}, ",107,110,113,", ",107,111,113,", "reg.ocr1a",
+		map[int][]string{2400: {"on-off", "lockout-4c", "ramp-hold", "ramp-stepped", "battcheck-3c", "aux-config-7c", "turbo-2c"}})
+}
+
 func TestX4AVRGoldens(t *testing.T) {
 	avrGoldens(t, x4, []string{"host", "avr"}, " 237, 255, ", " 237, 254, ", "reg.dac0_data",
 		map[int][]string{3000: {"on-off", "ramp-hold", "lockout-4c", "ramp-stepped"}, 50: {"battcheck-3c", "aux-config-7c", "turbo-2c"}})
@@ -812,7 +818,11 @@ func avrGoldens(t *testing.T, tgt string, backends []string, old, new, ch string
 		t.Fatalf("%s has no line with %q", file, line)
 		return ""
 	}
-	ramp := change("hw/"+tgt+"/anduril.h", old, func(l string) string { return strings.Replace(l, old, new, 1) })
+	table := "hw/" + tgt + "/anduril.h"
+	if tgt == d1v2 {
+		table = "hw/hank/noctigon-kr4/nofet/anduril.h" // the D1 includes it
+	}
+	ramp := change(table, old, func(l string) string { return strings.Replace(l, old, new, 1) })
 	if g := goldenOf(t, tgt, backends, ramp, "ramp-hold"); g.Status != "mismatch" || !slices.Contains(g.Mismatch.Channels, ch) {
 		t.Errorf("level 50 changed: %+v %+v, want a mismatch that names %s", g, g.Mismatch, ch)
 	}

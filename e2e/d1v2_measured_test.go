@@ -13,7 +13,8 @@ import (
 )
 
 // plant-model "Repeatable check of the D1": turbo and ramp ceiling of a real light on
-// 2026-12-31. Limits: the X4's. All three runs are part of the fit. Turbo run 1 is not here: it
+// 2026-12-31 and 2027-01-01. Limits: the X4's. Turbo run 4 was compared only after the model and its
+// prediction were committed; the other three are part of the fit. Turbo run 1 is not here: it
 // started right after water cooling, with a cell nobody knows (docs/hardware-checks/d1v2.md).
 func TestD1V2Measured(t *testing.T) {
 	fwtest.Firmware(t, d1v2, false) // built once, before the parallel runs
@@ -25,9 +26,11 @@ func TestD1V2Measured(t *testing.T) {
 		// Known misses, s after the start. Reasons (docs/hardware-checks/d1v2.md): the light
 		// falls to less than half in 20 to 40 s, so some seconds early or late are many percent; and
 		// the levels at which the firmware settles follow from half degrees of the sensor. The head in
-		// run 2 was up to 3 C warmer than in run 3; that run used another cell.
+		// runs 2 and 4 was up to 3 C warmer than in run 3, which weighs most in the fit; why is not known.
 		light, head []float64
 		rms         [2]float64 // light in points, head in C, over the run
+		// Times at which the real light misses criterion 2 of the prediction for run 4
+		missed []float64
 	}{
 		{
 			name: "ceiling run 1", csv: "d1v2-2026-12-31-ceiling-run1.csv", scenario: "d1v2-ceiling-run1.json",
@@ -47,6 +50,14 @@ func TestD1V2Measured(t *testing.T) {
 			start: 50.0, dark: 0.49, level: 150, last: 540,
 			light: []float64{15, 20, 45, 240, 300, 360}, head: []float64{45, 60, 480, 540},
 			rms: [2]float64{3.5, 2.5},
+		},
+		{
+			name: "turbo run 4", csv: "d1v2-2027-01-01-turbo-run4.csv", scenario: "d1v2-turbo-run4-measured.json",
+			start: 93.0, dark: 5.2, level: 150, last: 540,
+			light:  []float64{15, 20, 45, 60, 75, 210, 240, 270, 300, 480, 540},
+			head:   []float64{15, 20, 30, 45, 60, 75, 90, 105, 120, 150, 210, 240, 270, 300, 360, 420},
+			rms:    [2]float64{4.5, 2.5}, // criterion 4
+			missed: []float64{60},        // 48.0 %, allowed are 47 %; accepted by the owner
 		},
 	} {
 		t.Run(run.name, func(t *testing.T) {
@@ -83,7 +94,7 @@ func TestD1V2Measured(t *testing.T) {
 				t.Errorf("light %.1f points and head %.1f C rms, want at most %g and %g", l, h, run.rms[0], run.rms[1])
 			}
 			if run.level == 150 {
-				d1v2Criteria(t, "real light", lux, head)
+				d1v2Criteria(t, "real light", lux, head, run.missed)
 			}
 		})
 	}
@@ -93,11 +104,12 @@ func TestD1V2Measured(t *testing.T) {
 func TestD1V2Prediction(t *testing.T) {
 	bench := levelBench(t, d1v2, "d1v2-turbo-run4.json", 150, 0)
 	d1v2Criteria(t, "bench", func(s float64) float64 { return bench(plant.ChLumens, s) },
-		func(s float64) float64 { return bench(plant.ChTHead, s) })
+		func(s float64) float64 { return bench(plant.ChTHead, s) }, nil)
 }
 
-// d1v2Criteria checks criteria 1 to 3 of the prediction for turbo run 4, every second.
-func d1v2Criteria(t *testing.T, who string, light, head func(s float64) float64) {
+// d1v2Criteria checks criteria 1 to 3 of the prediction for turbo run 4, every second. At the times in
+// missed the light is known to be outside criterion 2, and has to be.
+func d1v2Criteria(t *testing.T, who string, light, head func(s float64) float64, missed []float64) {
 	t.Helper()
 	pct := func(s float64) float64 { return 100 * light(s) / light(1) }
 	drop := 1.0
@@ -108,7 +120,14 @@ func d1v2Criteria(t *testing.T, who string, light, head func(s float64) float64)
 		t.Errorf("%s, criterion 1: light below 90 %% after %g s, want 10 to 26 s", who, drop)
 	}
 	for _, c := range [][3]float64{{30, 64, 85}, {60, 32, 47}, {120, 31, 43}, {300, 21, 33}, {480, 19, 29}} {
-		if p := pct(c[0]); p < c[1] || p > c[2] {
+		p := pct(c[0])
+		out := p < c[1] || p > c[2]
+		switch known := slices.Contains(missed, c[0]); {
+		case known && !out:
+			t.Errorf("%s, criterion 2: light %.1f %% at %g s is allowed again: remove it from the known misses", who, p, c[0])
+		case known:
+			t.Logf("%s, criterion 2: light %.1f %% at %g s, known miss of %g to %g %%", who, p, c[0], c[1], c[2])
+		case out:
 			t.Errorf("%s, criterion 2: light %.1f %% at %g s, want %g to %g %%", who, p, c[0], c[1], c[2])
 		}
 	}

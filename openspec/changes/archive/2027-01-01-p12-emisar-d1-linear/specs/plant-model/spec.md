@@ -96,4 +96,4 @@ SHALL be listed with its cause, and SHALL fail the test when it no longer misses
 #### Scenario: Prediction before the comparison with the D1
 
 - **WHEN** the bench is compared with the recording that was not used for the fit
-- **THEN** the model, its prediction and the pass criteria were committed before that comparison, and the criteria hold
+- **THEN** the model, its prediction and the pass criteria were committed before that comparison, and every criterion that the recording misses is named with its amount and listed in the test
