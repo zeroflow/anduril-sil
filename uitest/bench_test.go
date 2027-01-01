@@ -41,6 +41,8 @@ type bench struct {
 	refuse  bool
 	mute    bool
 	busy    bool
+	late    time.Duration // replies to the button arrive that much later
+	noBuild bool          // a change of the light fails
 	nulls   bool
 
 	target   string
@@ -92,7 +94,7 @@ func (b *bench) row(t int64) []any {
 	if b.down {
 		btn = 1
 	}
-	return []any{t, lm, 30.5, 33, 4.0, 3.0, 3.0, level, btn}
+	return []any{t, lm, 30.5, 33, 4.0, 2.6, 3.1, level, btn}
 }
 
 func (b *bench) state() map[string]any {
@@ -104,7 +106,7 @@ func (b *bench) state() map[string]any {
 		"button":   map[string]any{"down": b.down, "since_t": 0},
 		"firmware": map[string]any{"state": "steady_state", "level": r[7], "volts_v": nil, "temp_c": nil, "sleep": 0, "ui": b.ui},
 		"light":    map[string]any{"lumens": r[1], "lumens_peak": b.peak, "i_led_a": r[6], "i_led_cmd_a": r[6], "channels": map[string]any{}},
-		"heat":     map[string]any{"head_c": r[2], "driver_c": r[3], "sensor_c": r[3], "ambient_c": 23, "sensor_offset_c": b.offset},
+		"heat":     map[string]any{"head_c": r[2], "driver_c": r[3], "sensor_c": 31.7, "ambient_c": 23, "sensor_offset_c": b.offset},
 		"cell":     map[string]any{"id": b.cell, "soc": b.soc, "volts_v": r[4], "i_a": r[5]},
 		"aux":      map[string]any{"r": "off", "g": "high", "b": "off", "pwm": nil}, "aux1": nil,
 		"clicks": []any{map[string]any{"n": 1, "seq": "3C", "t": 1_500_000, "end_t": 1_900_000, "open": false, "powered": true}},
@@ -183,9 +185,17 @@ func (b *bench) stream(w http.ResponseWriter, r *http.Request) {
 			b.down, held = m.Down, m.Down
 			reply = map[string]any{"k": "ack", "id": m.ID, "t": b.now}
 		}
+		late := b.late
 		b.mu.Unlock()
 		out, _ := json.Marshal(reply)
-		_ = ws.Write(ctx, websocket.MessageText, out)
+		if late == 0 {
+			_ = ws.Write(ctx, websocket.MessageText, out)
+			continue
+		}
+		go func() {
+			pause(late)
+			_ = ws.Write(ctx, websocket.MessageText, out)
+		}()
 	}
 }
 
@@ -290,6 +300,12 @@ func (b *bench) post(w http.ResponseWriter, r *http.Request) {
 	_ = json.Unmarshal(raw, &body)
 	switch op {
 	case "light":
+		if b.noBuild {
+			b.switchEr = map[string]any{"target": body.Target, "code": "build_failed", "message": "cannot build"}
+			answer(w, 500, map[string]any{"error": map[string]any{"code": "build_failed", "message": "cannot build",
+				"detail": map[string]any{"tail": "first line\nfork checkout not found\n"}}})
+			return
+		}
 		b.switchTo, b.switchEr = map[string]any{"target": body.Target, "phase": "building"}, nil
 	case "cell":
 		b.cell, b.soc = body.Battery, *body.Soc

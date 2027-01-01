@@ -19,7 +19,7 @@
     <span class="keys"><button id="sim-run" type="button" disabled>RUN</button><button id="sim-stop" type="button" disabled>STOP</button></span></div>
   <div class="cell cell-speed"><span class="label">Speed</span><span class="keys" id="speeds"></span></div>
   <div class="cell cell-actual"><span class="label">Reached</span><output id="actual">--</output></div>
-  <div class="cell cell-backend"><span class="label">Emulator</span><output id="backend">--</output></div>
+  <div class="cell cell-backend"><span class="label">Backend</span><output id="backend">--</output></div>
   <div class="cell cell-firmware"><span class="label">Firmware<span id="ui"></span></span><output id="firmware">&ndash;</output></div>
   <div id="message" role="status" aria-live="polite"></div>
   <div class="cell cell-link"><span class="label">Link</span><output id="link">CONNECTING</output></div>
@@ -58,7 +58,7 @@
 </nav>
 <footer id="strip">
   <section class="group-press">
-    <button id="press" type="button" disabled><span>PRESS</span><small>hold: mouse or space bar</small></button>
+    <button id="press" type="button" disabled><span>PRESS</span><small>hold: mouse or space bar<br>other keys: Enter</small></button>
   </section>
   <section class="group-seq">
     <span class="label">Sequences <span class="note" id="seq-note">meaning when the light is off</span></span>

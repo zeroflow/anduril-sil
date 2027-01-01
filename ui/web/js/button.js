@@ -13,7 +13,7 @@ export class PressButton {
     this.fail = fail;
     this.enabled = false;
     this.by = new Set(); // what holds it: "space", "p<pointer id>"
-    this.sent = false;
+    this.press = null; // the press that was sent and not let go yet
     window.addEventListener("keydown", (ev) => {
       if (ev.key !== " " || isText(ev.target) || asking()) {
         return;
@@ -64,11 +64,15 @@ export class PressButton {
       return;
     }
     this.by.add(what);
-    if (!this.sent) {
-      this.sent = true;
+    if (this.press === null) {
+      const press = {};
+      this.press = press;
       this.send(true).catch((err) => {
-        this.sent = false;
-        this.by.clear();
+        // The answer may come late. It undoes the press it belongs to, never the one that is held by then.
+        if (this.press === press) {
+          this.press = null;
+          this.by.clear();
+        }
         this.fail(err);
       });
     }
@@ -76,8 +80,8 @@ export class PressButton {
 
   free(what) {
     this.by.delete(what);
-    if (this.by.size === 0 && this.sent) {
-      this.sent = false;
+    if (this.by.size === 0 && this.press !== null) {
+      this.press = null;
       this.send(false).catch(() => {});
     }
   }
@@ -91,7 +95,7 @@ export class PressButton {
   enable(on) {
     if (this.enabled && !on) {
       this.by.clear();
-      this.sent = false;
+      this.press = null;
     }
     this.enabled = on;
   }
