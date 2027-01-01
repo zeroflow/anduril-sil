@@ -28,6 +28,7 @@ Version 1. Fields may be added; the page must ignore keys and message kinds it d
   So: no inline `<script>`, no inline `<style>`, no `style="..."` in HTML or in `innerHTML`.
   `element.style.x = ...` from a script works, and so do SVG presentation attributes
   (`fill="..."`, `setAttribute("fill", ...)`). No web font.
+- A client that takes nothing for 10 s loses its connection.
 - At most 8 streams (WebSocket and `watch` together) per instance over the web port.
 
 ## The state object
@@ -75,9 +76,9 @@ WebSocket and, complete each time, in every later `live` message. There are no d
 | `firmware.volts_v`, `temp_c` | what the firmware itself measured. **null on the host backend**, which does not report them |
 | `firmware.sleep` | 0 awake, 1 idle, 2 standby, 3 power-down |
 | `light.lumens` | light output now. Taken every 10 ms: a flash shorter than that can be missed |
-| `light.lumens_peak` | the highest value since `session` began: a usable 100 % for a %-scale. null while still 0 |
+| `light.lumens_peak` | the highest value since `session` began: a usable 100 % for a %-scale, once the light was at full power. null while still 0. The firmware's own flash at boot counts too |
 | `light.i_led_a`, `i_led_cmd_a` | LED current, and what the driver asks for |
-| `light.channels` | commanded current in A per channel of the driver, by the names in `catalog`. A light with one channel has one entry |
+| `light.channels` | commanded current in A per channel of the driver, by the names in `catalog`. A light with one channel has one entry, `main` with a boost driver |
 | `heat.head_c`, `driver_c` | the two parts to colour |
 | `heat.sensor_c` | what the MCU's temperature sensor is given (lag and offset of the light included) |
 | `cell` | null without a plant. `volts_v` is under load. A cell temperature is not modelled |
@@ -93,8 +94,8 @@ Without a plant (`--plant none`) `cell` is null, every value of `light` is null 
 **Clicks.** The bench reads the button as the firmware does: a press of 384 ms or more is a hold and
 ends its sequence, and 288 ms without a press end a sequence of clicks. `seq` is click notation:
 `3C` three clicks, `7H` six clicks and a hold. `open` is true while the sequence can still grow
-(`1C` becomes `2C`) or while the hold lasts; `end_t` is then the time so far. `n` counts up and
-identifies the entry. `powered` is false when the tailcap was open.
+(`1C` becomes `2C`) or while the hold lasts. `end_t` is the last release, or the current time while the
+button is down. `n` counts up and identifies the entry. `powered` is false when the tailcap was open.
 
 **Marks.** `k` is one of `boot`, `end`, `tailcap`, `cell`, `pause`, `resume`, `speed`, `skip`; `text` is a short
 label (`"cell sony-vtc6 80 %"`, `"skipped 1.2 s"`). `n` counts up.
@@ -215,7 +216,7 @@ What there is to choose from. It does not change while the instance runs, except
     "aux": {"place": "button"}, "aux1": {"place": "button"}
   },
   "cells": [
-    {"id": "sony-vtc6", "form_factor": "18650", "capacity_ah": 3.0, "full_v": 4.2, "default": true}
+    {"id": "sony-vtc6", "form_factor": "18650", "capacity_ah": 3.0, "full_v": 4.175, "default": true}
   ],
   "lights": [
     {"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "target": "hank/emisar-d4v2",
@@ -229,8 +230,8 @@ What there is to choose from. It does not change while the instance runs, except
 }
 ```
 
-- `light` is null without a light model; `cells` is then empty. `channels` is empty for a boost driver (one
-  channel). `light.channels` of the state uses the same names.
+- `light` is null without a light model; `cells` is then empty. A boost driver has one channel,
+  `main`. `light.channels` of the state uses the same names.
 - `led.count` is the number of LEDs of the light. `channels[].leds` is how many of them the channel feeds; when
   the sum is above `count`, channels share LEDs.
 - `aux.place` and `aux1.place`: `front` or `button`. null: the light has no such LED.
@@ -261,7 +262,9 @@ The REF trace: one recording of the real light.
   recordings cannot be compared; percent can.
 - `head_c` and `air_c` can be null (older recordings, gaps). `air_c` is the head sensor's own temperature.
 
-Errors: `unknown_recording` (also for one of another light), `invalid_argument`.
+Errors: `unknown_recording` (also for one of another light), `invalid_argument`, `recordings_failed` (500, the
+list `docs/hardware-checks/recordings.toml` or a file it names cannot be read). One X4 recording has no valid
+light right after the start; its `note` says which time is 100 % instead.
 
 **A file from the user's disk** is read by the page itself. It is the CSV of `bin/luxlog.py`: header
 `t_s,lux,head_c,ambient_c,marker` (older: `t_s,lux`), empty cells for missing values. It has no start time; let
@@ -269,7 +272,8 @@ the user put it in place.
 
 ### press
 
-`{"seq": "3C", "press_ms": 60, "gap_ms": 120, "hold_ms": 500}`, all four needed. `seq` is `NC` or `NH`, N 1 to 20.
+`{"seq": "3C", "press_ms": 60, "gap_ms": 120, "hold_ms": 500}`, all four needed. `seq` is `NC` or `NH`, N 1 to 20; over the
+web port the whole sequence lasts at most 60 s.
 The reply comes **after the last release**: `{"seq": "3C", "first_t": 1, "last_t": 420001, "edges": 6, "t": 420001}`.
 Errors: `invalid_argument`, `button_busy`, `paused` (nothing would move), `halted`.
 
@@ -301,5 +305,6 @@ A pause is not lag: nothing is skipped after it. Errors: `invalid_argument`, `wr
 
 ### step
 
-`{"us": 100000}` moves time on, in manual mode or while paused, up to 24 h. The reply comes when it is there:
+`{"us": 100000}` moves time on, in manual mode or while paused, by at most 60 s per
+request over the web port (the CLI takes up to 24 h). If the client goes away, the step ends where it is. The reply comes when it is there:
 `{"t": 83220000, "out_changes": 3}`. Errors: `invalid_argument`, `wrong_mode` (time is running), `halted`.
