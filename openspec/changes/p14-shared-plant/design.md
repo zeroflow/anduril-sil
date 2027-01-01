@@ -161,12 +161,30 @@ every light with the files of D5. Step 2 then goes on with the C++ plant in the 
 
 ## Risks
 
-- **The newer chips as WebAssembly.** Shown natively only. Found in step 2, before anything is built on it.
+- **The newer chips as WebAssembly.** Shown natively only when this was planned. Settled in step 2: all four chips are
+  exact (see "What step 2 showed").
 - **Duration of the CI job.** Not measured. If it is long, split it by light as the other jobs are.
 - **A new Go or C library changes `exp`:** no longer matters after step 1.
 - **Another processor architecture.** The bench is for x86-64; the guards of D2 stop a build that would differ.
 - **One plant, one mistake.** A wrong formula is then wrong in both places, and the comparison cannot see it. Only
   the recordings of real lights can, as today.
+
+## What step 2 showed
+
+All measured with Node 22 on the development machine.
+
+- **82 of 82 traces byte-identical** to `asil run`: every suite scenario of the seven lights, on all four chips. The 30
+  check files of the plant are equal to the last bit in WebAssembly as well. Nothing had to be tuned for it.
+- **Size** (with gzip): attiny1634 363 KB (143), attiny85 358 KB (142), avr32dd20 373 KB (146), attiny1616 438 KB
+  (169). One module serves five of the seven lights. The module with the plant built in was not larger than the spike's.
+- **Speed in the long turbo scenario**, eight scenarios at a time: D1 16x, D3AA 17x, X4 13x, 0273 25x, D4S 25x, D4v2
+  27x, D4K 27x. The slowest stretches are ramps on the X4, at 9x. The spike's 11x on a phone was for the D1, so the
+  X4 may be somewhat slower there (**estimate**).
+- **Two lights stay dark without symbols**: D4K and 0273, whose plant reads the level from a variable. Step 3 must
+  let the plant read their PWM registers, as described below, before an own file can light them.
+- `asil check` plays more than the scenario file: it appends button actions until the light is off. Only `asil run` plays
+  exactly the file, so that is the reference.
+- A worker per scenario, because a boot uses up its module instance. A page needs the same for every reset.
 
 ## The way to the page
 
