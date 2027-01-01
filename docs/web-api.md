@@ -8,6 +8,8 @@ Version 1. Fields may be added; the page must ignore keys and message kinds it d
 
 ## Basics
 
+- The server is off unless `asil up` gets `--web`, and then listens on `127.0.0.1` only, unless `--listen` names
+  another address. **It has no login**: whoever reaches the address can watch and drive the instance.
 - Base address: the one `asil up --web` prints, for example `http://127.0.0.1:8054/`. The page
   uses relative addresses (`api/v1/...`, `ws`).
 - `/` serves the page (`ui/web`, or `--ui-dir DIR`, read anew on every request). GET and HEAD only.

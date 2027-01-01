@@ -358,8 +358,8 @@ records nothing for the page. Everything the page shows and does, the CLI can to
 | `--allow-host NAME` | also accept requests to this host name (repeatable) |
 | `--ui-dir DIR` | serve the page from a directory instead of the binary |
 
-**The page has no login.** Whoever reaches the address can watch and drive the
-instance. Requests are accepted for IP addresses, `localhost`, this machine's name
+**The page has no login**, and no encryption. Whoever reaches the address can watch and drive the
+instance, so use `--listen` only in a network you trust. Requests are accepted for IP addresses, `localhost`, this machine's name
 and `--allow-host` only; other sites can neither change anything nor open the
 stream; `down` stays on the CLI.
 
@@ -370,6 +370,9 @@ lost, the bench lets go of a button the page held, within about 3 s.
 same instance and at the same address; each light keeps its own EEPROM there
 (`--fresh-eeprom` erases only that of the light it starts), and speed, room temperature and a pause stay. The present
 light runs until the other firmware is built, and comes back as it was set, but cold, if that one does not start.
+
+**Lumens are estimates**, for every light: the recordings know the light in percent only. The
+page marks them `EST` and says what they rest on (`lumens_basis` in `plant/lights/`).
 
 **Compared with a recording** the firmware may step down at another moment: the temperature
 sensors of the measured lights read several degrees low, and the bench has an exact one.
