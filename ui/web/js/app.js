@@ -18,7 +18,7 @@ const source = demo ? new Demo(params) : new Client();
 // (docs/anduril-manual.md of Anduril).
 const SEQUENCES = [
   ["1C", "on, off"], ["2C", "ceiling"], ["3C", "battery check"], ["4C", "lockout"], ["5C", "momentary", ""], ["7C", "aux pattern", ""],
-  ["1H", "moon, ramp up"], ["2H", "turbo, held", "ceiling, held"], ["7H", "aux colour", ""], ["10C", "simple UI", ""], ["10H", "UI settings", "advanced UI"], ["15C", "version"],
+  ["1H", "moon, ramp up"], ["2H", "turbo, held", "ceiling, held"], ["7H", "aux colour", ""], ["10C", "simple UI", ""], ["10H", "simple UI ramp", "advanced UI"], ["15C", "version"],
 ];
 const SPEEDS = [1, 5, 20];
 const TIMING = { press_ms: 60, gap_ms: 120, hold_ms: 800 };
@@ -281,6 +281,7 @@ function paint() {
   const slower = live && !st.paused && known(st.rate) && st.rate < st.speed * 0.95;
   text("actual", live && known(st.rate) ? "x" + fixed(st.rate, st.rate < 10 ? 2 : 1) + (slower ? " of x" + st.speed : "") : DASH);
   $("actual").title = slower ? "The emulator is slower than the speed asked for. No sim time is left out." : "";
+  $("backend").title = st.backend === "host" ? "The firmware is compiled for this computer; no chip is emulated." : "";
   text("backend", demo ? "none" : st.backend || DASH);
   paintUI(st.firmware ? st.firmware.ui : null);
   paintSensor(live, st.heat);
@@ -333,6 +334,8 @@ const lightName = (target) => {
 
 // paintNotice says what happens to the light itself. The bench is the one who knows, so that every page that
 // is open says the same.
+let refusal = null; // the answer to the change that this page asked for: it may know more than the state
+const lastLine = (detail) => (detail && typeof detail.tail === "string" ? detail.tail.trim().split("\n").pop() : "");
 let read = null; // the failed switch that somebody has read
 function paintNotice(live, next) {
   const sw = live && state ? state.switching : null;
@@ -342,7 +345,8 @@ function paintNotice(live, next) {
   if (sw) {
     s = sw.phase === "building" ? "Building firmware for " + lightName(sw.target) + ". The present light goes on until it is ready." : "Starting " + lightName(sw.target) + ".";
   } else if (err && key !== read) {
-    s = "Changing to " + lightName(err.target) + " failed: " + err.message;
+    const why = lastLine(err.detail || (refusal && refusal.message === err.message ? refusal.detail : null));
+    s = "Changing to " + lightName(err.target) + " failed: " + err.message + (why ? ": " + why : "");
   }
   $("notice").hidden = s === "";
   $("notice").classList.toggle("error", !sw);
@@ -527,7 +531,7 @@ function parseFile(name, csv) {
 function useRef(ref) {
   scope.setRef(ref);
   if (scope.full === null) {
-    say(ref.name + ": the light has not reached that level yet, so the start is at the left. Press ALIGN after the next switch-on.");
+    say("The light has not reached the level of this recording yet. Press ALIGN when it has.");
   }
 }
 
@@ -670,7 +674,14 @@ $("light").addEventListener("change", () => {
 $("switch").addEventListener("close", render); // the list goes back to the light that runs
 click("switch-no", () => $("switch").close());
 click("switch-yes", () => {
-  run("light", { body: { target: $("switch").dataset.target } });
+  refusal = null;
+  source.op("light", { body: { target: $("switch").dataset.target } }).catch((err) => {
+    refusal = err;
+    if (err.code !== "build_failed") { // that one is in the state, for every page
+      fail(err);
+    }
+    render();
+  });
   $("switch").close();
 });
 

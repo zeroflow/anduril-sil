@@ -100,6 +100,94 @@ func TestRefusedPress(t *testing.T) {
 	p.clean()
 }
 
+// A refusal that comes late belongs to the press of before: the one that is held by then must still end.
+func TestLateRefusalKeepsTheNextPress(t *testing.T) {
+	b, p := open(t)
+	b.set(func() { b.busy, b.late = true, 400*time.Millisecond })
+	x, y := p.center("#press")
+	p.mouse("mousePressed", x, y)
+	p.mouse("mouseReleased", x, y)
+	eventually(t, "the release of the refused press", func() bool { return len(b.sent()) == 1 })
+	b.set(func() { b.busy = false })
+	p.mouse("mousePressed", x, y)
+	eventually(t, "the second press", func() bool { return len(b.sent()) == 2 })
+	p.wait(`document.querySelector("#message").textContent === "the button is down already"`)
+	p.mouse("mouseReleased", x, y)
+	wantEdges(t, b, false, true, false)
+	p.clean()
+}
+
+func TestHiddenPageReleases(t *testing.T) {
+	b, p := open(t)
+	x, y := p.center("#press")
+	p.mouse("mousePressed", x, y)
+	wantEdges(t, b, true)
+	p.eval(`Object.defineProperty(document, "hidden", { value: true, configurable: true }); document.dispatchEvent(new Event("visibilitychange"))`)
+	wantEdges(t, b, true, false)
+	p.eval(`delete document.hidden`)
+	p.mouse("mouseReleased", x, y)
+	p.clean()
+}
+
+// Every value of the bench stands where it belongs: all of them differ, so that a mix-up shows.
+func TestValuesInTheirPlaces(t *testing.T) {
+	_, p := open(t)
+	p.wait(`asil.scope.ring.last > 4`)
+	got := p.eval(`(() => {
+		const r = asil.scope.ring, i = r.length - 1;
+		const ring = ["lumens", "head", "driver", "vcell", "icell", "iled", "level"].map((k) => k + "=" + r[k][i]);
+		const read = [...document.querySelectorAll(".ch")].map((c) => c.querySelector(".chip").textContent + "=" + c.querySelector(".ch-top output").textContent);
+		const t = [...document.querySelectorAll("#section .cap")].map((c) => { const v = [...c.parentNode.querySelectorAll(".val, .sub")].map((e) => e.textContent); return c.textContent + "=" + v.join("|"); }).filter((s) => !s.startsWith("HEAD AND"));
+		return [...ring, ...read, ...t.sort()];
+	})()`)
+	want := []any{"lumens=800", "head=30.5", "driver=33", "vcell=4", "icell=2.6", "iled=3.1", "level=130",
+		"1=50.0 %", "2=30.5 \u00b0C", "3=4.000 V", "4=2.60 A",
+		"BUTTON=RELEASED|LED green high", "CELL CURRENT=2.60 A", "CELL=4.000 V|sony-vtc6", "CHARGE=90.0 %",
+		"DRIVER BOARD=33.0 \u00b0C|sensor 31.7 \u00b0C", "HEAD=30.5 \u00b0C|room 23.0 \u00b0C", "LIGHT=800 lm|LED 3.10 A", "TAILCAP=CLOSED|"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+	// The traces follow the same rows: CH4 lies where 2.6 A is, CH3 where 4 V is.
+	if p.eval(`asil.scope.read("ch4", asil.scope.ring.length - 1) === 2.6 && asil.scope.read("ch3", asil.scope.ring.length - 1) === 4 && asil.scope.read("ch2", asil.scope.ring.length - 1) === 30.5`) != true {
+		t.Error("a channel reads another quantity")
+	}
+	p.clean()
+}
+
+// What the lit key says and what the screen does agree, also after a new session and before the first sample.
+func TestStopAndNewSession(t *testing.T) {
+	b, p := open(t)
+	agree := func(when string) {
+		t.Helper()
+		v := p.eval(`(async () => { const s = asil.scope, a = s.right, lit = () => document.querySelector("#disp-stop").getAttribute("aria-pressed") === "true"; await new Promise((r) => setTimeout(r, 400)); return [lit(), s.right > a]; })()`).([]any)
+		if v[0] == v[1] {
+			t.Errorf("%s: STOP lit %v, screen moves %v", when, v[0], v[1])
+		}
+	}
+	p.click("#disp-stop")
+	agree("after STOP")
+	b.drop(true)
+	b.set(func() { b.session, b.now = "s2", 2_500_000 })
+	b.drop(false)
+	p.wait(live + ` && asil.state.session === "s2"`)
+	agree("after a new session")
+	p.eval(`asil.scope.clear(); asil.scope.setRunning(false); null`) // STOP before the first sample
+	p.wait(`asil.scope.ring.length > 5`)
+	agree("after STOP without samples")
+	p.clean("WebSocket", "503")
+}
+
+func TestFailedBuildSaysWhy(t *testing.T) {
+	b, p := open(t)
+	b.set(func() { b.noBuild = true })
+	p.eval(pickD4)
+	p.click("#switch-yes")
+	p.wait(`document.querySelector("#notice-text").textContent.includes("cannot build") && document.querySelector("#notice-text").textContent.includes("fork checkout not found") && !document.querySelector("#notice-text").textContent.includes("first line")`)
+	// The notice covers nothing of the drawing.
+	p.wait(`document.querySelector("#notice").getBoundingClientRect().top >= document.querySelector("#light-panel").getBoundingClientRect().bottom`)
+	p.clean("500")
+}
+
 func TestLostLinkWhileHolding(t *testing.T) {
 	b, p := open(t)
 	x, y := p.center("#press")
@@ -322,8 +410,8 @@ func TestCursors(t *testing.T) {
 	p.click("#time-down") // 1 s/div
 	p.click("#cursors")
 	p.wait(`!document.querySelector("#cursor-table").hidden`)
-	p.wait(`asil.scope.g.x0 + asil.scope.g.w + 12 === document.querySelector("#screen").clientWidth`) // redrawn beside the table
-	p.eval(`asil.scope.cursors.x = [0.1, 0.95]`)                                                      // apart from both targets: the mouse takes the nearer one
+	p.wait(`asil.scope.drawnWidth === document.querySelector("#screen").clientWidth`) // redrawn beside the table
+	p.eval(`asil.scope.cursors.x = [0.1, 0.95]`)                                      // apart from both targets: the mouse takes the nearer one
 	// Put both cursors where they belong with the mouse: a at 1 s (off), b at 3 s (800 of 1600 lm).
 	for i, at := range []string{"1", "3"} {
 		pt := p.eval(`(() => { const s = asil.scope, r = document.querySelector("#plot").getBoundingClientRect(); return [r.x + s.toX(` + at + `), r.y + 100, r.x + s.g.x0 + s.cursors.x[` + []string{"0", "1"}[i] + `] * s.g.w]; })()`).([]any)

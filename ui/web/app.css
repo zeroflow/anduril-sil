@@ -103,13 +103,13 @@ input {
 #message.error, .bad { color: var(--error); }
 
 /* panels */
-main { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 8px; }
+main { flex: 1 1 0; min-height: 0; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 2fr) minmax(0, 3fr); column-gap: 8px; }
 #light-panel { grid-area: 1 / 1; min-width: 0; min-height: 0; background: var(--screen); border: 1px solid var(--edge); position: relative; overflow: hidden; }
 #section { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
-#scope-panel { grid-area: 1 / 2; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--edge); }
+#scope-panel { grid-area: 1 / 2 / 3 / 3; min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--edge); }
 
-/* what happens to the light itself: lies on the foot of the drawing, where only its scale is */
-#notice { grid-column: 1; grid-row: 1; align-self: end; z-index: 1; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 7px 12px; background: var(--bezel); border: 1px solid var(--edge); }
+/* what happens to the light itself: the drawing above makes room for it */
+#notice { grid-area: 2 / 1; margin-top: 8px; display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 7px 12px; background: var(--bezel); border: 1px solid var(--edge); }
 #notice.error { border-color: var(--error); }
 #notice-text { flex: 1; overflow-wrap: anywhere; max-height: 110px; overflow-y: auto; }
 
@@ -143,14 +143,15 @@ dialog p { margin: 10px 0 16px; line-height: 1.45; }
 .group { display: inline-flex; align-items: center; gap: 6px; }
 .group.keys { gap: 0; }
 .keys output { min-width: 54px; height: 28px; padding: 0 6px; background: var(--screen); border: 1px solid var(--softkey-edge); text-align: center; line-height: 26px; white-space: nowrap; font-size: 14px; }
-.ref { margin-left: auto; gap: 4px; }
-#ref-pick { width: 124px; }
+.ref { flex: 1 1 320px; max-width: 460px; margin-left: auto; gap: 4px; }
+#ref-pick { flex: 1; width: 124px; min-width: 0; }
 #screen-row { flex: 1 1 0; min-height: 0; display: flex; align-items: flex-start; background: var(--screen); border: solid var(--edge); border-width: 1px 0; }
 #screen { flex: 1 1 0; min-width: 0; height: 100%; position: relative; }
 #plot { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 #plot:focus-visible { outline-offset: -2px; }
-#cursor-table { flex: none; width: 250px; table-layout: fixed; align-self: stretch; height: 1px; margin: 24px 6px 0 2px; border-collapse: collapse; font-size: 13px; }
-#cursor-table th:first-child { width: 20px; }
+#cursor-table { flex: none; width: 224px; table-layout: fixed; align-self: stretch; height: 1px; margin: 24px 6px 0 2px; border-collapse: collapse; font-size: 13px; }
+#cursor-table th:first-child { width: 16px; }
+#cursor-table th:last-child { width: 62px; }
 #cursor-table th { color: var(--dim); font-weight: 400; text-align: right; padding: 3px 4px; }
 #cursor-table td { text-align: right; padding: 3px 4px; white-space: nowrap; }
 #cursor-table tbody tr { border-top: 1px solid #2a2f35; }
@@ -214,7 +215,6 @@ button.chip[aria-pressed="false"] { background: transparent; }
   .group-clicks { width: 150px; }
   .group-cell { width: 336px; }
   .ref { margin-left: 0; }
-  #ref-pick { width: 190px; }
   .group-room { width: 166px; padding-right: 8px !important; }
   .group-room input { width: 54px; }
   .cell-link { width: 104px; }
@@ -282,7 +282,7 @@ button.chip[aria-pressed="false"] { background: transparent; }
   [data-view="sim"] .cell-actual { grid-area: 4 / 2 / 5 / 4; }
 
   #light-panel { grid-area: draw; }
-  #notice { grid-area: 2 / 1 / 5 / 3; z-index: 4; }
+  #notice { grid-area: 2 / 1 / 5 / 3; align-self: end; margin: 0; z-index: 4; }
   #scope-panel { grid-area: panel; overflow: hidden auto; overscroll-behavior: contain; }
   .group-seq, .group-cell { grid-area: panel; }
   .group-room { grid-area: room; }
@@ -290,6 +290,7 @@ button.chip[aria-pressed="false"] { background: transparent; }
   #scope-panel, #strip > .group-seq, #strip > .group-cell, #strip > .group-room { display: none; }
   [data-view="keys"] #strip > .group-seq, [data-view="cell"] #strip > .group-cell { display: block; }
   [data-view="cell"] #strip > .group-room { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .group-seq > .label { white-space: normal; }
   .group-room .fields, #sensor { margin-top: 0; }
   #sensor:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
   #sensor button { height: 44px; }

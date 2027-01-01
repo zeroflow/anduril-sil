@@ -19,10 +19,11 @@ const RESTART_MS = 60000;
 const RETRY_MS = [250, 500, 1000, 2000];
 
 export class ApiError extends Error {
-  constructor(code, message) {
+  constructor(code, message, detail = null) {
     super(message);
     this.name = "ApiError";
     this.code = code;
+    this.detail = detail;
   }
 }
 
@@ -126,7 +127,7 @@ export class Client {
     const reply = await res.json().catch(() => null);
     if (!res.ok || reply === null) {
       const e = (reply && reply.error) || {};
-      throw new ApiError(e.code || "", e.message || "The bench answered " + res.status + ".");
+      throw new ApiError(e.code || "", e.message || "The bench answered " + res.status + ".", e.detail);
     }
     return reply;
   }

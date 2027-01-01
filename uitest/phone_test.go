@@ -182,7 +182,7 @@ func TestPhoneLayout(t *testing.T) {
 func TestPhoneCursors(t *testing.T) {
 	_, p := openPhone(t, 390, 844)
 	p.eval(`document.querySelector("#softkeys [data-view=scope]").click(); document.querySelector("#disp-stop").click(); document.querySelector("#cursors").click()`)
-	p.wait(`!document.querySelector("#cursor-table").hidden && asil.scope.g.x0 + asil.scope.g.w + 12 === document.querySelector("#screen").clientWidth`)
+	p.wait(`!document.querySelector("#cursor-table").hidden && asil.scope.drawnWidth === document.querySelector("#screen").clientWidth`)
 	p.eval(`new Promise((r) => setTimeout(r, 200))`)
 	at := `(() => { const g = asil.scope.g, r = document.querySelector("#plot").getBoundingClientRect(); return [r.x + g.x0 + asil.scope.cursors.x[1] * g.w, r.y + g.y0 + g.h / 2, g.w]; })()`
 	v := p.eval(at).([]any)

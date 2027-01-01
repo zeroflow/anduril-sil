@@ -12,7 +12,7 @@ const HOUR_OF_SAMPLES = 180000;
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 const NARROW = "'Roboto Condensed', Bahnschrift, 'Avenir Next Condensed', 'Arial Narrow', 'Liberation Sans Narrow', sans-serif";
 const LEAST_FULL = 1000; // lm
-const PAD = { left: 38, right: 12, top: 24, lane: 20, bottom: 22 };
+const PAD = { left: 38, right: 44, top: 24, lane: 34, bottom: 22 }; // right: the decades; lane: events and button
 
 // A channel: field of the ring, unit, steps of its scale, the value at its mark (ref), and the place of
 // the mark in divisions from the centre (pos, up is positive).
@@ -20,8 +20,8 @@ function defaults() {
   return {
     ch1: { on: true, field: "lumens", name: "Light", unit: "%", log: true, lin: { steps: [0.01, 0.1, 1, 2, 5, 10, 20, 50], per: 20, ref: 0, pos: -1.5 }, dec: { steps: [0.25, 0.5, 1], per: 1, ref: 100, pos: 3.5 } },
     ch2: { on: true, field: "head", name: "Head", unit: "\u00b0C", lin: { steps: [0.5, 1, 2, 5, 10, 20], per: 10, ref: 20, pos: -1 } },
-    ch3: { on: true, field: "vcell", name: "Cell", unit: "V", lin: { steps: [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1], per: 0.2, ref: 3.6, pos: -2.5 } },
-    ch4: { on: true, field: "icell", name: "Cell", unit: "A", lin: { steps: [0.01, 0.05, 0.1, 0.2, 0.5, 1, 2, 5], per: 2, ref: 0, pos: -3.5 } },
+    ch3: { on: true, field: "vcell", name: "Cell volts", unit: "V", lin: { steps: [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1], per: 0.2, ref: 3.6, pos: -2.5 } },
+    ch4: { on: true, field: "icell", name: "Cell amps", unit: "A", lin: { steps: [0.01, 0.05, 0.1, 0.2, 0.5, 1, 2, 5], per: 2, ref: 0, pos: -3.5 } },
   };
 }
 
@@ -70,6 +70,7 @@ export class Scope {
   clear() {
     this.ring.clear();
     this.marks = [];
+    this.running = true; // nothing is left of what STOP held
     this.end = null;
     this.touch();
   }
@@ -144,7 +145,7 @@ export class Scope {
 
   setRunning(on) {
     this.running = on;
-    this.end = on ? null : this.ring.last;
+    this.end = on ? null : this.ring.last || 0; // 0: stopped before the first sample
     this.touch();
   }
 
@@ -401,6 +402,7 @@ export class Scope {
     c.clearRect(0, 0, w, h);
     const gw = w - PAD.left - PAD.right;
     const gh = h - PAD.top - PAD.lane - PAD.bottom;
+    this.drawnWidth = w;
     this.g = { x0: PAD.left, y0: PAD.top, w: gw, h: gh, dx: gw / COLS, dy: gh / ROWS, yc: PAD.top + gh / 2 };
     this.graticule(c);
     this.drawMarks(c);
@@ -546,11 +548,12 @@ export class Scope {
     label("REF head", r.head, "ch2");
   }
 
-  // drawMarks shows what cut into the run: boots, swaps, the tailcap.
+  // drawMarks shows what cut into the run: boots, swaps, the tailcap. The words stand below the screen, where
+  // no trace runs. Events that lie too close for a label each share one.
   drawMarks(c) {
     const { x0, y0, h, w } = this.g;
     c.font = "12px " + NARROW;
-    let free = x0;
+    const groups = [];
     for (const m of this.marks) {
       const x = Math.round(this.toX(m.t)) + 0.5;
       if (x < x0 || x > x0 + w) {
@@ -564,21 +567,28 @@ export class Scope {
       c.lineTo(x, y0 + h);
       c.stroke();
       c.setLineDash([]);
-      const tw = c.measureText(m.text).width;
-      const tx = Math.min(x + 4, x0 + w - tw - 4);
-      if (tx > free) {
-        c.fillStyle = "#07080a";
-        c.fillRect(tx - 2, y0 + h - 18, tw + 4, 16);
-        c.fillStyle = "#c3c8ce";
-        c.fillText(m.text, tx, y0 + h - 6);
-        free = tx + tw + 6;
+      const last = groups[groups.length - 1];
+      if (last && x < last.x + c.measureText(last.texts.join(", ")).width + 10) {
+        last.texts.push(m.text);
+      } else {
+        groups.push({ x, texts: [m.text] });
       }
     }
+    c.fillStyle = "#c3c8ce";
+    groups.forEach((g, i) => {
+      const end = i + 1 < groups.length ? groups[i + 1].x - 8 : x0 + w + PAD.right - 4;
+      const width = (s) => c.measureText(s).width;
+      let s = g.texts.join(", ");
+      for (let n = g.texts.length - 1; n > 0 && width(s) > Math.min(end - x0, 260); n--) {
+        s = g.texts.slice(0, n).join(", ") + " +" + (g.texts.length - n);
+      }
+      c.fillText(s, Math.max(x0, Math.min(g.x - 1, end - width(s))), y0 + h + 13);
+    });
   }
 
   buttonLane(c) {
     const { x0, y0, h, w } = this.g;
-    const lo = Math.round(y0 + h + 16) + 0.5;
+    const lo = Math.round(y0 + h + 30) + 0.5;
     const hi = lo - 9;
     const { t, btn } = this.ring;
     c.strokeStyle = "#c9ced4";
@@ -642,26 +652,20 @@ export class Scope {
       c.font = "12px " + NARROW;
       c.fillText(ch.unit === "V" ? s.ref.toFixed(1) + " V" : s.ref + " " + ch.unit, x0 + 5, y - 15 < y0 ? y + 13 : y - 4);
     }
-    // Decades of the light at the right edge.
+    // Decades of the light, beside the screen: inside they would cover the newest samples.
     if (this.ch.ch1.on && this.ch.ch1.log) {
       c.fillStyle = this.colour.ch1;
       c.font = "12px " + NARROW;
-      c.textAlign = "right";
       // Where a decade is low, as on a phone, every second one is enough.
       const step = this.toY("ch1", 1) - this.toY("ch1", 10) < 26 ? 2 : 1;
       for (let e = 2; e >= -3; e -= step) {
         const y = this.toY("ch1", 10 ** e);
         if (y > y0 + 2 && y < y0 + h - 4) {
           const txt = e >= 0 ? 10 ** e + " %" : (10 ** e).toFixed(-e) + " %";
-          const tw = c.measureText(txt).width;
-          c.fillStyle = "#07080a";
-          c.fillRect(x0 + w - 11 - tw, y - 7, tw + 5, 14);
-          c.fillStyle = this.colour.ch1;
-          c.fillRect(x0 + w - 5, Math.round(y), 5, 1);
-          c.fillText(txt, x0 + w - 8, y + 4);
+          c.fillRect(x0 + w + 1, Math.round(y), 4, 1);
+          c.fillText(txt, x0 + w + 7, y + 4);
         }
       }
-      c.textAlign = "left";
     }
   }
 
