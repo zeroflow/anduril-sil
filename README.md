@@ -407,7 +407,7 @@ files.
 On a target with two backends, runs on the AVR image take the time
 tolerance and `settle_us` from the manifest's `[avr]` table and have goldens
 of their own in `golden-avr/`. `--update-golden` touches only the goldens of
-the backend it runs on. The D4K, the D4S, the D4v2 and the 0273 have goldens for yasimavr only, and the D1 has none yet: their `[simavr]`
+the backend it runs on. The D4K, the D4S, the D4v2, the 0273 and the D1 have goldens for yasimavr only: their `[simavr]`
 tables say `goldens = false`, and `asil compare` checks the two emulators
 against each other instead. `verdict.json`, `junit.xml` and `summary.md` name the
 backend.
