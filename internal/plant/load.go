@@ -350,6 +350,9 @@ func (c *checker) linearPWM(m *Light) {
 		if s := ch.RBodyShare; !finite(s) || s < 0 || s > 1 || (s > 0 && (ch.ROhm == 0 || !m.Thermal.hasBody())) {
 			c.fail(p+".r_body_share", "must be in [0, 1] and needs r_ohm and the thermal body")
 		}
+		if r := ch.RTubeOhm; !finite(r) || r < 0 || (r > 0 && (ch.Switched || !m.Thermal.hasBody())) {
+			c.fail(p+".r_tube_ohm", "must not be negative, needs the thermal body and does not go with switched")
+		}
 		c.pin(p+".enable", ch.Enable)
 	}
 	if m.LED.Series != 1 {
@@ -394,6 +397,7 @@ func validateLight(file string, m *Light) error {
 		c.positive("thermal.c_body_j_per_k", *t.CBodyJPerK)
 		c.positive("thermal.k_head_body_w_per_k", *t.KHeadBodyWPerK)
 	}
+	c.nonNegative("thermal.sensor_delay_s", t.SensorDelayS)
 	if c.err == nil && t.minTau() < 0.1 {
 		c.fail("thermal", "the smallest time constant C/k is %.3g s, below 0.1 s (the 10 ms plant tick would be unstable)", t.minTau())
 	}

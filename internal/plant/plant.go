@@ -80,7 +80,7 @@ func New(cfg *Config) *Plant {
 	for _, ch := range cfg.Light.Outputs() {
 		p.regs[ch] = 0
 	}
-	p.st = state{soc: cfg.SOC, tHead: cfg.Ambient, tDriver: cfg.Ambient, tBody: cfg.Ambient, ambient: cfg.Ambient}
+	p.st = state{soc: cfg.SOC, tHead: cfg.Ambient, tDriver: cfg.Ambient, tBody: cfg.Ambient, tSensor: cfg.Ambient, ambient: cfg.Ambient}
 	return p
 }
 
@@ -184,7 +184,7 @@ func (p *Plant) values(force bool) (inputs, debug []Value) {
 	if v, ok := pick(ChVBat, op.vbat); ok {
 		inputs = append(inputs, v)
 	}
-	if v, ok := pick(ChTemp, p.st.tDriver+p.cfg.SensorOffset); ok {
+	if v, ok := pick(ChTemp, p.st.sensed(&p.cfg.Light.Thermal)+p.cfg.SensorOffset); ok {
 		inputs = append(inputs, v)
 	}
 	dbg := map[string]float64{

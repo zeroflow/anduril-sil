@@ -1,0 +1,57 @@
+# Emisar D1 with the linear driver and no FET (Anduril model 0125, hank/emisar-d1v2/nofet): one
+# 18650 cell, one SFT-40, 95 g without and 142 g with the cell.
+# Lights of this name with another driver or LED need another model.
+# Schema: plant/README.md. Each value is marked: sourced, measured, fitted or
+# estimate. The fit, its checks and what it leaves open: docs/hardware-checks/d1v2.md.
+schema = 1
+target = "hank/emisar-d1v2/nofet"
+driver = "linear-pwm"
+source = "pins and duties: hw/hank/noctigon-kr4/hwdef.h, nofet/hwdef.c, nofet/anduril.h (fork commit in anduril.lock); LED: Luminus PDS-003134 and budgetlightforum.com/t/67043; current: budgetlightforum.com/t/57210 post 3957 and t/69864 post 10; current, resistance and heat: fitted to recordings of 2026-12-31; see the comments"
+
+# Sourced (hwdef.h): the PWM of timer 1 (PB3), filtered, is the reference of a linear regulator,
+# so the LED carries the mean current steadily. The period (ICR1) is 255 to 16383 by level.
+# PB0 switches the op-amp.
+# max_a: fitted, not measured. 6.2 to 7.2 A fit nearly as well. The maker says 9 A for the SFT-40 in the KR1, whose
+# driver has the same circuit; the DM11 with this LED has 7.5 A.
+# r_tube_ohm: fitted, 0.035 to 0.06 fit. Springs, switch and tube, and whatever the cell of the recordings
+# has more than a new one: the recordings cannot separate these.
+[[channels]]
+name = "linear"
+duty_ch = "reg.ocr1a"
+top_ch = "reg.icr1"
+full_scale = 255
+max_a = 6.87
+leds = 1
+r_tube_ohm = 0.042
+enable = { ch = "reg.portb", bit = 0, level = 1 }
+
+# Sourced: the light's LED is an SFT-40 6500 K. Its bins are not known.
+[led]
+model = "luminus-sft40-6500k"
+series = 1
+
+# Fitted to steps, ceiling run and two turbo runs. The board is light and hardly connected to the head, so
+# the sensor warms ahead of the head. The heat stores add up to 145 J/K, somewhat more than metal and cell have by
+# weight (at most 130): the way from the body to the air is missing here, and the store stands in for it.
+# sensor_delay_s: fitted, 4 to 12 s fit. It can be exchanged with the board's own time constant,
+# c_driver / (k_head_driver + k_driver_ambient), which is 9 s.
+[thermal]
+c_head_j_per_k = 37.3
+c_driver_j_per_k = 1.53
+k_head_driver_w_per_k = 0.127
+k_driver_ambient_w_per_k = 0.05
+c_body_j_per_k = 106.0
+k_head_body_w_per_k = 0.151
+sensor_delay_s = 8.0
+
+# Measured: the light is used with a US18650VTC6. Curve and resistance are those of a new one.
+[battery]
+default = "sony-vtc6"
+form_factors = ["18650"]
+
+# Sourced (hwdef.h): passive aux RGB LEDs, wired and driven as on the D4K. The
+# button LED (PA2) is not part of the model.
+[aux]
+r = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 5 }
+g = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 4 }
+b = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 3 }

@@ -31,7 +31,8 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | `boost.vin_min_v` | V | UVLO: a load that would pull the cell below it makes the boost hiccup |
 | `boost.vin_hiccup_v` | V | average cell voltage while hiccupping, in [0, `vin_min_v`] |
 | `[[channels]] name`, `duty_ch`, `full_scale`, `max_a`, `leds`, `enable` | A | `linear-pwm`: one channel each; its current is `max_a` times `duty_ch / full_scale` while `enable` holds, split over `leds` LEDs in parallel. `led.series` is 1 and `led.parallel` absent |
-| `[[channels]] top_ch` | | optional: the register that holds the period of the PWM, where the firmware changes it with the level (Emisar D4v2: `reg.icr1`). The duty is then `duty_ch / top_ch`; `full_scale` holds until the period is known |
+| `[[channels]] top_ch` | | optional: the register that holds the period of the PWM, where the firmware changes it with the level (Emisar D4v2 and D1: `reg.icr1`). The duty is then `duty_ch / top_ch`; `full_scale` holds until the period is known |
+| `[[channels]] r_tube_ohm` | Ω | optional, not with `switched`, needs the thermal body: resistance between cell and LEDs outside the driver board (springs, wires, contacts) of a channel with a regulator. The current is what the duty asks for, as long as the cell's voltage is enough for LEDs and resistance; below that it is what the voltage allows. The resistance's heat goes to the body, and only the rest of the spare voltage heats the driver |
 | `[[channels]] switched` | | optional, for one channel: a FET without a regulator. `max_a` flows while it is on, and the duty is the share of time it is on. Light, power and cell current are then the time means of the two states. Without it a channel carries the mean current steadily, which gives too much light at part duty. While it is on, its current is that of all channels together |
 | `[[channels]] r_ohm` | Ω | optional, with `switched`: resistance between cell and LEDs. The current while on then follows from the cell's voltage; `max_a` only limits it. Its heat goes to the driver |
 | `[[channels]] r_body_share` | | optional, with `r_ohm` and the thermal body: share of `r_ohm` outside the driver board (springs, wires, contacts), [0, 1]. Its heat goes to the body instead of the driver |
@@ -41,6 +42,7 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | `thermal.c_head_j_per_k`, `thermal.c_driver_j_per_k` | J/K | heat capacity of the head (LEDs) and of the driver board (MCU temperature sensor) |
 | `thermal.k_head_driver_w_per_k`, `thermal.k_driver_ambient_w_per_k` | W/K | conductances head to driver and driver to ambient; the smallest time constant C/k must be at least 0.1 s |
 | `thermal.c_body_j_per_k`, `thermal.k_head_body_w_per_k` | J/K, W/K | optional, both or neither: a second heat store behind the head (tube and cell), which exchanges heat with the head only |
+| `thermal.sensor_delay_s` | s | optional: time constant with which the MCU's temperature sensor follows the driver board, for a board whose hot part is not next to the MCU. `plant.t_driver` stays the board; only the firmware's reading lags |
 | `battery.default`, `battery.form_factors` | | default battery id and the form factors the light takes |
 | `[aux] r/g/b = { ch, out, bit, pull }` | | optional: passive aux RGB pins, `ch` the port direction channel (`reg.port<x>_dir`, or `reg.ddr<x>` on the attiny1634), `out` the same port's output channel (`reg.port<x>_out` or `reg.port<x>`), `bit` 0 to 7; output low = off, input with pull-up = low, output high = high; `pull` is the pull-up register `reg.pue<x>` on the attiny1634, where an input without pull-up is off (sil-invariants aux colour) |
 | `[clamp] pin = { ch, bit, level }` | | optional: the pin that forces the LED output to zero at `level` (D3AA IN- NFET); without it the power-off invariant is `not_applicable` |
@@ -80,4 +82,4 @@ in `flux_lm`.
 
 `samsung-50s` (21700) is the default cell of the X4 Stellar, which also
 takes the `sony-vtc6` (18650); the Emisar D4K has the same default and takes both. For the Emisar D4S it stands in for a 26650
-of about the same capacity (estimate). The `sony-vtc6` is the default of the Emisar D4v2 and the 0273. Neither fits the D3AA.
+of about the same capacity (estimate). The `sony-vtc6` is the default of the Emisar D4v2, the 0273 and the Emisar D1. Neither fits the D3AA.

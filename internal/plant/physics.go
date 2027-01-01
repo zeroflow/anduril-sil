@@ -247,8 +247,8 @@ func solveSwitched(c *Config, soc, vrc float64, cmd []float64, k int, duty float
 // current of each channel (design D7 of p5-simavr-attiny1634). The battery
 // gives the same current as the LEDs carry, and what is left of its voltage
 // becomes heat in the driver. A channel whose LEDs need more voltage than
-// the cell has under load carries the current at which their forward voltage
-// equals the cell's.
+// the cell has under load, with the drop over RTubeOhm, carries the current at
+// which the two are equal.
 func solveLinear(c *Config, soc, vrc float64, cmd []float64) operating {
 	b, l := &c.Battery, &c.Light
 	e, ri := b.OCV(soc)-vrc, b.Ri(soc)
@@ -263,7 +263,7 @@ func solveLinear(c *Config, soc, vrc float64, cmd []float64) operating {
 	currents := func(v float64) (is []float64, sum float64) {
 		is = make([]float64, len(cmd))
 		for k, i := range cmd {
-			is[k] = c.LED.currentAt(v, i, l.Channels[k].LEDs)
+			is[k] = c.LED.currentAt(v, i, l.Channels[k].LEDs, l.Channels[k].RTubeOhm)
 			sum += is[k]
 		}
 		return is, sum
@@ -290,23 +290,25 @@ func solveLinear(c *Config, soc, vrc float64, cmd []float64) operating {
 	for k, i := range is {
 		n := float64(l.Channels[k].LEDs)
 		op.pLed += c.LED.vf(i/n) * i
+		op.pBody += l.Channels[k].RTubeOhm * i * i
 		op.lumens += c.LED.flux(i/n) * n
 	}
 	return op
 }
 
-// currentAt is the current of n LEDs in parallel at voltage v, at most i.
-func (m *LED) currentAt(v, i float64, n int) float64 {
+// currentAt is the current of n LEDs in parallel, behind the resistance r, at voltage v,
+// at most i.
+func (m *LED) currentAt(v, i float64, n int, r float64) float64 {
 	switch {
 	case i <= 0 || v <= m.vf(0):
 		return 0
-	case m.vf(i/float64(n)) <= v:
+	case m.vf(i/float64(n))+r*i <= v:
 		return i
 	}
 	lo, hi := 0.0, i
 	for range 50 {
 		mid := (lo + hi) / 2
-		if m.vf(mid/float64(n)) <= v {
+		if m.vf(mid/float64(n))+r*mid <= v {
 			lo = mid
 		} else {
 			hi = mid
@@ -321,6 +323,7 @@ type state struct {
 	soc, vrc       float64
 	tHead, tDriver float64
 	tBody          float64
+	tSensor        float64 // follows tDriver; only with SensorDelayS
 	ambient        float64
 }
 
@@ -343,4 +346,15 @@ func (s *state) advance(c *Config, op operating, dt float64) {
 	}
 	s.tHead += (pHead - qHD) / th.CHeadJPerK * dt
 	s.tDriver += (pDriver + qHD - qDA) / th.CDriverJPerK * dt
+	if th.SensorDelayS > 0 {
+		s.tSensor += (s.tDriver - s.tSensor) * (1 - math.Exp(-dt/th.SensorDelayS))
+	}
+}
+
+// sensed is the temperature at the MCU's sensor, without the sensor's own error.
+func (s *state) sensed(th *Thermal) float64 {
+	if th.SensorDelayS > 0 {
+		return s.tSensor
+	}
+	return s.tDriver
 }

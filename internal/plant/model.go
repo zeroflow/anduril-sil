@@ -82,6 +82,11 @@ type Boost struct {
 // while on follows from the cell's voltage, and MaxA only limits it. RBodyShare is
 // the part of ROhm outside the driver board (springs, wires, contacts of the tube):
 // its heat goes to the body.
+//
+// RTubeOhm is for a channel with a regulator: the resistance between cell and LEDs
+// outside the driver board. The regulator keeps the current only while the cell has the
+// voltage for LEDs and resistance; below that the channel carries what the voltage allows.
+// The resistance's heat goes to the body.
 type PWMChannel struct {
 	Name       string  `toml:"name" json:"name"`
 	DutyCh     string  `toml:"duty_ch" json:"duty_ch"`
@@ -93,6 +98,7 @@ type PWMChannel struct {
 	RiseShare  float64 `toml:"rise_share" json:"rise_share,omitempty"`
 	ROhm       float64 `toml:"r_ohm" json:"r_ohm,omitempty"`
 	RBodyShare float64 `toml:"r_body_share" json:"r_body_share,omitempty"`
+	RTubeOhm   float64 `toml:"r_tube_ohm" json:"r_tube_ohm,omitempty"`
 	Enable     Pin     `toml:"enable" json:"enable"`
 }
 
@@ -115,6 +121,10 @@ func (r LEDRef) strings() int {
 // Thermal holds the two lumped nodes: head (LEDs) and driver board (boost,
 // MCU temperature sensor), and optionally a third one behind the head, the
 // body with the cell, which exchanges heat with the head only.
+//
+// SensorDelayS is the time constant with which the MCU's temperature sensor follows the
+// driver board, where the part that heats the board is not next to the MCU. Without it
+// the sensor has the board's temperature.
 type Thermal struct {
 	CHeadJPerK          float64  `toml:"c_head_j_per_k" json:"c_head_j_per_k"`
 	CDriverJPerK        float64  `toml:"c_driver_j_per_k" json:"c_driver_j_per_k"`
@@ -122,6 +132,7 @@ type Thermal struct {
 	KDriverAmbientWPerK float64  `toml:"k_driver_ambient_w_per_k" json:"k_driver_ambient_w_per_k"`
 	CBodyJPerK          *float64 `toml:"c_body_j_per_k" json:"c_body_j_per_k,omitempty"`
 	KHeadBodyWPerK      *float64 `toml:"k_head_body_w_per_k" json:"k_head_body_w_per_k,omitempty"`
+	SensorDelayS        float64  `toml:"sensor_delay_s" json:"sensor_delay_s,omitempty"`
 }
 
 // hasBody reports whether the model has the body node.

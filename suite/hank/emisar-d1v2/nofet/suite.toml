@@ -1,0 +1,81 @@
+# SiL suite of the Emisar D1 with the linear driver (Anduril model 0125). The firmware is
+# the AVR image in an emulator: yasimavr by default, or simavr. Scenarios and tolerances are
+# the 0273's. The button LED is in the traces (reg.ddra, reg.porta, reg.puea, bit 2); no
+# check decodes it.
+target = "hank/emisar-d1v2/nofet"
+golden_tolerance_ms = 5
+settle_us = 200
+
+[[scenario]]
+name = "boot"
+golden = true
+
+[[scenario]]
+name = "on-off"
+golden = true
+
+[[scenario]]
+name = "ramp-hold"
+golden = true
+
+# 10H leaves the Simple UI, 6C while on switches to the stepped ramp (levels
+# 11 to 130 in 7 steps), then hold from off.
+[[scenario]]
+name = "ramp-stepped"
+golden = true
+
+[[scenario]]
+name = "turbo-2c"
+golden = true
+
+# From the Advanced UI (10H first), as on the D4K.
+[[scenario]]
+name = "battcheck-3c"
+golden = true
+
+[[scenario]]
+name = "lockout-4c"
+golden = true
+
+[[scenario]]
+name = "aux-config-7c"
+golden = true
+
+# Lockout while vbat steps from 4.0 to 3.6 to 3.2 V.
+[[scenario]]
+name = "sleep-voltage"
+sleep_voltage = true
+
+# Lockout with 20 mV seeded gaussian jitter around the green/cyan switching
+# voltage, the D4K's scenario.
+[[scenario]]
+name = "aux-chatter"
+chatter = true
+
+[[scenario]]
+name = "plant-lvp"
+
+# Turbo from a full cell at 34 C, so that the light gets hot enough for a check. The plant's
+# heat values are fitted (plant/lights/emisar-d1v2-nofet.toml). On the lock commit the MCU peaks at
+# 49.8 C at 40 s of the scenario, 1.8 C above the limit, and is at 45.8 C at 480 s and at most 46.1 C
+# after that, 1.9 C below it. Wanted is at least 1 C both ways: at 32 C it never gets above the limit, and at
+# 35 C it ends at 47.0 C. The light is then at level 80, below which the firmware does not step down.
+[[scenario]]
+name = "plant-thermal"
+thermal = { max_c = 48, by_ms = 480000 }
+
+[escape]
+default = "1C"
+states = { lockout_state = "4C" }
+
+# Goldens are kept for one emulator; `asil compare` checks the two.
+[simavr]
+settle_us = 200
+goldens = false
+
+[compare]
+tolerance_ms = 5
+awake_percent = 1
+carry_ms = 1000
+# As on the D4K, the D4v2 and the 0273.
+short_us = 400
