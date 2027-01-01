@@ -83,7 +83,7 @@ P10 the D4v2, P11 the boost driver 0273, P12 the D1).
 | `make test` | `go vet` and the Go unit tests: codec vectors, the lockstep session and the scenario driver against the fork's fake test firmware. |
 | `make uitest` | The tests of the web page in a headless Chrome (`google-chrome` or `chromium` in the PATH, or `ASIL_CHROME`); fails without one. Needs no firmware. |
 | `make e2e` | End-to-end scenarios against the real D3AA, 0461, D4K, D4S, D4v2, 0273 and D1 firmware. |
-| `make e2e-golden`, `make e2e-rest` | The same in two groups: the tests whose names end in `Goldens` or `Compare`, and all others. CI runs both in parts, such as `make e2e-rest PART=1/2`. |
+| `make e2e-golden`, `make e2e-rest` | The same in two groups: the tests whose names end in `Goldens` or `Compare`, and all others. CI runs both in parts, such as `make e2e-rest PART=1/3`. |
 | `make check-avr` | Build `TARGET` with avr-gcc from the fork's `trunk` branch (upstream) and from the lock commit, and compare the hex files byte for byte. |
 
 The build reads the fork only through `git archive` of the pinned commit:
@@ -740,7 +740,7 @@ built yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
 - `unit`: `make test`, `make test-c`. Does not wait.
 - `uitest`: `make uitest` with the Chrome of the runner image. Does not wait, and needs neither firmware nor emulator.
 - `e2e-golden` and `e2e-rest`: the e2e tests in two groups. The name of a test decides its
-  group (`E2E_GOLDEN` in the Makefile). Each group runs in two parts, `make e2e-golden PART=1/2` and
+  group (`E2E_GOLDEN` in the Makefile). The golden group runs in two parts, the other in three, `make e2e-golden PART=1/2` and
   so on. The parts take turns through the tests, ordered by the last word of their names
   (`…Readings`, `…Measured`), because such tests take about as long for each light. So a new
   test or light needs no change here. For more parts, change only the `part` list of the matrix.
