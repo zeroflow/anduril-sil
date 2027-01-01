@@ -1,13 +1,16 @@
-# Web UI: what it changes in the plant
+# Optional web UI
 
 ## Why
 
-The page shows lumens. The recordings know the light in percent only, and published measurements put three
+Operating a simulated light took `asil press`, `asil set` and `asil watch` in a terminal, and plots made by hand.
+The page shows lumens, too. The recordings know the light in percent only, and published measurements put three
 of the lights 8 to 20 % away from the LED models. Design of the page itself:
 `docs/superpowers/specs/2027-01-01-web-ui-design.md`; its contract: `docs/web-api.md`.
 
 ## What Changes
 
+- `asil up --web` serves a page for the running light; off by default, local unless `--listen` is given, no login.
+- New commands: `cell`, `tailcap`, `pause`, `resume`, `speed`, `light`, `live`, `history`, `catalog`, `recording`.
 - A light model can carry an output factor for the reported lumens, and says what its lumens rest on.
 - CI runs the browser tests of the page, and the job `test` needs them.
 - Three things change for instances without `--web`, all intended:
@@ -20,8 +23,14 @@ of the lights 8 to 20 % away from the LED models. Design of the page itself:
 
 ## Capabilities
 
+### New Capabilities
+
+- `web-ui`: the web server, its limits, and what the page can do to the light.
+
 ### Modified Capabilities
 
+- `asil-instance`: one EEPROM per light with `--web`; `--fresh-eeprom` erases no other light's.
+- `asil-sim-control`: pause, resume and speed at run time; `step` while paused.
 - `plant-model`: output factor of a light.
 - `sil-ci`: a job for the browser tests.
 
