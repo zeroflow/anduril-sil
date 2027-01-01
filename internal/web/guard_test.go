@@ -76,6 +76,8 @@ func (c *recControl) Light(context.Context, control.LightRequest) (control.Light
 	return control.LightResult{}, nil
 }
 
+func (c *recControl) Watch(context.Context, control.WatchRequest, func(any) error) error { return nil }
+
 // guarded is the production chain around a recording Control: the guard outside web.NewHandler.
 func guarded(c Bench, o GuardOptions) http.Handler {
 	static := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}, "js/app.js": {Data: []byte("1")}}
@@ -351,5 +353,29 @@ func TestWebSocketOrigin(t *testing.T) {
 	}
 	if res == nil || res.StatusCode != http.StatusForbidden {
 		t.Fatalf("upgrade with Host evil.example: response %v, want 403", res)
+	}
+}
+
+// A stream holds one of the few slots: another site must not open one. Reading once stays open to
+// all, and a client that is no browser sends neither header.
+func TestForeignStreamRefused(t *testing.T) {
+	h := guarded(&recControl{}, GuardOptions{Hostname: "testbox"})
+	const host = "127.0.0.1:8054"
+	for _, op := range control.Operations {
+		stream := op.Transport == "ndjson"
+		if op.Method != http.MethodGet || !stream && op.Path != "/api/v1/status" {
+			continue
+		}
+		for _, hdr := range [][]string{{"Sec-Fetch-Site", "cross-site"}, {"Sec-Fetch-Site", "same-site"}, {"Origin", "http://evil.example"}} {
+			rec := do(h, http.MethodGet, op.Path, host, "", hdr...)
+			if refused := rec.Code == http.StatusForbidden && strings.Contains(rec.Body.String(), "origin_rejected"); refused != stream {
+				t.Errorf("GET %s with %v = %d %s", op.Path, hdr, rec.Code, rec.Body)
+			}
+		}
+		for _, hdr := range [][]string{nil, {"Sec-Fetch-Site", "same-origin"}, {"Sec-Fetch-Site", "none"}, {"Origin", "http://" + host}} {
+			if rec := do(h, http.MethodGet, op.Path, host, "", hdr...); rec.Code == http.StatusForbidden {
+				t.Errorf("GET %s with %v = %d %s", op.Path, hdr, rec.Code, rec.Body)
+			}
+		}
 	}
 }

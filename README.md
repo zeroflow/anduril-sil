@@ -81,6 +81,7 @@ P10 the D4v2, P11 the boost driver 0273, P12 the D1).
 | `make fw-ubsan` | The same with UBSan (abort on the first report), into `build/<sha>/<target>-ubsan/`. |
 | `make test-c` | The fork's C unit tests (runtime under ASan+UBSan) and the C codec test against `protocol/vectors/frames.tsv`, on the pinned commit. |
 | `make test` | `go vet` and the Go unit tests: codec vectors, the lockstep session and the scenario driver against the fork's fake test firmware. |
+| `make uitest` | The tests of the web page in a headless Chrome (`google-chrome` or `chromium` in the PATH, or `ASIL_CHROME`); fails without one. Needs no firmware. |
 | `make e2e` | End-to-end scenarios against the real D3AA, 0461, D4K, D4S, D4v2, 0273 and D1 firmware. |
 | `make e2e-golden`, `make e2e-rest` | The same in two groups: the tests whose names end in `Goldens` or `Compare`, and all others. CI runs both in parts, such as `make e2e-rest PART=1/2`. |
 | `make check-avr` | Build `TARGET` with avr-gcc from the fork's `trunk` branch (upstream) and from the lock commit, and compare the hex files byte for byte. |
@@ -366,8 +367,9 @@ The button goes down and up when the page's messages arrive. If the connection i
 lost, the bench lets go of a button the page held, within about 3 s.
 
 **Another light.** Choosing one in the page, or `asil light TARGET`, goes on with it in the
-same instance and at the same address; each light keeps its own EEPROM there. The present
-light runs until the other firmware is built, and comes back if that one does not start.
+same instance and at the same address; each light keeps its own EEPROM there
+(`--fresh-eeprom` erases only that of the light it starts), and speed, room temperature and a pause stay. The present
+light runs until the other firmware is built, and comes back as it was set, but cold, if that one does not start.
 
 **Compared with a recording** the firmware may step down at another moment: the temperature
 sensors of the measured lights read several degrees low, and the bench has an exact one.
@@ -733,12 +735,13 @@ built yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
   package list, build script, Python, compiler), else they build their own and show a
   warning. If the build fails, all of them fail, too.
 - `unit`: `make test`, `make test-c`. Does not wait.
+- `uitest`: `make uitest` with the Chrome of the runner image. Does not wait, and needs neither firmware nor emulator.
 - `e2e-golden` and `e2e-rest`: the e2e tests in two groups. The name of a test decides its
   group (`E2E_GOLDEN` in the Makefile). Each group runs in two parts, `make e2e-golden PART=1/2` and
   so on. The parts take turns through the tests, ordered by the last word of their names
   (`…Readings`, `…Measured`), because such tests take about as long for each light. So a new
   test or light needs no change here. For more parts, change only the `part` list of the matrix.
-- `test`: fails unless the e2e jobs all succeeded and every e2e test ran in exactly one of
+- `test`: fails unless `uitest` and the e2e jobs all succeeded and every e2e test ran in exactly one of
   them (`cmd/e2epart check` on the lists that they leave as artifacts).
 - `sil`: `asil check` for every entry of the matrix
   (`hank/emisar-d3aa` and `fireflies/lume-x1/attiny1616` on both backends,

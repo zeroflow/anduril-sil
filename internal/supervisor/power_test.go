@@ -579,3 +579,18 @@ func TestPressWithoutCaller(t *testing.T) {
 		runtime.Gosched()
 	}
 }
+
+// lumens_peak is the most light since the run began, not the last value.
+func TestLumensPeak(t *testing.T) {
+	r := newRecorder(&plant.Light{})
+	st := &control.Status{Outputs: map[string]float64{}}
+	if l := r.live(st, ""); l.Light.LumensPeak != nil {
+		t.Errorf("peak %g before any light", *l.Light.LumensPeak)
+	}
+	for i, c := range []struct{ lumens, peak float64 }{{100, 100}, {500, 500}, {200, 500}, {0, 500}, {501, 501}} {
+		r.event(events.Event{T: int64(i), K: "out", Ch: plant.ChLumens, V: c.lumens}, st)
+		if l := r.live(st, ""); l.Light.LumensPeak == nil || *l.Light.LumensPeak != c.peak {
+			t.Errorf("after %g lm the peak is %v, want %g", c.lumens, l.Light.LumensPeak, c.peak)
+		}
+	}
+}

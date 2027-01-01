@@ -39,7 +39,8 @@ type GuardOptions struct {
 //     cross-site (Sec-Fetch-Site, else an Origin that is not the Host) answers 403 origin_rejected.
 //     Requests with neither header (the CLI, curl, scripts) are not browser requests and pass. Safe
 //     methods always pass, which is sound because control.Operations has no GET row that changes
-//     anything (TestCSRFCoversEveryMutatingRoute).
+//     anything (TestCSRFCoversEveryMutatingRoute). The exception are streams (watch): a page elsewhere
+//     could not read one, but would hold one of the few slots, so they are checked like a POST.
 //
 // The /ws upgrade is a GET, so its origin check is the library's: websocket.Accept refuses an Origin
 // that differs from the Host as long as nobody sets InsecureSkipVerify or OriginPatterns.
@@ -62,16 +63,23 @@ func Guard(h http.Handler, o GuardOptions) http.Handler {
 	}
 
 	cop := http.NewCrossOriginProtection()
-	cop.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	deny := func(w http.ResponseWriter, r *http.Request) {
 		origin := r.Header.Get("Origin")
 		if origin == "" {
 			origin = "Sec-Fetch-Site: " + r.Header.Get("Sec-Fetch-Site")
 		}
 		control.WriteError(w, http.StatusForbidden,
-			apperr.Failed("origin_rejected", "cross-origin request rejected: only the bench's own page may change it",
+			apperr.Failed("origin_rejected", "cross-origin request rejected: only the bench's own page may change it or open a stream",
 				map[string]any{"origin": origin}))
-	}))
+	}
+	cop.SetDenyHandler(http.HandlerFunc(deny))
 	protected := cop.Handler(h)
+	streams := map[string]bool{}
+	for _, op := range control.Operations {
+		if op.Method == http.MethodGet && op.Transport == "ndjson" {
+			streams[op.Path] = true
+		}
+	}
 
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		host, ok := requestHost(r.Host, allowed)
@@ -85,6 +93,10 @@ func Guard(h http.Handler, o GuardOptions) http.Handler {
 			return
 		}
 		setSecurityHeaders(w, host)
+		if streams[r.URL.Path] && cop.Check(&http.Request{Method: http.MethodPost, Host: r.Host, URL: r.URL, Header: r.Header}) != nil {
+			deny(w, r)
+			return
+		}
 		protected.ServeHTTP(w, r)
 	})
 }

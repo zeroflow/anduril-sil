@@ -64,6 +64,7 @@ type DriverConfig struct {
 	PID      int
 	Manual   bool
 	Speed    float64 // real-time factor, > 0 (ignored in manual mode)
+	Paused   bool    // time stands still until Pause(false) (not in manual mode)
 	VBat     float64
 	Temp     float64
 	// Plant, when set, drives vbat and temp (VBat and Temp are ignored).
@@ -163,6 +164,7 @@ func NewDriver(cfg DriverConfig) *Driver {
 		reqs:   make(chan func(), 16),
 		done:   make(chan struct{}),
 		speed:  cfg.Speed,
+		paused: cfg.Paused,
 		inputs: map[string]float64{"vbat": cfg.VBat, "temp": cfg.Temp, "button": 0},
 	}
 	if cfg.Plant != nil {
@@ -185,6 +187,7 @@ func NewDriver(cfg DriverConfig) *Driver {
 		Phase:    control.PhaseStarting,
 		Mode:     mode,
 		Speed:    cfg.Speed,
+		Paused:   cfg.Paused,
 		Inputs:   map[string]float64{},
 		Outputs:  map[string]float64{},
 		Web:      cfg.Web,

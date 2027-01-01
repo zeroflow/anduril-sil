@@ -30,7 +30,6 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/control"
 	"github.com/zeroflow/anduril-sil/internal/events"
 	"github.com/zeroflow/anduril-sil/internal/instance"
-	"github.com/zeroflow/anduril-sil/internal/plant"
 	"github.com/zeroflow/anduril-sil/internal/web"
 )
 
@@ -39,8 +38,9 @@ type Options struct {
 	Clock      clock.Clock
 	NewSession func(stderr *os.File) Session
 	// Switch prepares spec for another light: its firmware is built and its plant resolved, nothing
-	// else is touched. Without it `asil light` is refused.
-	Switch func(ctx context.Context, p instance.Paths, spec instance.Spec, target string, ambient float64) (instance.Spec, error)
+	// else is touched. Speed, room temperature
+	// and pause follow when this run has ended. Without it `asil light` is refused.
+	Switch func(ctx context.Context, p instance.Paths, spec instance.Spec, target string) (instance.Spec, error)
 }
 
 type supervisor struct {
@@ -52,7 +52,7 @@ type supervisor struct {
 
 	downOnce sync.Once
 	downReq  chan struct{}
-	switchFn func(ctx context.Context, target string, ambient float64) (instance.Spec, error)
+	switchFn func(ctx context.Context, target string) (instance.Spec, error)
 	switchMu sync.Mutex     // held while a switch is being prepared, and for good once one is agreed
 	next     *instance.Spec // the light to go on with; set before nextReq is closed
 	nextReq  chan struct{}
@@ -91,7 +91,8 @@ func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) erro
 // handover is what one run of an instance leaves to the next.
 type handover struct {
 	run int
-	// prev is the light to go back to if the firmware of this run does not start.
+	// prev is the light, as it was set when it ended, to go back to if the firmware of this run
+	// does not start.
 	prev *instance.Spec
 	// failed says why the last switch failed.
 	failed *control.SwitchError
@@ -172,12 +173,12 @@ func serve(ctx context.Context, name string, log *slog.Logger, opt Options, h *h
 	}
 	h.prev = nil
 	if opt.Switch != nil {
-		s.switchFn = func(ctx context.Context, target string, ambient float64) (instance.Spec, error) {
-			return opt.Switch(ctx, p, spec, target, ambient)
+		s.switchFn = func(ctx context.Context, target string) (instance.Spec, error) {
+			return opt.Switch(ctx, p, spec, target)
 		}
 	}
 	s.d = NewDriver(DriverConfig{
-		Instance: name, Backend: spec.Backend, PID: os.Getpid(), Manual: spec.Manual, Speed: spec.Speed,
+		Instance: name, Backend: spec.Backend, PID: os.Getpid(), Manual: spec.Manual, Speed: spec.Speed, Paused: spec.Paused,
 		VBat: spec.VBat, Temp: spec.Temp, Plant: spec.Plant, Clock: opt.Clock, Broker: s.broker, Log: log,
 		Command:    func() *exec.Cmd { return exec.Command(spec.Firmware, args...) },
 		NewSession: newSession,
@@ -249,10 +250,18 @@ func serve(ctx context.Context, name string, log *slog.Logger, opt Options, h *h
 		return false, srvErr
 	}
 	h.failed = s.failed
+	next := *s.next
 	if h.failed == nil { // a switch, not the way back from one
-		h.prev = &spec
+		now := s.d.Settings(spec)
+		h.prev = &now
+		next.Speed, next.Paused = now.Speed, now.Paused
+		if now.Plant != nil && next.Plant != nil {
+			pc := *next.Plant
+			pc.Ambient = now.Plant.Ambient
+			next.Plant = &pc
+		}
 	}
-	if err := instance.WriteSpec(p, *s.next); err != nil {
+	if err := instance.WriteSpec(p, next); err != nil {
 		return false, err
 	}
 	return true, nil
@@ -308,7 +317,7 @@ func (s *supervisor) fail(target string, err error) {
 	e := apperr.AsError(err)
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
-	s.pending, s.failed = nil, &control.SwitchError{Target: target, Code: e.Code, Message: e.Message}
+	s.pending, s.failed = nil, &control.SwitchError{Target: target, Code: e.Code, Message: e.Message, Detail: e.Detail}
 }
 
 // dress adds to the driver's state what only the supervisor knows.
@@ -329,20 +338,14 @@ func (s *supervisor) Light(ctx context.Context, r control.LightRequest) (control
 		return control.LightResult{}, apperr.Failed("light_switching", "another light is being started already", nil)
 	}
 	s.setSwitching(r.Target, control.SwitchBuilding)
-	st := s.d.Status()
-	ambient := float64(plant.DefaultAmbient)
-	if v, ok := st.Inputs[plant.ChAmbient]; ok {
-		ambient = v
-	}
 	// not ctx: a page that is closed or sleeps meanwhile does not stop it
-	next, err := s.switchFn(s.life, r.Target, ambient)
+	next, err := s.switchFn(s.life, r.Target)
 	if err != nil {
 		s.fail(r.Target, err)
 		s.switchMu.Unlock()
 		return control.LightResult{}, err
 	}
 	s.setSwitching(r.Target, control.SwitchStarting)
-	next.Speed = s.d.Status().Speed
 	s.next = &next
 	close(s.nextReq)
 	select {

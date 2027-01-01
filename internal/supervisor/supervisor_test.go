@@ -292,11 +292,11 @@ func TestWatchStreamCap(t *testing.T) {
 func TestSwitchLight(t *testing.T) {
 	var broken string // a firmware that does not start
 	prepare := make(chan struct{})
-	opt := Options{Switch: func(_ context.Context, p instance.Paths, spec instance.Spec, target string, _ float64) (instance.Spec, error) {
+	opt := Options{Switch: func(_ context.Context, p instance.Paths, spec instance.Spec, target string) (instance.Spec, error) {
 		<-prepare
 		switch target {
 		case "nobuild":
-			return spec, apperr.Infra("build_failed", "no build", nil)
+			return spec, apperr.Infra("build_failed", "no build", map[string]any{"tail": "cc: why"})
 		case "nostart":
 			spec.Firmware = broken
 		}
@@ -363,7 +363,7 @@ func TestSwitchLight(t *testing.T) {
 		t.Errorf("answer %+v", a)
 	}
 	l = until("build failed", func(l control.Live) bool { return l.Switching == nil })
-	if l.Session != old.Session || l.SwitchError == nil || l.SwitchError.Target != "nobuild" || l.SwitchError.Code != "build_failed" {
+	if l.Session != old.Session || l.SwitchError == nil || l.SwitchError.Target != "nobuild" || l.SwitchError.Code != "build_failed" || l.SwitchError.Detail["tail"] != "cc: why" {
 		t.Errorf("after the failed build: session %s, %+v", l.Session, l.SwitchError)
 	}
 
@@ -432,3 +432,100 @@ func testWeb(t *testing.T) *instance.WebSpec {
 	ln.Close()
 	return &instance.WebSpec{WebInfo: instance.WebInfo{URL: instance.WebURL("127.0.0.1", port), Listen: "127.0.0.1", Port: port}}
 }
+
+// What the user has set lives on through a change of the light: speed, room temperature and the pause
+// with the new one, and everything when the new one does not start and the old light comes back. The
+// light starts cold either way.
+func TestSwitchKeepsSettings(t *testing.T) {
+	good := fwtest.FakeFW(t)
+	broken := filepath.Join(t.TempDir(), "broken")
+	if err := os.WriteFile(broken, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	other := testPlant().Battery
+	other.ID = "other-cell"
+	// as `up` would make them: nothing of the running light in it
+	opt := Options{Switch: func(_ context.Context, p instance.Paths, spec instance.Spec, target string) (instance.Spec, error) {
+		spec.Target, spec.Firmware, spec.Speed, spec.Paused, spec.Plant = target, good, 1, false, testPlant()
+		if target == "nostart" {
+			spec.Firmware = broken
+		}
+		spec.EEPROM = filepath.Join(p.StateDir, "eeprom-"+target+".bin")
+		return spec, nil
+	}}
+	c, _, errc := serveFakeWith(t, opt, func(s *instance.Spec) {
+		s.Web, s.Manual, s.Plant = testWeb(t), false, testPlant()
+		s.Plant.Battery = other // a cell that up --battery chose
+	})
+	clk := clock.NewReal()
+	ctx, cancel := clock.WithTimeout(context.Background(), clk, 30*time.Second)
+	defer cancel()
+	next := func(session string) control.Live {
+		t.Helper()
+		for {
+			l, err := c.Live(ctx)
+			if err == nil && l.Session != session && l.Phase == control.PhaseReady && l.Switching == nil {
+				return l
+			}
+			if clk.Sleep(ctx, 5*time.Millisecond) != nil {
+				t.Fatalf("no new run: %+v, %v", l, err)
+			}
+		}
+	}
+	old := next("")
+	soc := 0.45
+	for _, err := range []error{
+		second(c.Cell(ctx, control.CellRequest{SOC: &soc})),
+		second(c.Set(ctx, control.SetRequest{Values: []control.Value{{Ch: "ambient", V: 35}, {Ch: "sensor_offset", V: -3}}})),
+		second(c.Speed(ctx, control.SpeedRequest{Speed: 5})),
+		second(c.Pause(ctx)),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	if _, err := c.Light(ctx, control.LightRequest{Target: "nostart"}); err != nil {
+		t.Fatal(err)
+	}
+	l := next(old.Session)
+	if l.SwitchError == nil || l.Target == "nostart" {
+		t.Fatalf("no fallback: %+v", l)
+	}
+	if l.Speed != 5 || !l.Paused || l.Cell.ID != "other-cell" || *l.Cell.SOC != 0.45 || *l.Heat.AmbientC != 35 || *l.Heat.SensorOffsetC != -3 || *l.Heat.HeadC != 35 {
+		t.Errorf("the old light came back with speed %g, paused %v, cell %s at %g, heat %g C in %g C, sensor %g C",
+			l.Speed, l.Paused, l.Cell.ID, *l.Cell.SOC, *l.Heat.HeadC, *l.Heat.AmbientC, *l.Heat.SensorOffsetC)
+	}
+
+	if _, err := c.Light(ctx, control.LightRequest{Target: "b"}); err != nil {
+		t.Fatal(err)
+	}
+	l = next(l.Session)
+	if l.SwitchError != nil || l.Speed != 5 || !l.Paused || *l.Heat.AmbientC != 35 || *l.Heat.HeadC != 35 {
+		t.Errorf("the other light: %v, speed %g, paused %v, heat %g C in %g C", l.SwitchError, l.Speed, l.Paused, *l.Heat.HeadC, *l.Heat.AmbientC)
+	}
+	if l.Cell.ID != testPlant().Battery.ID || *l.Cell.SOC != testPlant().SOC || *l.Heat.SensorOffsetC != 0 {
+		t.Errorf("the other light has cell %s at %g, sensor %g C; want its own", l.Cell.ID, *l.Cell.SOC, *l.Heat.SensorOffsetC)
+	}
+	// paused is paused, and it goes on from there
+	if again, err := c.Live(ctx); err != nil || again.T != l.T {
+		t.Errorf("time moved while paused: %d, then %d (%v)", l.T, again.T, err)
+	}
+	if _, err := c.Resume(ctx); err != nil {
+		t.Fatal(err)
+	}
+	for l.T < 100*ms {
+		if clk.Sleep(ctx, 5*time.Millisecond) != nil {
+			t.Fatal("time does not go on after resume")
+		}
+		l, _ = c.Live(ctx)
+	}
+	if _, err := c.Down(ctx); err != nil {
+		t.Error(err)
+	}
+	if err := <-errc; err != nil {
+		t.Error(err)
+	}
+}
+
+func second[T any](_ T, err error) error { return err }

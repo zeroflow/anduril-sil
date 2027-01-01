@@ -329,9 +329,10 @@ const (
 
 // SwitchError is a switch that failed; the old light is there still, or again.
 type SwitchError struct {
-	Target  string `json:"target"`
-	Code    string `json:"code"`
-	Message string `json:"message"`
+	Target  string         `json:"target"`
+	Code    string         `json:"code"`
+	Message string         `json:"message"`
+	Detail  map[string]any `json:"detail,omitempty"` // as in the error of the request
 }
 
 // LightResult says that the instance goes on with another light: this run ends after the

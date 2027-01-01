@@ -9,6 +9,7 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/apperr"
 	"github.com/zeroflow/anduril-sil/internal/control"
 	"github.com/zeroflow/anduril-sil/internal/events"
+	"github.com/zeroflow/anduril-sil/internal/instance"
 	"github.com/zeroflow/anduril-sil/internal/plant"
 )
 
@@ -55,6 +56,19 @@ func (d *Driver) powerUp() error {
 	}
 	d.emit(events.Event{T: d.now, K: "phase", Phase: control.PhaseReady})
 	return nil
+}
+
+// Settings is spec with what has been set since the start: speed, pause, the fixed inputs, and the
+// plant's cell with its charge, room temperature and sensor error. Only after Done.
+func (d *Driver) Settings(spec instance.Spec) instance.Spec {
+	spec.Speed, spec.Paused = d.speed, d.paused
+	if d.plant == nil {
+		spec.VBat, spec.Temp = d.inputs["vbat"], d.inputs["temp"]
+		return spec
+	}
+	pc := d.plant.Now()
+	spec.Plant = &pc
+	return spec
 }
 
 func (d *Driver) tailcap() string {

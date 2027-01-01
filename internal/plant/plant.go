@@ -102,6 +102,14 @@ func (c *Config) Summary() Summary {
 // Config is the plant's configuration.
 func (p *Plant) Config() *Config { return p.cfg }
 
+// Now is the configuration that starts a plant like this one, cold: with the cell as it is and the
+// room temperature and sensor error as they were set.
+func (p *Plant) Now() Config {
+	cfg := *p.cfg
+	cfg.SOC, cfg.Ambient = p.st.soc, p.st.ambient
+	return cfg
+}
+
 // Ambient is the current ambient temperature.
 func (p *Plant) Ambient() float64 { return p.st.ambient }
 

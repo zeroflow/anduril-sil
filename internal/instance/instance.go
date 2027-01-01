@@ -188,14 +188,36 @@ func sideEEPROM(p Paths, target string) string {
 	return filepath.Join(p.StateDir, "eeprom-"+strings.ReplaceAll(target, "/", "_")+".bin")
 }
 
-// EraseEEPROM removes every EEPROM file that the instance has for target.
-func EraseEEPROM(p Paths, target string) error {
-	for _, f := range []string{p.EEPROM(), sideEEPROM(p, target)} {
-		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
-			return apperr.Infra("identity_failed", "cannot erase the EEPROM", map[string]any{"path": f, "error": err.Error()})
-		}
+// FreshEEPROM makes the next start of target begin with a blank EEPROM, and keeps those of all other
+// lights. With rebind the instance belongs to target from then on, and the light it belonged to keeps
+// its EEPROM in a file of its own. An identity.json that is missing or unusable is written anew.
+func FreshEEPROM(p Paths, target string, rebind bool) error {
+	fail := func(err error, path string) error {
+		return apperr.Infra("identity_failed", "cannot erase the EEPROM", map[string]any{"path": path, "error": err.Error()})
 	}
-	return nil
+	erase := func(path string) error {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fail(err, path)
+		}
+		return nil
+	}
+	id, exists, err := ReadIdentity(p)
+	known := exists && err == nil
+	if err := erase(sideEEPROM(p, target)); err != nil {
+		return err
+	}
+	if known && id.Target != target {
+		if !rebind {
+			return nil
+		}
+		if err := os.Rename(p.EEPROM(), sideEEPROM(p, id.Target)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fail(err, p.EEPROM())
+		}
+	} else if err := erase(p.EEPROM()); err != nil {
+		return err
+	}
+	_, err = WriteIdentity(p, target)
+	return err
 }
 
 func saveIdentity(p Paths, id Identity) error {
@@ -378,6 +400,8 @@ type Spec struct {
 	// Manual selects manual time; otherwise real time at Speed.
 	Manual bool    `json:"manual"`
 	Speed  float64 `json:"speed"`
+	// Paused starts with the time standing still: the light was changed during a pause.
+	Paused bool `json:"paused,omitempty"`
 	// VBat and Temp are the boot inputs.
 	VBat float64 `json:"vbat"`
 	Temp float64 `json:"temp"`

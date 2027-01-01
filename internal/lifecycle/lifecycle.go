@@ -318,8 +318,8 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 }
 
 // bindEEPROM checks identity.json against target (target_mismatch) and
-// starts an erased EEPROM on first use or with --fresh-eeprom. With perTarget another target
-// is no mistake: an instance with a page can be switched between lights and has one EEPROM for each.
+// starts an erased EEPROM on first use or with --fresh-eeprom, which leaves those of other lights
+// alone. With perTarget another target is no mistake: an instance with a page can be switched between lights and has one EEPROM for each.
 func bindEEPROM(p instance.Paths, target string, fresh, perTarget bool) error {
 	id, exists, err := instance.ReadIdentity(p)
 	if err != nil && !fresh {
@@ -333,11 +333,7 @@ func bindEEPROM(p instance.Paths, target string, fresh, perTarget bool) error {
 			fmt.Sprintf("instance %s holds an EEPROM of %s; use --target %s, or --fresh-eeprom to start %s with an erased EEPROM", p.Name, id.Target, id.Target, target),
 			map[string]any{"instance": p.Name, "stored": id.Target, "target": target})
 	}
-	if err := instance.EraseEEPROM(p, target); err != nil {
-		return err
-	}
-	_, err = instance.WriteIdentity(p, target)
-	return err
+	return instance.FreshEEPROM(p, target, !perTarget)
 }
 
 type serveProc struct {
