@@ -141,3 +141,39 @@ func TestSetCell(t *testing.T) {
 		t.Errorf("an AA cell in a D1: %v", err)
 	}
 }
+
+// What the lights say about the UI they start in and about the one light that was measured.
+func TestMeasuredAndUI(t *testing.T) {
+	lights, err := Library{Root: fwtest.RepoRoot(t)}.Lights()
+	if err != nil {
+		t.Fatal(err)
+	}
+	offsets := map[string]float64{"emisar-d1v2-nofet": -8.1, "emisar-d4v2": -5.1, "noctigon-dm11-boost": -6.5}
+	for _, l := range lights {
+		if l.SimpleUI == nil || *l.SimpleUI != (SimpleUI{EEPROM: 12, Default: true}) {
+			t.Errorf("%s: simple_ui %+v", l.ID, l.SimpleUI)
+		}
+		want, measured := offsets[l.ID]
+		if (l.Measured != nil) != measured || (measured && l.Measured.SensorOffset != want) {
+			t.Errorf("%s: measured %+v, want %g", l.ID, l.Measured, want)
+		}
+	}
+}
+
+func TestSimpleUIActive(t *testing.T) {
+	ui := SimpleUI{EEPROM: 3, Default: true}
+	for _, c := range []struct {
+		eeprom []byte
+		want   bool
+	}{
+		{nil, true},
+		{[]byte{0xff, 0xff, 0xff, 0xff}, true}, // blank
+		{[]byte{0xa5, 0, 0}, true},             // cut short
+		{[]byte{0xa5, 0, 0, 1}, true},
+		{[]byte{0xa5, 9, 9, 0}, false},
+	} {
+		if got := ui.Active(c.eeprom); got != c.want {
+			t.Errorf("% x: %v", c.eeprom, got)
+		}
+	}
+}

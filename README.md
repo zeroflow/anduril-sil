@@ -288,6 +288,7 @@ build/asil run e2e/testdata/d3aa-click.json --trace build/click.ndjson
 | `press SEQ` | Press the button in click notation (below). |
 | `step DURATION` | Manual mode, or while paused: advance sim time by a Go duration (`100ms`, `8s`). |
 | `tailcap open\|closed` | Cut the power or give it back: the firmware ends on the spot (`power_cut`) and boots anew with its EEPROM. Sim time and the heat of the light go on. Also brings a halted instance back. |
+| `light TARGET` | Go on with another light in the same instance (see Web UI). |
 | `cell [ID]` | Swap the cell for a type that fits (default: the same again) with `--soc` (default 1): power cut, new cell, boot, all at one sim time. With an open tailcap the light stays off. Needs the plant. |
 | `pause`, `resume`, `speed N` | Real-time mode: stop time, let it go on, change `--speed` while the instance runs. A `press` while paused fails with `paused`. |
 | `live`, `history` | What the page sees (`up --web` only): the whole light as one object with decoded aux LEDs and the last clicks; and the recent past, `--window 60s` (up to 1h), `--points 2000`. |
@@ -310,8 +311,9 @@ can go from one backend to the other.
 
 **Time modes.** By default an instance runs in real time, paced in 10 ms
 ticks at `--speed` (0.01 to 1000) times wall-clock speed; outputs keep their
-exact sim times. When the host falls more than 2 s behind, the instance
-skips ahead and reports it in `status` as `skipped_us`; `lag_us` is the
+exact sim times. A backend that is slower than `--speed` runs as fast as it can:
+once it is more than 2 s behind, the schedule moves, not the sim time, so heat and
+firmware timers miss nothing. `status` counts that as `skipped_us`; `lag_us` is the
 current lag. With `--manual`, sim time moves only on `step` and `press`, and
 the same commands give the same events every time.
 
@@ -325,7 +327,8 @@ A second `press` during one in progress fails with `button_busy`.
 **Instance files.** Per instance, `$XDG_STATE_HOME/asil/NAME/` (default
 `~/.local/state/asil/NAME/`) keeps what survives `down`: `eeprom.bin` and
 `identity.json` (the target the EEPROM belongs to; `up` with another target
-fails with `target_mismatch` unless `--fresh-eeprom`).
+fails with `target_mismatch` unless `--fresh-eeprom`). With `--web` or after `asil light` each further
+target has an `eeprom-TARGET.bin` of its own instead.
 `$XDG_RUNTIME_DIR/asil/NAME/` (default `/tmp/asil-$UID/NAME/`) holds the
 running instance: `api.sock` (the supervisor's HTTP API, mode 0600),
 `run.json`, `spec.json`, `build.log`, `serve.log` and `firmware.log`. It is
@@ -361,6 +364,18 @@ stream; `down` stays on the CLI.
 
 The button goes down and up when the page's messages arrive. If the connection is
 lost, the bench lets go of a button the page held, within about 3 s.
+
+**Another light.** Choosing one in the page, or `asil light TARGET`, goes on with it in the
+same instance and at the same address; each light keeps its own EEPROM there. The present
+light runs until the other firmware is built, and comes back if that one does not start.
+
+**Compared with a recording** the firmware may step down at another moment: the temperature
+sensors of the measured lights read several degrees low, and the bench has an exact one.
+`asil up --sensor-offset=-8.1` or `asil set sensor_offset=-8.1` takes over such an error;
+`asil catalog` names it for the measured light (`light.measured`).
+
+**Which UI.** With a blank EEPROM every light here starts in Anduril's simple UI, which has no
+turbo; 10H from off leaves it, 10C turns it on. The page and `asil live` show which one is on.
 
 Limits: a flash of light shorter than 10 ms can be missed. A cell swap does not
 change a temperature, as the model has none for the cell alone. A power cut is

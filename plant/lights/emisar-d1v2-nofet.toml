@@ -63,3 +63,15 @@ b = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 3 }
 [aux1]
 place = "button"
 pin = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 2 }
+
+# Sourced (ui/anduril/load-save-config-fsm.h): simple_ui_active is byte 11 of the settings, which begin after the
+# marker at 0. Blank: SIMPLE_UI_ACTIVE, 1 in ui/anduril/ramp-mode.h and not changed for this light.
+[simple_ui]
+eeprom = 12
+default = true
+
+# Fitted to the recordings. It belongs to the one light they were taken from, not to the type, so the
+# simulation does not use it unless asked to (asil up --sensor-offset).
+[measured]
+sensor_offset = -8.1
+source = "docs/hardware-checks/d1v2.md"

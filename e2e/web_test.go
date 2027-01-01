@@ -5,6 +5,7 @@ package e2e
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -14,6 +15,8 @@ import (
 	"github.com/coder/websocket"
 
 	"github.com/zeroflow/anduril-sil/internal/clock"
+	"github.com/zeroflow/anduril-sil/internal/fwtest"
+	"github.com/zeroflow/anduril-sil/internal/plant"
 )
 
 // pageMsg is a message of the page's stream, as far as the test reads it.
@@ -229,5 +232,52 @@ func TestWebLightSwitch(t *testing.T) {
 	}
 	if l, _ = request("GET", "api/v1/live", ""); l["session"] != session {
 		t.Error("a refused switch started the instance anew")
+	}
+}
+
+// Which UI is on, as the page shows it: read from the EEPROM, and confirmed by what the light does.
+// Momentary turbo (2H from off) stops at the ceiling of the simple UI and goes above it in the other.
+func TestWebWhichUI(t *testing.T) {
+	isolateAsil(t)
+	lights, err := plant.Library{Root: fwtest.RepoRoot(t)}.Lights()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, l := range lights {
+		t.Run(l.ID, func(t *testing.T) {
+			name := fmt.Sprintf("u%d", i)
+			Up(t, name, "--target", l.Target, "--web", "--manual")
+			Asil(t, 0, "step", "8s", "-i", name)
+			look := func() (string, float64) {
+				fw := Asil(t, 0, "live", "-i", name)["firmware"].(obj)
+				ui, _ := fw["ui"].(string)
+				return ui, fw["level"].(float64)
+			}
+			turbo := func(ui string) float64 {
+				t.Helper()
+				if got, _ := look(); got != ui {
+					t.Errorf("the bench says %q, want %q", got, ui)
+				}
+				Asil(t, 0, "press", "1C", "-i", name)
+				Asil(t, 0, "step", "120ms", "-i", name)
+				Asil(t, 0, "set", "button=1", "-i", name)
+				Asil(t, 0, "step", "600ms", "-i", name)
+				_, level := look()
+				Asil(t, 0, "set", "button=0", "-i", name)
+				Asil(t, 0, "step", "3s", "-i", name)
+				return level
+			}
+			simple := turbo("simple")
+			Asil(t, 0, "press", "10H", "--hold", "1200ms", "-i", name)
+			Asil(t, 0, "step", "3s", "-i", name)
+			if advanced := turbo("advanced"); simple < 90 || advanced <= simple {
+				t.Errorf("momentary turbo: level %g in the simple UI, %g in the other", simple, advanced)
+			}
+			Asil(t, 0, "press", "10C", "-i", name)
+			Asil(t, 0, "step", "3s", "-i", name)
+			if again := turbo("simple"); again != simple {
+				t.Errorf("after 10C level %g, before %g", again, simple)
+			}
+		})
 	}
 }

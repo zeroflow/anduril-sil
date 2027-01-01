@@ -103,3 +103,9 @@ r_ch = "reg.tcb0_ccmph"
 g_ch = "reg.tca0_single_cmp0buf"
 b_ch = "reg.tca0_single_cmp1buf"
 full_scale = 255
+
+# Sourced (ui/anduril/load-save-config-fsm.h): simple_ui_active is byte 11 of the settings, which begin after the
+# marker at 0. Blank: SIMPLE_UI_ACTIVE, 1 in ui/anduril/ramp-mode.h and not changed for this light.
+[simple_ui]
+eeprom = 12
+default = true

@@ -53,3 +53,9 @@ form_factors = ["26650", "21700", "18650"]
 [aux1]
 place = "front"
 pin = { ch = "reg.ddrb", out = "reg.portb", pull = "reg.portb", bit = 4 }
+
+# Sourced (ui/anduril/load-save-config-fsm.h): simple_ui_active is byte 11 of the settings, which begin after the
+# marker at 0. Blank: SIMPLE_UI_ACTIVE, 1 in ui/anduril/ramp-mode.h and not changed for this light.
+[simple_ui]
+eeprom = 12
+default = true
