@@ -185,6 +185,34 @@ type Light struct {
 	Aux1 *Aux1 `toml:"aux1" json:"aux1,omitempty"`
 	// Clamp, when present, is the pin that forces the LED output to zero.
 	Clamp *Clamp `toml:"clamp" json:"clamp,omitempty"`
+	// Measured, when present, is what the recordings say about the one light they were taken from.
+	// The simulation does not use it: it is for people who want to compare with that light.
+	Measured *Measured `toml:"measured" json:"measured,omitempty"`
+	// SimpleUI is where the firmware keeps whether its simple UI is on.
+	SimpleUI *SimpleUI `toml:"simple_ui" json:"simple_ui,omitempty"`
+}
+
+// Measured are the traits of one real light that do not belong to its type.
+type Measured struct {
+	SensorOffset float64 `toml:"sensor_offset" json:"sensor_offset"` // as Config.SensorOffset
+	Source       string  `toml:"source" json:"source"`
+}
+
+// SimpleUI locates the firmware's simple_ui_active in the EEPROM.
+type SimpleUI struct {
+	EEPROM  int  `toml:"eeprom" json:"eeprom"`   // address of the byte
+	Default bool `toml:"default" json:"default"` // while the EEPROM is blank (SIMPLE_UI_ACTIVE)
+}
+
+// eepromMarker says that the firmware has saved its settings (fsm/eeprom.h: EEP_MARKER, at 0).
+const eepromMarker = 0xa5
+
+// Active reads the EEPROM content.
+func (s *SimpleUI) Active(eeprom []byte) bool {
+	if len(eeprom) <= s.EEPROM || eeprom[0] != eepromMarker {
+		return s.Default
+	}
+	return eeprom[s.EEPROM] != 0
 }
 
 // Outputs are the output channels that decide the LED current, each once.

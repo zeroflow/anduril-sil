@@ -71,6 +71,11 @@ func (c *recControl) Speed(context.Context, control.SpeedRequest) (control.TimeR
 	return control.TimeResult{}, nil
 }
 
+func (c *recControl) Light(context.Context, control.LightRequest) (control.LightResult, error) {
+	c.changes.Add(1)
+	return control.LightResult{}, nil
+}
+
 // guarded is the production chain around a recording Control: the guard outside web.NewHandler.
 func guarded(c Bench, o GuardOptions) http.Handler {
 	static := fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}, "js/app.js": {Data: []byte("1")}}

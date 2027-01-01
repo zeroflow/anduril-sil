@@ -115,6 +115,10 @@ func (f *fake) Speed(_ context.Context, r SpeedRequest) (TimeResult, error) {
 	return TimeResult{Speed: r.Speed}, f.err
 }
 
+func (f *fake) Light(_ context.Context, r LightRequest) (LightResult, error) {
+	return LightResult{Target: r.Target}, f.err
+}
+
 // serve starts the handler for f on a socket in a temp dir and returns a client.
 func serve(t *testing.T, f *fake) (*Client, string) {
 	t.Helper()

@@ -21,6 +21,8 @@ const (
 	ChVBat    = "vbat"
 	ChTemp    = "temp"
 	ChAmbient = "ambient"
+	// ChSensorOffset is the error of the MCU's temperature sensor, an input of a running instance.
+	ChSensorOffset = "sensor_offset"
 
 	ChILedCmd = "plant.i_led_cmd"
 	ChILed    = "plant.i_led"
@@ -125,6 +127,13 @@ func (p *Plant) ResetOutputs(t int64) {
 	for _, ch := range slices.Sorted(maps.Keys(p.regs)) {
 		p.Observe(t, ch, 0)
 	}
+}
+
+// SetSensorOffset changes the error of the temperature sensor; the next Step reports it.
+func (p *Plant) SetSensorOffset(c float64) {
+	cfg := *p.cfg
+	cfg.SensorOffset = c
+	p.cfg = &cfg
 }
 
 // SetAmbient changes the ambient temperature at sim time t (at or after the

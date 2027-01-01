@@ -25,8 +25,6 @@ const (
 	keepMarks   = 200
 	liveMarks   = 20
 	liveClicks  = 10
-	// skips closer together than this are one mark
-	skipMergeUs = 5_000_000
 )
 
 // recorder follows the driver's events for the web page: the button sequences, the scope's
@@ -51,14 +49,13 @@ type recorder struct {
 	next  int64            // number of samples so far
 	nextT int64            // sim time of the next sample
 
-	clicks  []control.Click
-	clickN  int64
-	count   int   // presses in the open sequence
-	downT   int64 // start of the current press
-	upT     int64 // last release
-	marks   []control.Mark
-	markN   int64
-	skipSum int64
+	clicks []control.Click
+	clickN int64
+	count  int   // presses in the open sequence
+	downT  int64 // start of the current press
+	upT    int64 // last release
+	marks  []control.Mark
+	markN  int64
 }
 
 func newRecorder(light *plant.Light) *recorder { return &recorder{light: light} }
@@ -233,20 +230,6 @@ func (r *recorder) mark(t int64, kind, text string) {
 	}
 }
 
-// skip marks sim time that was given up; a backend that is too slow does it all the time.
-func (r *recorder) skip(t, us int64) {
-	if n := len(r.marks); n > 0 && r.marks[n-1].K == "skip" && t-r.marks[n-1].T < skipMergeUs {
-		r.version++
-		r.skipSum += us
-		r.marks[n-1].Text = skipText(r.skipSum)
-		return
-	}
-	r.skipSum = us
-	r.mark(t, "skip", skipText(us))
-}
-
-func skipText(us int64) string { return fmt.Sprintf("skipped %.1f s", float64(us)/1e6) }
-
 // pace measures the real-time factor over about a second of wall time.
 func (r *recorder) pace(wall time.Duration, now int64) {
 	if !r.rateValid {
@@ -272,7 +255,7 @@ func (r *recorder) live(st *control.Status, session string) control.Live {
 	l := control.Live{
 		Session: session, Instance: st.Instance, Target: st.Target, Backend: st.Backend, Commit: st.Commit,
 		T: st.T, Phase: st.Phase, Mode: st.Mode, Paused: st.Paused, Speed: st.Speed, Rate: r.rate,
-		LagUs: st.LagUs, SkippedUs: st.SkippedUs, Boots: st.Boots, Tailcap: control.TailcapClosed,
+		LagUs: st.LagUs, BehindUs: st.SkippedUs, Boots: st.Boots, Tailcap: control.TailcapClosed,
 		Button: control.LiveButton{Down: r.button, SinceT: r.buttonT},
 		Clicks: slices.Clone(r.clicks),
 		Marks:  slices.Clone(r.marks[max(0, len(r.marks)-liveMarks):]),
@@ -317,6 +300,10 @@ func (r *recorder) live(st *control.Status, session string) control.Live {
 	l.Heat = control.LiveHeat{
 		HeadC: get(out, plant.ChTHead, 1), DriverC: get(out, plant.ChTDriver, 1),
 		SensorC: get(st.Inputs, plant.ChTemp, 1), AmbientC: get(st.Inputs, plant.ChAmbient, 1),
+	}
+	if st.Plant != nil {
+		o := st.Inputs[plant.ChSensorOffset]
+		l.Heat.SensorOffsetC = &o
 	}
 	if r.light == nil {
 		return l

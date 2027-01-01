@@ -171,6 +171,33 @@ func WriteIdentity(p Paths, target string) (Identity, error) {
 	return id, nil
 }
 
+// EEPROMFor is the EEPROM file of target. The target of identity.json has eeprom.bin; each other
+// light that the instance was switched to (asil light) has a file of its own next to it.
+func EEPROMFor(p Paths, target string) (string, error) {
+	id, exists, err := ReadIdentity(p)
+	if err != nil {
+		return "", err
+	}
+	if !exists || id.Target == target {
+		return p.EEPROM(), nil
+	}
+	return sideEEPROM(p, target), nil
+}
+
+func sideEEPROM(p Paths, target string) string {
+	return filepath.Join(p.StateDir, "eeprom-"+strings.ReplaceAll(target, "/", "_")+".bin")
+}
+
+// EraseEEPROM removes every EEPROM file that the instance has for target.
+func EraseEEPROM(p Paths, target string) error {
+	for _, f := range []string{p.EEPROM(), sideEEPROM(p, target)} {
+		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return apperr.Infra("identity_failed", "cannot erase the EEPROM", map[string]any{"path": f, "error": err.Error()})
+		}
+	}
+	return nil
+}
+
 func saveIdentity(p Paths, id Identity) error {
 	if err := writeJSON(p.IdentityJSON(), id, 0o700); err != nil {
 		return apperr.Infra("identity_failed", "cannot write identity.json", map[string]any{"path": p.IdentityJSON(), "error": err.Error()})
@@ -360,6 +387,8 @@ type Spec struct {
 	EEPROM string `json:"eeprom"`
 	// Args are extra firmware arguments (tests).
 	Args []string `json:"args,omitempty"`
+	// SimpleUI locates the firmware's UI setting in the EEPROM; nil when it is not known (--fw).
+	SimpleUI *plant.SimpleUI `json:"simple_ui,omitempty"`
 	// Plant is the resolved plant (models and start state); nil runs
 	// without one, with VBat and Temp fixed.
 	Plant *plant.Config `json:"plant,omitempty"`

@@ -52,6 +52,7 @@ type CLI struct {
 	Cell      CellCmd      `cmd:"" help:"Swap the cell: power cut, new cell, fresh boot; the light keeps its heat."`
 	Pause     PauseCmd     `cmd:"" help:"Stop sim time of a real-time instance; step still works."`
 	Resume    ResumeCmd    `cmd:"" help:"Let sim time go on after a pause."`
+	Light     LightCmd     `cmd:"" help:"Go on with another light in the same instance."`
 	Speed     SpeedCmd     `cmd:"" help:"Change the real-time speed factor (0.01 to 1000)."`
 	Live      LiveCmd      `cmd:"" help:"Print the whole light as the web page sees it (needs up --web)."`
 	History   HistoryCmd   `cmd:"" help:"Print the recent past for the scope (needs up --web)."`
@@ -272,24 +273,25 @@ func parseMs(flag, s string) (int64, error) {
 type UpCmd struct {
 	Name string `arg:"" optional:"" help:"Instance name."`
 	InstanceFlag
-	Target      string   `default:"hank/emisar-d3aa" help:"Firmware target (fake: the fork's test firmware)."`
-	Backend     string   `help:"Backend: host, avr, simavr or yasimavr (default: host where the target has it, else yasimavr, which avr means too)."`
-	FW          string   `name:"fw" help:"Use this firmware binary instead of building --target."`
-	Manual      bool     `help:"Manual time: sim time moves only on step and press."`
-	Speed       float64  `default:"1" help:"Real-time speed factor (0.01 to 1000)."`
-	Plant       string   `default:"auto" enum:"auto,on,none" help:"Plant: auto (on when the target has a light model), on or none (fixed vbat and temp)."`
-	Battery     string   `help:"Plant: battery model id (default: the light model's)."`
-	SOC         *float64 `name:"soc" help:"Plant: state of charge at boot, 0 to 1 (default 1)."`
-	Ambient     *float64 `help:"Plant: ambient temperature, -40 to 60 C (default 25)."`
-	VBat        *float64 `name:"vbat" help:"Without a plant: battery voltage at boot (V, default 3.7)."`
-	Temp        *float64 `help:"Without a plant: temperature at boot (C, default 25)."`
-	FreshEEPROM bool     `name:"fresh-eeprom" help:"Start from an erased EEPROM (also allows a target change)."`
-	WallLimit   string   `default:"10s" help:"The firmware's --wall-limit (whole seconds, 0 = off)."`
-	Web         bool     `help:"Serve the web page of the instance; without authentication."`
-	Listen      string   `help:"Web: IP address to listen on (default 127.0.0.1, this machine only; 0.0.0.0 is the whole network)."`
-	WebPort     int      `help:"Web: port (default: the instance's own, chosen once from 8054 on)."`
-	AllowHost   []string `help:"Web: another host name the page may be opened by (repeatable)."`
-	UIDir       string   `name:"ui-dir" help:"Web: serve the page from this directory instead of the binary (page development)."`
+	Target       string   `default:"hank/emisar-d3aa" help:"Firmware target (fake: the fork's test firmware)."`
+	Backend      string   `help:"Backend: host, avr, simavr or yasimavr (default: host where the target has it, else yasimavr, which avr means too)."`
+	FW           string   `name:"fw" help:"Use this firmware binary instead of building --target."`
+	Manual       bool     `help:"Manual time: sim time moves only on step and press."`
+	Speed        float64  `default:"1" help:"Real-time speed factor (0.01 to 1000)."`
+	Plant        string   `default:"auto" enum:"auto,on,none" help:"Plant: auto (on when the target has a light model), on or none (fixed vbat and temp)."`
+	Battery      string   `help:"Plant: battery model id (default: the light model's)."`
+	SOC          *float64 `name:"soc" help:"Plant: state of charge at boot, 0 to 1 (default 1)."`
+	Ambient      *float64 `help:"Plant: ambient temperature, -40 to 60 C (default 25)."`
+	SensorOffset *float64 `name:"sensor-offset" help:"Plant: error of the light's temperature sensor, -10 to 10 C (default 0, an exact one; asil catalog names the measured light's). Write --sensor-offset=-8.1."`
+	VBat         *float64 `name:"vbat" help:"Without a plant: battery voltage at boot (V, default 3.7)."`
+	Temp         *float64 `help:"Without a plant: temperature at boot (C, default 25)."`
+	FreshEEPROM  bool     `name:"fresh-eeprom" help:"Start from an erased EEPROM (also allows a target change)."`
+	WallLimit    string   `default:"10s" help:"The firmware's --wall-limit (whole seconds, 0 = off)."`
+	Web          bool     `help:"Serve the web page of the instance; without authentication."`
+	Listen       string   `help:"Web: IP address to listen on (default 127.0.0.1, this machine only; 0.0.0.0 is the whole network)."`
+	WebPort      int      `help:"Web: port (default: the instance's own, chosen once from 8054 on)."`
+	AllowHost    []string `help:"Web: another host name the page may be opened by (repeatable)."`
+	UIDir        string   `name:"ui-dir" help:"Web: serve the page from this directory instead of the binary (page development)."`
 }
 
 // Run implements `asil up`.
@@ -310,7 +312,7 @@ func (c *UpCmd) Run(env *runEnv) error {
 	}
 	res, err := lifecycle.Up(env.context, lifecycle.UpOptions{
 		Name: name, Target: c.Target, Backend: c.Backend, FW: c.FW, Manual: c.Manual, Speed: c.Speed,
-		Plant: c.Plant, Battery: c.Battery, SOC: c.SOC, Ambient: c.Ambient,
+		Plant: c.Plant, Battery: c.Battery, SOC: c.SOC, Ambient: c.Ambient, SensorOffset: c.SensorOffset,
 		VBat: c.VBat, Temp: c.Temp, FreshEEPROM: c.FreshEEPROM, WallLimitS: int((ms + 999) / 1000),
 		Web: c.Web, Listen: c.Listen, WebPort: c.WebPort, AllowHosts: c.AllowHost, UIDir: c.UIDir,
 	})
@@ -532,7 +534,7 @@ type ServeCmd struct {
 // Run implements `asil serve`.
 func (c *ServeCmd) Run(env *runEnv) error {
 	env.silent = true
-	err := supervisor.Serve(env.context, c.Name, slog.Default(), supervisor.Options{})
+	err := supervisor.Serve(env.context, c.Name, slog.Default(), supervisor.Options{Switch: lifecycle.SwitchLight})
 	if err != nil && errors.Is(err, context.Canceled) {
 		return nil
 	}

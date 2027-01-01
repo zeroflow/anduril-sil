@@ -152,6 +152,7 @@ var Inputs = []InputRange{
 	{"temp", -40, 150},
 	{"button", 0, 1},
 	{"ambient", -40, 60},
+	{"sensor_offset", -10, 10},
 }
 
 // InputRange is the valid range of one input channel.
@@ -348,6 +349,8 @@ type SnapshotLine struct {
 type StoppedLine struct {
 	T int64  `json:"t"`
 	K string `json:"k"` // always "stopped"
+	// Restart is the target that the instance goes on with at once (asil light).
+	Restart string `json:"restart,omitempty"`
 }
 
 // WatchRequest selects the events of a watch stream: kinds (empty = all)
@@ -428,6 +431,7 @@ type Control interface {
 	Pause(ctx context.Context) (TimeResult, error)
 	Resume(ctx context.Context) (TimeResult, error)
 	Speed(ctx context.Context, r SpeedRequest) (TimeResult, error)
+	Light(ctx context.Context, r LightRequest) (LightResult, error)
 }
 
 type errorBody struct {
@@ -709,6 +713,13 @@ func (c *Client) Resume(ctx context.Context) (TimeResult, error) {
 func (c *Client) Speed(ctx context.Context, r SpeedRequest) (TimeResult, error) {
 	var res TimeResult
 	err := c.post(ctx, "/api/v1/speed", r, &res)
+	return res, err
+}
+
+// Light implements Control.
+func (c *Client) Light(ctx context.Context, r LightRequest) (LightResult, error) {
+	var res LightResult
+	err := c.post(ctx, "/api/v1/light", r, &res)
 	return res, err
 }
 

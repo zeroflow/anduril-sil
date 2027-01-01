@@ -50,6 +50,7 @@ var Operations = []Operation{
 	{Name: "cell", Method: "POST", Path: "/api/v1/cell", Transport: "json", CLI: "cell sony-vtc6 --soc 0.8", handler: opCell},
 	{Name: "pause", Method: "POST", Path: "/api/v1/pause", Transport: "json", CLI: "pause", handler: opTime("pause")},
 	{Name: "resume", Method: "POST", Path: "/api/v1/resume", Transport: "json", CLI: "resume", handler: opTime("resume")},
+	{Name: "light", Method: "POST", Path: "/api/v1/light", Transport: "json", CLI: "light hank/emisar-d4v2", handler: opLight},
 	{Name: "speed", Method: "POST", Path: "/api/v1/speed", Transport: "json", CLI: "speed 5", handler: opSpeed},
 }
 
@@ -235,6 +236,7 @@ func opBody[Req interface{ Validate() error }, Res any](want string, call func(C
 var (
 	opTailcap = opBody(`{"closed": true}`, Control.Tailcap)
 	opCell    = opBody(`{"battery": "ID", "soc": 0.8}`, Control.Cell)
+	opLight   = opBody(`{"target": "..."}`, Control.Light)
 	opSpeed   = opBody(`{"speed": N}`, Control.Speed)
 )
 
