@@ -132,7 +132,8 @@ func TestHiddenPageReleases(t *testing.T) {
 // Every value of the bench stands where it belongs: all of them differ, so that a mix-up shows.
 func TestValuesInTheirPlaces(t *testing.T) {
 	_, p := open(t)
-	p.wait(`asil.scope.ring.last > 4`)
+	// the samples are there before the scope has drawn them and written its readouts
+	p.wait(`asil.scope.ring.last > 4 && [...document.querySelectorAll(".ch-top output")].every((o) => !o.textContent.startsWith("\u2013"))`)
 	got := p.eval(`(() => {
 		const r = asil.scope.ring, i = r.length - 1;
 		const ring = ["lumens", "head", "driver", "vcell", "icell", "iled", "level"].map((k) => k + "=" + r[k][i]);
