@@ -280,13 +280,18 @@ build/asil run e2e/testdata/d3aa-click.json --trace build/click.ndjson
 
 | Command | What it does |
 |---|---|
-| `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, for `--backend host\|avr\|simavr\|yasimavr`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--fresh-eeprom`, `--wall-limit` (10s); `--plant auto\|on\|none` (below); with the plant `--battery` (the light's default cell), `--soc` (0–1, default 1) and `--ambient` (−40–60 C, default 25); without it `--vbat` (3.7) and `--temp` (25). |
+| `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, for `--backend host\|avr\|simavr\|yasimavr`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--fresh-eeprom`, `--wall-limit` (10s); `--plant auto\|on\|none` (below); with the plant `--battery` (the light's default cell), `--soc` (0–1, default 1) and `--ambient` (−40–60 C, default 25); without it `--vbat` (3.7) and `--temp` (25). `--web` serves a page ("Web UI" below), with `--listen`, `--web-port`, `--allow-host` and `--ui-dir`. |
 | `down [NAME]` | Stop the instance; `stopped:false` when it was not running. |
-| `status [NAME]` | Phase (`starting`, `ready`, `halted`, `stopping`), sim time, inputs, last outputs, boots, the last firmware end, real-time lag, and `plant` (light, battery, ambient and the last `plant.*` values; `null` without a plant). |
+| `status [NAME]` | Phase (`starting`, `ready`, `off` with an open tailcap, `halted`, `stopping`), sim time, inputs, last outputs, boots, the last firmware end, real-time lag, and `plant` (light, battery, ambient and the last `plant.*` values; `null` without a plant). `paused`, `tailcap` and `web` are there only when they apply. |
 | `list` | The live instances. |
 | `set CH=V...` | Set `button` (0/1), and without a plant `vbat` (0–10 V) and `temp` (−40–150 C), with one `ambient` (−40–60 C), at one sim time. The other mode's channels fail with `wrong_mode`. |
 | `press SEQ` | Press the button in click notation (below). |
-| `step DURATION` | Manual mode only: advance sim time by a Go duration (`100ms`, `8s`). |
+| `step DURATION` | Manual mode, or while paused: advance sim time by a Go duration (`100ms`, `8s`). |
+| `tailcap open\|closed` | Cut the power or give it back: the firmware ends on the spot (`power_cut`) and boots anew with its EEPROM. Sim time and the heat of the light go on. Also brings a halted instance back. |
+| `cell [ID]` | Swap the cell for a type that fits (default: the same again) with `--soc` (default 1): power cut, new cell, boot, all at one sim time. With an open tailcap the light stays off. Needs the plant. |
+| `pause`, `resume`, `speed N` | Real-time mode: stop time, let it go on, change `--speed` while the instance runs. A `press` while paused fails with `paused`. |
+| `live`, `history` | What the page sees (`up --web` only): the whole light as one object with decoded aux LEDs and the last clicks; and the recent past, `--window 60s` (up to 1h), `--points 2000`. |
+| `catalog`, `recording ID` | The lights, the cells that fit and the recordings of the running light; one recording with its time counted from the start of the run. |
 | `watch [NAME]` | A `snapshot` line, then one line per event (`in`, `out`, `boot`, `end`, `phase`), then a `stopped` line. `--kind in,out`, `--ch PATTERN` (shell pattern), `--count N`. |
 | `check` | Run a target's suite (below): `--target` (default `hank/emisar-d3aa`), `--backend host\|avr\|simavr\|yasimavr`, `--out DIR` (required), `--update-golden`, `--only NAME` (one scenario with its replays, or one replay). Exits 0 when every check passes or is a known issue, else 1 with `checks_failed`; a target without a suite fails with `no_suite`. |
 | `compare` | Run a target's scenarios on two backends and compare the traces ("Comparing the two backends"): `--target` and `--out DIR` (both required), `--only NAME`, `--backends A,B` (default: the host build and the AVR image, else the two emulators). Exits 1 with `backends_differ` when a scenario is beyond the tolerance, and with `backend_unavailable` for a backend the target does not have. |
@@ -330,6 +335,38 @@ removed on `down`.
 `bin/build-fw.sh`. The repo is `$ASIL_REPO` if set, else the first directory
 with `anduril.lock` and `go.mod` above the working directory, else above
 the `asil` executable.
+
+### Web UI
+
+```sh
+build/asil up d1 --target hank/emisar-d1v2/nofet --web   # prints web.url, http://127.0.0.1:8054/
+```
+
+`--web` serves a page for the running light: its output, LEDs and temperatures, a
+scope, and the button. Off by default; without it the instance opens no port and
+records nothing for the page. Everything the page shows and does, the CLI can too;
+[`docs/web-api.md`](docs/web-api.md) is the contract between the two.
+
+| Flag | Effect |
+|---|---|
+| `--listen IP` | default `127.0.0.1`, this machine only; `0.0.0.0` is every interface |
+| `--web-port N` | default: the instance's own port, chosen once from 8054 on and kept in `identity.json`. A taken port fails with `port_in_use`; it never moves |
+| `--allow-host NAME` | also accept requests to this host name (repeatable) |
+| `--ui-dir DIR` | serve the page from a directory instead of the binary |
+
+**The page has no login.** Whoever reaches the address can watch and drive the
+instance. Requests are accepted for IP addresses, `localhost`, this machine's name
+and `--allow-host` only; other sites can neither change anything nor open the
+stream; `down` stays on the CLI.
+
+The button goes down and up when the page's messages arrive. If the connection is
+lost, the bench lets go of a button the page held, within about 3 s.
+
+Limits: a flash of light shorter than 10 ms can be missed. A cell swap does not
+change a temperature, as the model has none for the cell alone. A power cut is
+sharp: no capacitor keeps the MCU alive, and an EEPROM write is never cut in half.
+The host build does not report the voltage and temperature the firmware measured.
+The recordings on offer are listed in `docs/hardware-checks/recordings.toml`.
 
 ## Scenario files and debug channels
 
