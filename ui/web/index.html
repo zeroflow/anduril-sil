@@ -26,7 +26,7 @@
 </header>
 <main>
   <section id="light-panel" aria-label="Cross-section of the light">
-    <svg id="section" role="img" aria-label="Cross-section of the light with the values at its parts"></svg>
+    <svg id="section" role="group" aria-label="Cross-section of the light with the values at its parts"></svg>
   </section>
   <div id="notice" role="status" hidden><span id="notice-text"></span><button id="notice-ok" type="button">OK</button></div>
   <section id="scope-panel" aria-label="Scope">
@@ -90,6 +90,11 @@
     </div>
   </section>
 </footer>
+<dialog id="estimate" aria-labelledby="estimate-title">
+  <h2 id="estimate-title">The light in lm is an estimate</h2>
+  <p id="estimate-text"></p>
+  <div class="answers"><button id="estimate-ok" type="button" autofocus>OK</button></div>
+</dialog>
 <dialog id="switch" aria-labelledby="switch-title">
   <h2 id="switch-title"></h2>
   <p id="switch-text"></p>

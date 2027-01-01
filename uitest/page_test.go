@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const live = `document.querySelector("#link").textContent === "LIVE" && asil.catalog && asil.scope.ring.length > 50 && !document.querySelector("#light").disabled`
+const live = `document.readyState === "complete" && document.querySelector("#link").textContent === "LIVE" && asil.catalog && asil.scope.ring.length > 50 && !document.querySelector("#light").disabled`
 
 func open(t *testing.T) (*bench, *page) {
 	t.Helper()
@@ -271,6 +271,25 @@ func TestSimpleUIAndPace(t *testing.T) {
 	p.clean()
 }
 
+func TestLumensAreAnEstimate(t *testing.T) {
+	b, p := open(t)
+	p.wait(`document.querySelector("#section .est").textContent === "EST" && document.querySelector("#hundred").textContent.includes("lm EST")`)
+	said := `document.querySelector("#estimate").open && document.querySelector("#estimate-text").textContent.includes("a bench test of the LED, less 15 % for the optic")`
+	p.eval(`document.querySelector("#section .est").focus()`)
+	p.key("keyDown", "Enter", "Enter", 13, false)
+	p.key("keyUp", "Enter", "Enter", 13, false)
+	p.wait(said)
+	p.click("#estimate-ok")
+	p.wait(`!document.querySelector("#estimate").open`)
+	p.phone(390, 844)
+	x, y := p.center("#section .est .hit")
+	p.touch("touchStart", x, y)
+	p.touch("touchEnd")
+	p.wait(said)
+	wantEdges(t, b) // none of it pressed the light
+	p.clean()
+}
+
 func TestSensorError(t *testing.T) {
 	b, p := open(t)
 	p.wait(`document.querySelector("#sensor-ideal").getAttribute("aria-pressed") === "true" && document.querySelector("#sensor-now").textContent === "0.0 \u00b0C"`)
@@ -328,7 +347,7 @@ func TestSetHundredPercent(t *testing.T) {
 	_, p := open(t)
 	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "50.0 %"`)
 	p.click("#hundred")
-	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "100 %" && document.querySelector("#hundred").textContent === "100 % = 800 lm, set"`)
+	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "100 %" && document.querySelector("#hundred").textContent === "100 % = 800 lm EST, set"`)
 	p.click("#hundred")
 	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "50.0 %"`)
 	p.clean()
@@ -339,7 +358,7 @@ func TestLowLightOnAFreshInstance(t *testing.T) {
 	b.peak = nil
 	p := openPage(t, b.url())
 	p.wait(live)
-	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "80.0 %" && document.querySelector("#hundred").textContent === "100 % = 1000 lm until it is brighter"`)
+	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "80.0 %" && document.querySelector("#hundred").textContent === "100 % = 1000 lm EST until it is brighter"`)
 	p.clean()
 }
 

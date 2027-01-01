@@ -9,7 +9,7 @@ const LIGHTS = {
   "emisar-d4v2": { name: "Emisar D4v2 (FET+1)", target: "hank/emisar-d4v2", led: "luminus-sst20-70cri", n: 4, max: 13, lm: 3300, aux: "front", cells: ["sony-vtc6"], head: 19, body: 90 },
   "emisar-d4k-3ch": { name: "Emisar D4K (3 channels)", target: "hank/emisar-d4k-3ch", led: "nichia-519a", n: 4, max: 8, lm: 2300, aux: "front", cells: ["samsung-50s", "sony-vtc6"], head: 45, body: 120 },
   "emisar-d4s": { name: "Emisar D4S", target: "hank/emisar-d4s", led: "nichia-519a", n: 4, max: 14.5, lm: 3600, aux: "front", cells: ["samsung-50s", "sony-vtc6"], head: 65, body: 130 },
-  "noctigon-dm11-boost": { name: "D4v2 body, boost driver (0273)", target: "hank/noctigon-dm11/boost", led: "nichia-519a-sm503", n: 4, max: 9, lm: 2600, aux: "front", cells: ["sony-vtc6"], head: 17, body: 60 },
+  "noctigon-dm11-boost": { name: "Emisar D4v2 (boost)", target: "hank/noctigon-dm11/boost", led: "nichia-519a-sm503", n: 4, max: 9, lm: 2600, aux: "front", cells: ["sony-vtc6"], head: 17, body: 60 },
   "x4-stellar": { name: "FireflyLite X4 Stellar", target: "fireflies/lume-x1/attiny1616", led: "ffl351a", n: 4, max: 12, lm: 3400, aux: "front", cells: ["samsung-50s", "sony-vtc6"], head: 43, body: 80 },
   "emisar-d3aa": { name: "Emisar D3AA", target: "hank/emisar-d3aa", led: "nichia-519a", n: 3, max: 4, lm: 1500, aux: "front", cells: ["li-ion-14500", "nimh-aa", "alkaline-aa"], head: 30, body: 40 },
 };
@@ -401,7 +401,7 @@ export class Demo {
       light: {
         id: this.id, name: l.name, target: l.target, led: { model: l.led, count: l.n }, channels: [],
         aux: l.aux ? { place: l.aux } : null, aux1: { place: "button" },
-        fresh_ui: "advanced", measured: this.id === "emisar-d1v2-nofet" ? { sensor_offset_c: -8.1, source: "docs/hardware-checks/d1v2.md" } : null,
+        fresh_ui: "advanced", lumens: { estimate: true, basis: "a guess made for this demo" }, measured: this.id === "emisar-d1v2-nofet" ? { sensor_offset_c: -8.1, source: "docs/hardware-checks/d1v2.md" } : null,
       },
       cells: l.cells.map((id, i) => ({ id, form_factor: CELLS[id].form_factor, capacity_ah: CELLS[id].capacity_ah, full_v: CELLS[id].full_v, default: i === 0 })),
       lights: Object.entries(LIGHTS).map(([id, o]) => ({ id, name: o.name, target: o.target, running: [{ instance: "demo", url: "?demo=" + id }], command: "" })),

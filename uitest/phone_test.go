@@ -138,6 +138,16 @@ func TestPhoneLayout(t *testing.T) {
 					const r = e.getBoundingClientRect();
 					if (seen(e) && (r.right > W + 0.5 || r.left < -0.5)) out.push(name(e) + " reaches out of the screen");
 				}
+				for (const panel of document.querySelectorAll("#scope-panel, #strip > section, #header")) {
+					const R = panel.getBoundingClientRect().right + 0.5;
+					for (const e of panel.querySelectorAll("*")) if (seen(panel) && seen(e) && e.getBoundingClientRect().right > R) out.push(name(e) + " is cut by its panel");
+				}
+				const keys = [...document.querySelectorAll("button, select, input")].filter(seen);
+				for (const a of keys) for (const b of keys) {
+					if (a === b || a.closest("#scope-panel") || b.closest("#scope-panel")) continue; // that one scrolls under its screen
+					const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+					if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1.5 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1.5) out.push(name(a) + " lies on " + name(b));
+				}
 				for (const e of document.querySelectorAll("button, select, input")) {
 					const r = e.getBoundingClientRect();
 					if (!seen(e) || e.id === "hundred") continue; // that one has a larger area around it

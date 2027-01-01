@@ -116,6 +116,7 @@ export class Section {
     const has = (place) => [l.aux, l.aux1].some((a) => a && a.place === place);
     const light = {
       id: l.id || "", formFactors: cells.map((c) => c.form_factor), leds: l.led ? l.led.count : 1, ledName: l.led ? l.led.model : "",
+      estimate: !(l.lumens && l.lumens.estimate === false),
       front: has("front"), aux: l.aux, aux1: l.aux1,
     };
     const key = [w, h, light.id, ff].join("|");
@@ -199,6 +200,27 @@ export class Section {
     if (detail) {
       this.parts[name + "Sub"] = this.el("text", { class: "sub", x: x0, y: line + (this.narrow ? 13 : 15) }, g);
     }
+  }
+
+  // squeeze keeps a long line within its narrow column.
+  squeeze(el) {
+    if (!this.narrow || !el) {
+      return;
+    }
+    el.removeAttribute("textLength");
+    if (el.getComputedTextLength() > this.col + 4) {
+      set(el, { textLength: this.col + 4, lengthAdjust: "spacingAndGlyphs" });
+    }
+  }
+
+  // estimate is the small key beside the lumens: no value of them is measured, and it opens the reason.
+  estimate(line) {
+    const x = this.margin + this.col - 27.5;
+    const y = Math.round(line) - (this.narrow ? 34.5 : 20.5); // narrow: above the value, there is no room beside it
+    const g = this.el("g", { class: "est", role: "button", tabindex: 0, "aria-label": "lm is an estimate: what it rests on" });
+    this.el("rect", { class: "box", x, y, width: 27, height: 15 }, g);
+    this.el("text", { x: x + 13.5, y: y + 12, "text-anchor": "middle" }, g).textContent = "EST";
+    this.el("rect", { class: "hit", x: x - 9, y: y - 15, width: 45, height: 45 }, g);
   }
 
   // --- the drawing ---
@@ -421,8 +443,11 @@ export class Section {
     const at = (v) => this.y0 + v * this.s;
     const gap = narrow ? Math.max(49, Math.min(62, (h - 64) / 5)) : Math.max(62, h * 0.085);
     const ySide = bt.y;
-    let ly = narrow ? Math.max(at(yBoard) - 24, 34) : Math.max(at(yBoard) - 34, 60);
+    let ly = narrow ? Math.max(at(yBoard) - 24, 36) : Math.max(at(yBoard) - 34, 60);
     this.callout("led", "LIGHT", "left", ly, leds[0][0] - 1, yBoard - 0.9);
+    if (st.light.estimate) {
+      this.estimate(ly);
+    }
     ly = Math.max(at(yShelf + 1), ly + gap);
     this.callout("tHead", "HEAD", "left", ly, -pocket - 0.6, yPocket + 1);
     ly = Math.max(at(yDriver + 3), ly + gap);
@@ -586,6 +611,7 @@ export class Section {
     setText(p.button, pressed === null ? DASH : pressed ? "PRESSED" : "RELEASED");
     const two = button.length === 2;
     setText(p.buttonSub, two ? lampText("aux ", [button[0]]) + ", " + lampText("LED ", [button[1]]) : lampText("LED ", button));
+    this.squeeze(p.buttonSub);
     setText(p.vcell, fixed(cell.volts_v, 3) + " V");
     setText(p.vcellSub, cell.id || DASH);
     setText(p.icell, ampere(cell.i_a));

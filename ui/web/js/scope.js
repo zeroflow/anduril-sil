@@ -647,7 +647,9 @@ export class Scope {
       c.fillStyle = this.colour.ch1;
       c.font = "12px " + NARROW;
       c.textAlign = "right";
-      for (let e = 2; e >= -3; e--) {
+      // Where a decade is low, as on a phone, every second one is enough.
+      const step = this.toY("ch1", 1) - this.toY("ch1", 10) < 26 ? 2 : 1;
+      for (let e = 2; e >= -3; e -= step) {
         const y = this.toY("ch1", 10 ** e);
         if (y > y0 + 2 && y < y0 + h - 4) {
           const txt = e >= 0 ? 10 ** e + " %" : (10 ** e).toFixed(-e) + " %";
