@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The button of the light: down when the pointer or the space bar goes down, up when it is let go. The
+// page measures no time and knows no click; it only sends the two edges. Everything that could hide a
+// release from the page (lost focus, hidden page, lost capture, lost link) is a release.
+const isText = (el) => el instanceof HTMLElement && (el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA");
+
+export class PressButton {
+  // send(down) sends an edge and answers a promise; fail(err) shows a refusal.
+  constructor(send, fail) {
+    this.send = send;
+    this.fail = fail;
+    this.enabled = false;
+    this.by = new Set(); // what holds it: "space", "p<pointer id>"
+    this.sent = false;
+    window.addEventListener("keydown", (ev) => {
+      if (ev.key !== " " || isText(ev.target)) {
+        return;
+      }
+      ev.preventDefault(); // neither scrolls nor clicks a softkey that has the focus
+      if (!ev.repeat) {
+        this.hold("space");
+      }
+    });
+    window.addEventListener("keyup", (ev) => {
+      if (ev.key === " " && !isText(ev.target)) {
+        ev.preventDefault();
+      }
+      if (ev.key === " ") {
+        this.free("space");
+      }
+    });
+    window.addEventListener("blur", () => this.freeAll());
+    window.addEventListener("pagehide", () => this.freeAll());
+    document.addEventListener("visibilitychange", () => document.hidden && this.freeAll());
+  }
+
+  // attach makes an element a place to press.
+  attach(el) {
+    el.addEventListener("pointerdown", (ev) => {
+      if (ev.button !== 0) {
+        return;
+      }
+      ev.preventDefault();
+      el.setPointerCapture(ev.pointerId);
+      this.hold("p" + ev.pointerId);
+    });
+    for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) {
+      el.addEventListener(type, (ev) => this.free("p" + ev.pointerId));
+    }
+    el.addEventListener("contextmenu", (ev) => ev.preventDefault());
+  }
+
+  hold(what) {
+    if (!this.enabled) {
+      return;
+    }
+    this.by.add(what);
+    if (!this.sent) {
+      this.sent = true;
+      this.send(true).catch((err) => {
+        this.sent = false;
+        this.by.clear();
+        this.fail(err);
+      });
+    }
+  }
+
+  free(what) {
+    this.by.delete(what);
+    if (this.by.size === 0 && this.sent) {
+      this.sent = false;
+      this.send(false).catch(() => {});
+    }
+  }
+
+  freeAll() {
+    this.by.clear();
+    this.free("");
+  }
+
+  // enable is false while there is no link: the bench has released the button by then.
+  enable(on) {
+    if (this.enabled && !on) {
+      this.by.clear();
+      this.sent = false;
+    }
+    this.enabled = on;
+  }
+}
