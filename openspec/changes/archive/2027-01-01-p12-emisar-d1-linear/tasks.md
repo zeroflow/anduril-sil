@@ -47,4 +47,4 @@ marked **[user OK]** must not start without the owner's explicit approval. Build
 
 - [x] 7.1 (after the fit once more) Repeat 1.1 on the changed tree. Verify that all older lights are byte-identical; if one differs, stop and ask. *With both new plant keys: 280 traces byte-identical, all verdicts and reports equal.*
 - [x] 7.2 Run all tests and `openspec validate p12-emisar-d1-linear --strict`.
-- [ ] 7.3 **[user OK]** Push, PR, merge, archive.
+- [x] 7.3 **[user OK]** Archive, push, PR, merge on green CI. *Approved 2027-01-01. Push and PR follow this commit, because the archive is part of the PR.*
