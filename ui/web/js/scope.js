@@ -561,7 +561,7 @@ export class Scope {
         if (x > skipFree) {
           c.fillStyle = "#c3c8ce";
           c.fillText("time skipped", x + 4, y0 + 11);
-          skipFree = x + 160;
+          skipFree = Infinity; // one label is enough
         }
         continue;
       }
