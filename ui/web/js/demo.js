@@ -30,11 +30,18 @@ const SCRIPT = [[3, "1H", 1.4], [4, "1C"], [3, "3C"], [4, "1C"], [2.4, "2C"], [2
 export class Demo {
   constructor(params) {
     const id = params.get("demo");
-    this.id = LIGHTS[id] ? id : "emisar-d1v2-nofet";
-    this.l = LIGHTS[this.id];
     this.idle = params.has("idle");
     this.ambient = 23;
     this.speed = 1;
+    this.runs = 0;
+    this.switching = null;
+    this.start(LIGHTS[id] ? id : "emisar-d1v2-nofet");
+  }
+
+  start(id) {
+    this.id = id;
+    this.l = LIGHTS[id];
+    this.runs++;
     this.paused = false;
     this.boots = 0;
     this.t = 0;
@@ -62,6 +69,29 @@ export class Demo {
     this.sent = this.rows.length;
     this.wall = performance.now();
     this.resume();
+  }
+
+  // change plays the change of the light, with pauses as long as those of a bench.
+  change(target) {
+    const id = Object.keys(LIGHTS).find((k) => LIGHTS[k].target === target);
+    if (!id) {
+      throw new ApiError("no_light_model", "The demo has no light " + target + ".");
+    }
+    if (this.switching) {
+      throw new ApiError("light_switching", "Another change is under way.");
+    }
+    this.switching = { target, phase: "building" };
+    setTimeout(() => {
+      this.h.stopped({ k: "stopped", restart: target });
+      this.drop();
+      this.switching = null;
+      this.start(id);
+      setTimeout(() => {
+        this.step();
+        this.sent = this.rows.length;
+        this.resume();
+      }, 1000);
+    }, 2000);
   }
 
   // drop and resume play a lost link; tests use them.
@@ -266,9 +296,9 @@ export class Demo {
     const us = (t) => Math.round(t * 1e6);
     const rgb = this.closed && this.l.aux ? { r: "off", g: f.mode === "lockout" ? "low" : "off", b: f.mode === "steady" ? "off" : f.mode === "lockout" ? "off" : "low", pwm: null } : { r: "off", g: "off", b: "off", pwm: null };
     return {
-      session: "demo-" + this.id, instance: "demo", target: this.l.target, backend: "", commit: "",
+      session: "demo-" + this.id + "-" + this.runs, instance: "demo", target: this.l.target, backend: "", commit: "",
       t: us(this.t), phase: this.closed ? "ready" : "off", mode: "realtime", paused: this.paused, speed: this.speed,
-      rate: this.paused ? 0 : this.speed, lag_us: 0, skipped_us: 0, boots: this.boots, last_end: null,
+      rate: this.paused ? 0 : this.speed, lag_us: 0, skipped_us: 0, switching: this.switching, switch_error: null, boots: this.boots, last_end: null,
       tailcap: this.closed ? "closed" : "open", button: { down: this.pressed === true, since_t: us(this.since) },
       firmware: this.closed ? { state: f.mode + "_state", level: n.level, volts_v: null, temp_c: null, sleep: 0 } : { state: null, level: null, volts_v: null, temp_c: null, sleep: null },
       light: { lumens: n.lm, lumens_peak: this.peak || null, i_led_a: n.i, i_led_cmd_a: n.want, channels: {} },
@@ -348,6 +378,9 @@ export class Demo {
       case "resume":
         this.paused = name === "pause";
         this.mark(name, name);
+        return reply();
+      case "light":
+        this.change(body.target);
         return reply();
       case "speed":
         this.speed = body.speed;

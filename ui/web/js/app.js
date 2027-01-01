@@ -25,8 +25,10 @@ const TIMING = { press_ms: 60, gap_ms: 120, hold_ms: 800 };
 let state = null;
 let catalog = null;
 let session = null;
+let shown = null; // target of that session
 let columns = [];
 let link = "connecting";
+let restart = null; // the light that the bench said it goes on with, until it is back
 let waiting = null; // live samples that arrive while the history is on its way
 
 const section = new Section($("section"));
@@ -50,6 +52,9 @@ function say(text, error = false) {
 }
 
 function fail(err) {
+  if (restart && err.code === "link_lost") {
+    return; // announced, and the page says so already
+  }
   say(err.message, true);
 }
 
@@ -99,7 +104,12 @@ async function onSnapshot(m) {
   const mine = [];
   waiting = mine;
   const fresh = state.session !== session;
+  restart = null;
   if (fresh) {
+    if (shown !== null && shown !== state.target) {
+      scope.setRef(null); // a recording of the light before
+    }
+    shown = state.target;
     session = state.session;
     scope.clear();
     catalog = null;
@@ -137,6 +147,17 @@ function onLive(m) {
   render();
 }
 
+let restartTimer;
+function onStopped(m) {
+  restart = m.restart || null;
+  clearTimeout(restartTimer);
+  restartTimer = setTimeout(() => { // it did not come back: a lost link like any other
+    restart = null;
+    render();
+  }, 60000);
+  render();
+}
+
 function onLink(s) {
   link = s;
   scope.stale = s !== "live";
@@ -155,16 +176,20 @@ function option(value, text) {
 }
 
 function fillCatalog() {
-  $("light").replaceChildren(...catalog.lights.map((l) => option(l.id, l.name)));
-  if (catalog.light) {
-    $("light").value = catalog.light.id;
-  } else {
-    $("light").replaceChildren(option("", state.target), ...$("light").children);
-    $("light").value = "";
+  $("light").replaceChildren(...catalog.lights.map((l) => option(l.target, l.name)));
+  if (!catalog.lights.some((l) => l.target === state.target)) {
+    $("light").prepend(option(state.target, state.target));
   }
   $("cell-type").replaceChildren(...catalog.cells.map((c) => option(c.id, c.id + ", " + c.form_factor)));
   last.cell = null; // the list is new: choose again what is in the light
+  const ref = [...$("ref-pick").selectedOptions].filter((o) => o.value !== "" && scope.ref !== null);
   $("ref-pick").replaceChildren(option("", "NONE"), ...catalog.recordings.map((r) => option(r.id, r.title + (r.date ? ", " + r.date : ""))));
+  for (const o of ref) { // the same light again: what is on the screen stays chosen
+    if (o.value === "file") {
+      $("ref-pick").append(o);
+    }
+    $("ref-pick").value = o.value;
+  }
 }
 
 function pressed(el, on) {
@@ -204,17 +229,23 @@ function firmwareText(st) {
 
 function paint() {
   const live = link === "live";
+  const next = restart || (!live && state && state.switching && state.switching.phase === "starting" ? state.switching.target : null);
   document.body.classList.toggle("stale", !live);
   text("link", { connecting: "CONNECTING", live: demo ? "DEMO DATA" : "LIVE", lost: "NO LINK" }[link]);
-  $("link").classList.toggle("bad", link !== "live");
+  $("link").classList.toggle("bad", !live && next === null);
+  $("nolink").classList.toggle("bad", !live && next === null);
   $("nolink").hidden = live;
-  if (!live) {
+  if (next !== null) {
+    text("link", "STARTING");
+    text("nolink", "Starting " + lightName(next) + ".");
+  } else if (!live) {
     text("nolink", state ? "No link to the bench. The last values are from " + clockTime(state.t / 1e6) + "." : "Connecting to the bench.");
   }
   const st = state;
   for (const id of ["light", "press", "cell-type", "cell-soc", "swap", "tail-open", "tail-closed", "ambient", "ambient-set"]) {
     $(id).disabled = !live || !st || !catalog;
   }
+  paintNotice(live, next);
   const timed = live && st && st.mode === "realtime";
   for (const el of [$("sim-run"), $("sim-stop"), ...$("speeds").children]) {
     el.disabled = !timed;
@@ -249,6 +280,35 @@ function paint() {
   (st.marks || []).forEach((m) => scope.addMark(m));
   follow(st);
   section.show({ state: st, catalog, stale: !live });
+}
+
+const lightName = (target) => {
+  const l = catalog && catalog.lights.find((o) => o.target === target);
+  return l ? l.name : target;
+};
+
+// paintNotice says what happens to the light itself. The bench is the one who knows, so that every page that
+// is open says the same.
+let read = null; // the failed switch that somebody has read
+function paintNotice(live, next) {
+  const sw = live && state ? state.switching : null;
+  const err = live && state && !sw ? state.switch_error : null;
+  const key = err ? JSON.stringify(err) + state.session : null;
+  let s = "";
+  if (sw) {
+    s = sw.phase === "building" ? "Building firmware for " + lightName(sw.target) + ". The present light goes on until it is ready." : "Starting " + lightName(sw.target) + ".";
+  } else if (err && key !== read) {
+    s = "Changing to " + lightName(err.target) + " failed: " + err.message;
+  }
+  $("notice").hidden = s === "";
+  $("notice").classList.toggle("error", !sw);
+  $("notice-ok").hidden = sw !== null;
+  $("notice-ok").dataset.key = key || "";
+  text("notice-text", s);
+  if (state && !$("switch").open) {
+    $("light").value = sw ? sw.target : next || state.target;
+  }
+  $("light").disabled ||= Boolean(sw);
 }
 
 // follow keeps the two inputs on what the light has, also after a change from the CLI. What somebody is
@@ -495,18 +555,6 @@ click("swap", swap);
 click("ambient-set", setAmbient);
 $("ambient").addEventListener("keydown", (ev) => ev.key === "Enter" && setAmbient());
 
-$("light").addEventListener("change", () => {
-  const l = catalog.lights.find((o) => o.id === $("light").value);
-  $("light").value = catalog.light ? catalog.light.id : "";
-  const other = l && l.running.find((r) => r.url);
-  if (other) {
-    location.href = other.url;
-  } else if (l) {
-    say(l.name + " is not running with a page. Start it with: " + l.command);
-    clearTimeout(messageTimer);
-  }
-});
-
 $("ref-pick").addEventListener("change", async () => {
   const id = $("ref-pick").value;
   if (id === "") {
@@ -546,7 +594,29 @@ $("ref-file").addEventListener("change", async () => {
   }
 });
 
+// Another light ends the run of the present one, so it is asked first. What comes of it is in the state.
+$("light").addEventListener("change", () => {
+  const target = $("light").value;
+  if (target === state.target) {
+    return;
+  }
+  $("switch").dataset.target = target;
+  text("switch-title", "Change to " + lightName(target) + "?");
+  text("switch-text", "This ends the present run of " + lightName(state.target) + ". Each light keeps its own EEPROM, so its settings are still there when you come back to it.");
+  $("switch").showModal();
+});
+$("switch").addEventListener("close", render); // the list goes back to the light that runs
+click("switch-no", () => $("switch").close());
+click("switch-yes", () => {
+  run("light", { body: { target: $("switch").dataset.target } });
+  $("switch").close();
+});
+click("notice-ok", () => {
+  read = $("notice-ok").dataset.key;
+  render();
+});
+
 // Tests read these; the page itself does not.
 window.asil = { scope, source, press, get state() { return state; }, get catalog() { return catalog; } };
 
-source.open({ snapshot: onSnapshot, live: onLive, link: onLink, fail });
+source.open({ snapshot: onSnapshot, live: onLive, link: onLink, stopped: onStopped, fail });

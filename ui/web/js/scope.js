@@ -45,7 +45,10 @@ export class Scope {
     this.lastDraw = 0;
     const css = getComputedStyle(document.documentElement);
     this.colour = Object.fromEntries(["ch1", "ch2", "ch3", "ch4"].map((c) => [c, css.getPropertyValue("--" + c).trim()]));
-    new ResizeObserver(() => this.draw()).observe(canvas.parentElement);
+    new ResizeObserver(() => {
+      this.draw();
+      this.touch(); // what stands around the screen follows with the next frame
+    }).observe(canvas.parentElement);
     this.listen();
     const loop = (now) => {
       if (this.dirty && now - this.lastDraw >= 45) {
@@ -697,7 +700,7 @@ export class Scope {
     const right = x0 + this.g.w;
     c.font = "13px " + FONT;
     c.fillStyle = "#c3c8ce";
-    c.fillText(this.stale ? "No link" : this.running ? "Run" : "Stop", x0, 16);
+    c.fillText(this.stale ? "Not live" : this.running ? "Run" : "Stop", x0, 16);
     c.fillStyle = "#9aa1a9";
     c.fillText(clockTime(this.left < 0 ? null : this.left), x0, h - 6);
     c.textAlign = "right";

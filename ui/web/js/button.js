@@ -3,6 +3,8 @@
 // page measures no time and knows no click; it only sends the two edges. Everything that could hide a
 // release from the page (lost focus, hidden page, lost capture, lost link) is a release.
 const isText = (el) => el instanceof HTMLElement && (el.tagName === "INPUT" || el.tagName === "SELECT" || el.tagName === "TEXTAREA");
+// While the page asks something, the space bar belongs to the answer.
+const asking = () => document.querySelector("dialog[open]") !== null;
 
 export class PressButton {
   // send(down) sends an edge and answers a promise; fail(err) shows a refusal.
@@ -13,7 +15,7 @@ export class PressButton {
     this.by = new Set(); // what holds it: "space", "p<pointer id>"
     this.sent = false;
     window.addEventListener("keydown", (ev) => {
-      if (ev.key !== " " || isText(ev.target)) {
+      if (ev.key !== " " || isText(ev.target) || asking()) {
         return;
       }
       ev.preventDefault(); // neither scrolls nor clicks a softkey that has the focus
@@ -22,7 +24,7 @@ export class PressButton {
       }
     });
     window.addEventListener("keyup", (ev) => {
-      if (ev.key === " " && !isText(ev.target)) {
+      if (ev.key === " " && !isText(ev.target) && !asking()) {
         ev.preventDefault();
       }
       if (ev.key === " ") {

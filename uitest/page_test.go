@@ -181,10 +181,83 @@ func TestKeysAndErrors(t *testing.T) {
 		t.Errorf("posts = %v, want %v", got, want)
 	}
 	p.wait(`document.querySelector("#clicks li").textContent.startsWith("3C")`)
-	// Another light is never started or stopped from here.
-	p.eval(`(() => { const s = document.querySelector("#light"); s.value = "emisar-d4v2"; s.dispatchEvent(new Event("change")); })()`)
-	p.wait(`document.querySelector("#message").textContent.includes("asil up NAME --target hank/emisar-d4v2 --web") && document.querySelector("#light").value === "emisar-d1v2-nofet"`)
 	p.clean("400")
+}
+
+const pickD4 = `(() => { const s = document.querySelector("#light"); s.value = "hank/emisar-d4v2"; s.dispatchEvent(new Event("change")); })()`
+
+func TestChangeLight(t *testing.T) {
+	b, p := open(t)
+	other := openPage(t, b.url()) // a second page follows without having asked
+	other.wait(live)
+	p.eval(`document.querySelector("#ref-pick").value = "r1"; document.querySelector("#ref-pick").dispatchEvent(new Event("change"))`)
+	p.wait(`asil.scope.refOn`)
+
+	// It is asked first, and CANCEL changes nothing. The space bar answers and does not press the light.
+	p.eval(pickD4)
+	p.wait(`document.querySelector("#switch").open && document.querySelector("#switch").textContent.includes("Emisar D4v2 (FET+1)")`)
+	p.key("keyDown", " ", "Space", 32, false)
+	p.key("keyUp", " ", "Space", 32, false)
+	p.wait(`!document.querySelector("#switch").open && document.querySelector("#light").value === "hank/emisar-d1v2/nofet"`)
+	if got := b.posted(); len(got) != 0 {
+		t.Fatalf("CANCEL sent %v", got)
+	}
+	wantEdges(t, b)
+
+	p.eval(pickD4)
+	p.click("#switch-yes")
+	for _, q := range []*page{p, other} {
+		q.wait(`document.querySelector("#notice").textContent.includes("Building firmware for Emisar D4v2 (FET+1)") && document.querySelector("#light").disabled && document.querySelector("#light").value === "hank/emisar-d4v2"`)
+	}
+	if got, want := b.posted(), []string{`light {"target":"hank/emisar-d4v2"}`}; !reflect.DeepEqual(got, want) {
+		t.Errorf("posts = %v, want %v", got, want)
+	}
+	// The light goes on and can be used while the firmware is built.
+	x, y := p.center("#press")
+	p.mouse("mousePressed", x, y)
+	p.mouse("mouseReleased", x, y)
+	wantEdges(t, b, true, false)
+
+	p.eval(`asil.scope.ring.head[0] = 999`)
+	b.goOn("hank/emisar-d4v2")
+	for _, q := range []*page{p, other} {
+		q.wait(`document.querySelector("#link").textContent === "STARTING" && document.querySelector("#nolink").textContent === "Starting Emisar D4v2 (FET+1)."`)
+		if s := q.text("#message"); s != "" {
+			t.Errorf("an announced restart is called an error: %q", s)
+		}
+	}
+	time.Sleep(3 * time.Second) // longer than the growing pauses take to grow
+	b.set(func() {
+		b.session, b.now, b.target, b.switchTo = "s2", 2_500_000, "hank/emisar-d4v2", nil
+	})
+	b.drop(false)
+	back := time.Now()
+	for _, q := range []*page{p, other} {
+		q.wait(live + ` && asil.state.session === "s2" && asil.catalog.light.id === "emisar-d4v2" && document.querySelector("#light").value === "hank/emisar-d4v2" && document.querySelector("#notice").hidden`)
+	}
+	if d := time.Since(back); d > 1500*time.Millisecond {
+		t.Errorf("found again after %v", d)
+	}
+	if p.eval(`asil.scope.ring.head.includes(999) || asil.scope.ref !== null || document.querySelector("#ref-pick").value !== ""`) == true {
+		t.Error("something of the old light is still on the scope")
+	}
+	p.clean("WebSocket", "503")
+	other.clean("WebSocket", "503")
+}
+
+func TestChangeLightFails(t *testing.T) {
+	b, p := open(t)
+	p.eval(pickD4)
+	p.click("#switch-yes")
+	p.wait(`document.querySelector("#light").disabled`)
+	b.set(func() {
+		b.switchTo = nil
+		b.switchEr = map[string]any{"target": "hank/emisar-d4v2", "code": "build_failed", "message": "make ended with status 2"}
+	})
+	p.wait(`document.querySelector("#notice").textContent.includes("Changing to Emisar D4v2 (FET+1) failed: make ended with status 2") && document.querySelector("#light").value === "hank/emisar-d1v2/nofet" && !document.querySelector("#light").disabled`)
+	p.click("#notice-ok")
+	p.wait(`document.querySelector("#notice").hidden`)
+	p.clean()
 }
 
 func TestUnknownValuesAreDashes(t *testing.T) {
@@ -209,7 +282,7 @@ func TestCursors(t *testing.T) {
 	p.click("#cursors")
 	p.wait(`!document.querySelector("#cursor-table").hidden`)
 	p.wait(`asil.scope.g.x0 + asil.scope.g.w + 12 === document.querySelector("#screen").clientWidth`) // redrawn beside the table
-	p.eval(`asil.scope.cursors.x = [0.1, 0.95]`) // apart from both targets: the mouse takes the nearer one
+	p.eval(`asil.scope.cursors.x = [0.1, 0.95]`)                                                      // apart from both targets: the mouse takes the nearer one
 	// Put both cursors where they belong with the mouse: a at 1 s (off), b at 3 s (800 of 1600 lm).
 	for i, at := range []string{"1", "3"} {
 		pt := p.eval(`(() => { const s = asil.scope, r = document.querySelector("#plot").getBoundingClientRect(); return [r.x + s.toX(` + at + `), r.y + 100, r.x + s.g.x0 + s.cursors.x[` + []string{"0", "1"}[i] + `] * s.g.w]; })()`).([]any)
