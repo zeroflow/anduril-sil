@@ -229,9 +229,9 @@ function paint() {
   pressed($("tail-closed"), live && st.tailcap === "closed");
   paintClicks(st.clicks || []);
   (st.marks || []).forEach((m) => scope.addMark(m));
-  const peak = st.light ? st.light.lumens_peak : null;
-  if (peak !== scope.peak) {
-    scope.peak = known(peak) ? peak : null;
+  const hundred = st.light && known(st.light.lumens_peak) ? st.light.lumens_peak : null;
+  if (hundred !== scope.peak) {
+    scope.peak = hundred;
     scope.touch();
   }
   follow(st);
@@ -350,6 +350,10 @@ function renderScope() {
       pressed(o.log, c.log);
     }
   }
+  const lm = scope.hundred;
+  $("hundred").textContent = "100 % = " + (known(lm) ? fixed(lm, lm < 10 ? 2 : 0) + " lm" : DASH) + (scope.full ? (scope.full.ref ? ", 1 s after the start" : ", set") : ", highest so far");
+  pressed($("hundred"), scope.full !== null);
+  $("hundred").disabled = scope.full === null && !(light.lumens > 0);
   $("timediv").textContent = timeText(scope.time);
   pressed($("disp-run"), scope.running);
   pressed($("disp-stop"), !scope.running);
@@ -441,6 +445,10 @@ click("pan-left", () => scope.pan(-2));
 click("pan-right", () => scope.pan(2));
 click("autoset", () => scope.autoset());
 click("cursors", () => scope.setCursors(!scope.cursors.on));
+click("hundred", () => {
+  scope.full = scope.full ? null : { lm: state.light.lumens };
+  scope.touch();
+});
 click("ref-on", () => scope.showRef(!scope.refOn));
 click("ref-left", () => scope.shiftRef(-0.1));
 click("ref-right", () => scope.shiftRef(0.1));

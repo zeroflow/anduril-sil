@@ -34,8 +34,8 @@ export class Scope {
     this.time = 5;
     this.running = true;
     this.end = null; // right edge while stopped, in s
-    this.peak = null;
-    this.full = null; // {lm} when a REF trace fixed 100 %
+    this.peak = null; // the highest light so far, in lm
+    this.full = null; // {lm, ref} when 100 % was set by hand or (ref) by a REF trace
     this.cursors = { on: false, x: [0.3, 0.7], active: 0 };
     this.ref = null; // {name, t, light, head, start, level, shift}
     this.refOn = false;
@@ -238,7 +238,7 @@ export class Scope {
     const at = this.lastRise(this.ref.level);
     this.ref.shift = (at === null ? this.left + this.time : at) - this.ref.start;
     const lm = at === null ? null : this.ring.value("lumens", at + 1);
-    this.full = known(lm) && lm > 0 ? { lm } : null;
+    this.full = known(lm) && lm > 0 ? { lm, ref: true } : null;
     this.touch();
     return at !== null;
   }
@@ -682,9 +682,6 @@ export class Scope {
     c.font = "13px " + FONT;
     c.fillStyle = "#c3c8ce";
     c.fillText(this.stale ? "No link" : this.running ? "Run" : "Stop", x0, 16);
-    c.textAlign = "right";
-    c.fillText(known(this.hundred) ? "100 % = " + fixed(this.hundred, this.hundred < 10 ? 2 : 0) + " lm" + (this.full ? ", 1 s after the start" : ", highest so far") : "", right, 16);
-    c.textAlign = "left";
     c.fillStyle = "#9aa1a9";
     c.fillText(clockTime(this.left < 0 ? null : this.left), x0, h - 6);
     c.textAlign = "right";
