@@ -22,8 +22,8 @@ Version 1. Fields may be added; the page must ignore keys and message kinds it d
   HTTP 400 when the request or the state is wrong, 403 from the guard, 500 when the bench failed.
   `detail` may be missing. Show `message`; branch on `code`.
 - **Guard**: the Host must be an IP address, `localhost`, this machine's name or an `--allow-host`
-  (else 403 `host_rejected`); a cross-site POST gets 403 `origin_rejected`, a cross-site WebSocket is
-  refused. The policy of every response is
+  (else 403 `host_rejected`); a cross-site POST gets 403 `origin_rejected`, a cross-site WebSocket and
+  a cross-site `watch` are refused, too. The policy of every response is
   `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' ws://HOST`.
   So: no inline `<script>`, no inline `<style>`, no `style="..."` in HTML or in `innerHTML`.
   `element.style.x = ...` from a script works, and so do SVG presentation attributes
@@ -70,7 +70,7 @@ WebSocket and, complete each time, in every later `live` message. There are no d
 | `speed`, `rate` | wanted factor, and the one reached over about the last second of wall time (0 while paused, null while not known) |
 | `lag_us`, `behind_us` | how far sim time is behind the wanted pace now, and by how much in total the pace was missed. **Nothing is lost by it, and it is no error.** When the backend is slower than `speed`, sim time simply runs as fast as the backend can: no sim time is jumped, and heat, firmware timers and samples are complete. Show `rate` next to `speed` ("x14 of x20"); asking for a high speed is the way to run as fast as possible |
 | `switching` | null, or `{"target": "hank/emisar-d4v2", "phase": "building"}` while another light is being prepared (see "light"). `building`: its firmware is built, this light goes on. `starting`: this light has ended, the other one boots |
-| `switch_error` | null, or `{"target", "code", "message"}`: the last switch failed and this is still, or again, the old light. It stays until the next switch |
+| `switch_error` | null, or `{"target", "code", "message", "detail"}`, as in the error of the request (`detail` can be missing; `detail.tail` is the end of the build log): the last switch failed and this is still, or again, the old light. It stays until the next switch |
 | `last_end` | `{"reason", "t", "status"}` of the last firmware end, or null. Reasons: `power_cut` (tailcap or swap), `reset`, `crash`, `wall_limit`, `no_progress`, `dead_sleep`, `error`, `lost`, ... |
 | `tailcap` | `closed` or `open` |
 | `button.down`, `button.since_t` | the button as the light has it, whoever pressed it; since when |
@@ -327,7 +327,9 @@ A pause is not lag: nothing is skipped after it. Errors: `invalid_argument`, `wr
 `{"target": "hank/emisar-d4v2"}`, a `target` of `catalog.lights`. This instance goes on with the other light, at the
 same address. **Ask the user first**: the run of the present light ends. Its EEPROM stays, each light has its own in the
 instance, and choosing it again later continues with it. Other instances are not touched. The new light starts with
-its default cell, full, an exact sensor, cold, at the present ambient temperature and speed.
+its default cell, full, an exact sensor, cold, at the
+present ambient temperature and speed. A pause stays: the new light boots, then its time stands still until `resume`
+(`phase` is `ready`, `paused` true).
 
 What happens, and what the page sees:
 
@@ -339,7 +341,8 @@ What happens, and what the page sees:
 3. For about a second nothing answers. Then the page connects again and finds a new `session` with the new `target`
    (`phase` is `starting` until the firmware has booted): load `catalog` and `history` anew, clear the scope.
 4. If the new firmware does not start, the bench goes back to the old light by itself (again with a new `session`, its
-   EEPROM kept, cold), and `switch_error` says why.
+   EEPROM kept, cold), and `switch_error` says why. It has the speed, pause, cell with its charge, ambient temperature
+   and sensor error that it had at the moment of the change.
 
 Errors: `no_light_model` (not in the catalog), `light_switching` (another switch is under way), `build_failed` (500),
 `invalid_argument`.
