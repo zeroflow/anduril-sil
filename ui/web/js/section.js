@@ -167,8 +167,7 @@ export class Section {
     this.el("path", { d: this.d(pts, false), class: "line" }, parent);
   }
 
-  spring(y0, y1, r0, r1, parent) {
-    const turns = 4;
+  spring(y0, y1, r0, r1, parent, turns = 3) {
     const pts = [[-r0, y0]];
     for (let i = 1; i <= 2 * turns; i++) {
       const r = r0 + ((r1 - r0) * i) / (2 * turns);
@@ -216,35 +215,30 @@ export class Section {
     const p = this.parts;
     const mirror = (pts) => pts.map(([x, y]) => [-x, y]);
 
-    // Heights, from the front down.
-    const R = sh.head;
-    const bore = sh.bore;
-    const thr = bore + 1.5; // thread radius, and that of the driver's pocket
-    const tube = bore + 2.4;
-    const low = Math.max(tube + 1.6, Math.min(R, tube + 2.4)); // head radius at the button
-    const well = sh.kind === "reflector" ? R - 1.9 : Math.min(R - 2.4, sh.ring + 6);
-    const boardR = sh.kind === "reflector" ? Math.min(well, 10.4) : well;
-    const yLens = 2.8;
+    // Heights. The cell stands on the spring of the tailcap, and the driver follows from the cell.
+    const { bore, pocket, well, button: bt } = sh;
+    const R = sh.bezel.r;
+    const thr = bore + 1.3; // thread radius
+    const joint = sh.neck[sh.neck.length - 1][0];
+    const yLens = 2.7;
     const yBoard = yLens + sh.optic;
     const yShelf = yBoard + 1.6;
-    const yPocket = yShelf + 2.8;
-    const ySwitch = yPocket + 3.7;
-    const yDriver = yPocket + 7.8;
-    const yUnder = yDriver + 1.7;
-    const yCell = yUnder + 5;
-    const yHead = yCell + 2.5;
-    const yCap = yCell + sh.slot - 5;
-    const yTube = yCell + sh.slot + 1.5;
-    const yFloor = yCell + sh.slot + 5;
-    const yEnd = yFloor + 2.8;
-    const travel = 8;
+    const yPocket = yShelf + 2.2;
+    const yEnd = sh.len;
+    const yFloor = yEnd - 2.3;
+    const yCell = yFloor - 3.3 - sh.slot;
+    const yUnder = yCell - 2.6;
+    const yDriver = yUnder - 1.7;
+    const yTop = yUnder + 0.5; // front end of the tube
+    const yCap = sh.cap.y;
+    const yTube = yCap + 7.5;
+    const travel = 9.5;
 
     const top = Math.max(56, h * 0.105);
-    this.s = Math.min((h - top - 44) / (yEnd + travel), (w - 2 * 152) / (2 * R + 8));
+    this.s = Math.min((h - top - 48) / (yEnd + travel), (w - 2 * 152) / (2 * R + 8));
     this.col = Math.min(150, Math.floor((w - (2 * R + 8) * this.s) / 2) - 26);
     this.cx = Math.round(w / 2);
     this.y0 = Math.round(top);
-    this.yEnd = yEnd;
 
     const defs = this.el("defs", {});
     this.hatch(defs, "h1", 45, 6, "#ffffff2e");
@@ -268,34 +262,50 @@ export class Section {
     this.tint = sh.tint;
     this.light = st.light;
 
-    // Tube.
-    const wall = (sx) => [[bore, yUnder + 1.5], [thr, yUnder + 1.5], [thr, yHead], [tube, yHead], [tube, yCap], [thr, yCap], [thr, yTube], [bore, yTube]].map(([x, y]) => [sx * x, y]);
-    this.metal(this.d(wall(1)), "h2");
-    this.metal(this.d(wall(-1)), "h2");
-    // The edges of the bore behind the cut.
-    this.el("path", { class: "thin", d: this.d([[-bore, yTube], [bore, yTube]], false) + this.d([[-bore, yUnder + 1.5], [bore, yUnder + 1.5]], false) });
+    // Tube: the thread in the head, the outside with its bands and knurl, the thread in the tailcap.
+    const outside = [];
+    sh.tube.forEach(([y, r], i) => {
+      const end = i + 1 < sh.tube.length ? sh.tube[i + 1][0] : yCap;
+      outside.push([r, y]);
+      if (sh.knurl && y === sh.knurl[0]) {
+        const teeth = Math.round((end - y) / 1.35);
+        for (let k = 0; k < teeth; k++) {
+          const a = y + ((end - y) * k) / teeth;
+          const step = (end - y) / teeth;
+          outside.push([r - 0.45, a + step * 0.12], [r, a + step * 0.45], [r, a + step * 0.8]);
+        }
+      }
+      outside.push([r, end]);
+    });
+    const wall = [[bore, yTop], [thr, yTop], [thr, joint]].concat(outside, [[thr, yCap], [thr, yTube], [bore, yTube]]);
+    this.metal(this.d(wall), "h2");
+    this.metal(this.d(mirror(wall)), "h2");
+    // The ends of the bore behind the cut.
+    this.el("path", { class: "thin", d: this.d([[-bore, yTube], [bore, yTube]], false) + this.d([[-bore, yTop], [bore, yTop]], false) });
 
-    // Head: one piece with the shelf that carries the LED board.
-    const outer = [[well - 0.8, 0], [R - 0.7, 0], [R, 0.7], [R, 3.6], [R - 0.6, 3.6], [R - 0.6, 4.3], [R, 4.3]];
-    const yBell = 9; // where the wall of a reflector head starts to narrow
-    const f0 = sh.kind === "tir" ? Math.max(6, yBoard - 3.5) : yBell + 0.6;
-    const f1 = yPocket - 0.2;
-    const n = Math.max(3, Math.round((f1 - f0) / 2));
-    for (let i = 0; i < n; i++) {
-      const y = f0 + ((f1 - f0) * i) / n;
-      const step = (f1 - f0) / n;
-      const r = R + ((low - R) * i) / n;
-      const root = Math.max(r - (sh.kind === "tir" ? 2.2 : 1.5), thr + 0.7);
-      outer.push([r, y], [root, y], [root, y + step * 0.55], [r + (low - R) / n / 2, y + step * 0.55]);
+    // Head: one piece with the shelf that carries the LED board. Grooves on one side, on the other the flat
+    // face with the seat of the button.
+    const gr = sh.grooves;
+    const finned = [[sh.r, sh.bezel.y]];
+    for (let i = 0; i < gr.n; i++) {
+      const y = gr.y + i * gr.pitch;
+      finned.push([sh.r, y], [sh.r - gr.d, y], [sh.r - gr.d, y + gr.w], [sh.r, y + gr.w]);
     }
-    outer.push([low, f1]);
-    const right = outer.concat([[low, ySwitch - 2.9], [thr, ySwitch - 2.9], [thr, ySwitch + 2.9], [low, ySwitch + 2.9], [low, yHead - 0.8], [low - 0.8, yHead], [thr, yHead], [thr, yPocket]]);
-    const left = outer.concat([[low, yHead - 0.8], [low - 0.8, yHead], [thr, yHead], [thr, yPocket]]);
-    const inside = sh.kind === "tir" ? [[well - 0.8, 1.2], [well, 1.2], [well, yShelf]] : [[well - 0.8, 1.2], [well, 1.2], [well, yBell - 1.5], [boardR, yBoard - 3], [boardR, yShelf]];
-    const headPath = right.concat(mirror(left).reverse(), mirror(inside), inside.slice().reverse());
-    p.head = this.metal(this.d(headPath), "h1");
-    this.thread(thr, yUnder + 1.8, yHead - 0.2);
-    this.thread(-thr, yUnder + 1.8, yHead - 0.2);
+    const rb = bt.ring / 2;
+    const seat = Math.max(bt.flat - 2.5, pocket + 0.25);
+    const flat = [[bt.flat, sh.bezel.y], [bt.flat, bt.y - rb], [seat, bt.y - rb], [seat, bt.y + rb], [bt.flat, bt.y + rb], [bt.flat, Math.max(sh.neck[0][0], bt.y + rb)]];
+    const rear = sh.neck.map(([y, r]) => [r, y]);
+    const in1 = [[thr, joint], [thr, yUnder], [pocket, yUnder], [pocket, yPocket]];
+    const in2 = [[well, yShelf], [well, sh.bezel.y]];
+    p.head = this.metal(this.d(flat.concat(rear.slice(1), in1, mirror(finned.concat(rear, in1)).reverse(), mirror(in2).reverse(), in2)), "h1");
+    this.thread(thr, yTop + 0.3, joint - 0.3);
+    this.thread(-thr, yTop + 0.3, joint - 0.3);
+
+    // Bezel: a ring of its own that holds the glass.
+    const lip = well - 0.8;
+    const bezel = [[lip, 0], [R - 0.4, 0], [R, 0.4], [R, sh.bezel.y], [well, sh.bezel.y], [well, 1.1], [lip, 1.1]];
+    p.bezel = [this.metal(this.d(bezel), "h2"), this.metal(this.d(mirror(bezel)), "h2")];
+    const boardR = sh.kind === "reflector" ? Math.min(well, 10) : well;
 
     // LED board, LEDs, optics, glass.
     p.board = this.el("path", { d: this.rect(-boardR + 0.3, yBoard, boardR - 0.3, yShelf), fill: METAL, stroke: "#aab0b7", "stroke-width": 1 });
@@ -321,21 +331,21 @@ export class Section {
         if (!cut && leds.some(([ox, oy]) => ox === x && Math.abs(oy) < 0.1)) {
           continue;
         }
-        const r = sh.ring * 0.92;
+        const r = lensRadius(sh);
         const lens = [[x - 1.7, yBoard - 0.5], [x - r * 0.72, yBoard - sh.optic * 0.45], [x - r, yLens + 1.4], [x - r, yLens + 0.3], [x + r, yLens + 0.3], [x + r, yLens + 1.4], [x + r * 0.72, yBoard - sh.optic * 0.45], [x + 1.7, yBoard - 0.5]];
         p.optics.push(this.el("path", { d: this.d(lens), fill: "transparent", stroke: cut ? "#aab0b7" : "#59616a", "stroke-width": 1 }));
       }
       this.el("path", { d: this.rect(x - 1.8, yBoard - 0.6, x + 1.8, yBoard), fill: "#4b5056", stroke: "#aab0b7", "stroke-width": 1 });
       p.dies.push(this.el("path", { d: this.rect(x - 1.2, yBoard - 1.3, x + 1.2, yBoard - 0.6), fill: "#4a441d", stroke: "#aab0b7", "stroke-width": 1 }));
     }
-    const ax = well - 1.7;
+    const ax = well - 0.95;
     p.aux = [];
     if (st.light.front && sh.kind === "tir") {
       for (const sx of [-1, 1]) {
-        p.aux.push(this.el("path", { d: this.rect(sx * ax - 0.8, yBoard - 0.9, sx * ax + 0.8, yBoard), fill: "#1b1e22", stroke: "#8b929a", "stroke-width": 1 }));
+        p.aux.push(this.el("path", { d: this.rect(sx * ax - 0.7, yBoard - 0.9, sx * ax + 0.7, yBoard), fill: "#1b1e22", stroke: "#8b929a", "stroke-width": 1 }));
       }
     }
-    this.el("path", { d: this.rect(-well + 0.1, 1.2, well - 0.1, yLens - 0.1), fill: "#9fb4c422", stroke: "#aab0b7", "stroke-width": 1 });
+    this.el("path", { d: this.rect(-well + 0.1, 1.1, well - 0.1, yLens - 0.1), fill: "#9fb4c422", stroke: "#aab0b7", "stroke-width": 1 });
     if (st.light.front && sh.kind === "reflector") {
       // A ring of aux LEDs behind the glass at the edge of the reflector.
       for (const sx of [-1, 1]) {
@@ -347,49 +357,54 @@ export class Section {
     const wires = this.el("g", {});
     for (const x of [-1.6, 1.6]) {
       this.el("path", { d: this.rect(x - 0.6, yShelf, x + 0.6, yPocket), fill: "#07080a", stroke: "#69717a", "stroke-width": 1 }, wires);
-      this.el("path", { d: this.d([[x, yShelf], [x, yPocket + 1.6], [x * 1.9, yPocket + 3.4], [x * 1.9, yDriver]], false), stroke: "#c3c8ce", "stroke-width": 1.5, fill: "none" }, wires);
+      this.el("path", { d: this.d([[x, yShelf], [x, yPocket + (yDriver - yPocket) * 0.3], [x * 1.9, yPocket + (yDriver - yPocket) * 0.7], [x * 1.9, yDriver]], false), stroke: "#c3c8ce", "stroke-width": 1.5, fill: "none" }, wires);
     }
-    p.driver = this.el("path", { d: this.rect(-thr + 0.3, yDriver, thr - 0.3, yUnder), fill: METAL, stroke: "#d0d4d9", "stroke-width": 1 });
-    p.driverParts = [[-thr + 1.2, -thr + 5.2, 1.2], [-thr + 5.8, -thr + 7.4, 2.4], [3.6, thr - 3.6, 1.6]].filter(([a, b]) => b - a > 1).map(([a, b, hh]) =>
+    p.driver = this.el("path", { d: this.rect(-pocket + 0.15, yDriver, pocket - 0.15, yUnder), fill: METAL, stroke: "#d0d4d9", "stroke-width": 1 });
+    p.driverParts = [[-pocket + 1.2, -pocket + 4.8, 1], [-pocket + 5.4, -pocket + 6.8, 1.6], [3.8, pocket - 1.6, 1.3]].filter(([a, b]) => b - a > 1).map(([a, b, hh]) =>
       this.el("path", { d: this.rect(a, yDriver - hh, b, yDriver), fill: METAL, stroke: "#8b929a", "stroke-width": 1 }));
-    this.spring(yUnder + 0.2, yCell - 1, 3.6, 2.6);
+    this.spring(yUnder + 0.2, yCell, 3.6, 2.6, undefined, 2);
 
-    // Switch: board, switch body, rubber boot. The boot moves with the button.
-    this.el("path", { d: this.rect(thr - 1.5, ySwitch - 3.2, thr - 0.6, ySwitch + 3.2), fill: "#2b3036", stroke: "#aab0b7", "stroke-width": 1 });
-    this.el("path", { d: this.rect(thr - 0.6, ySwitch - 1.5, low - 1.7, ySwitch + 1.5), fill: "#4b5056", stroke: "#aab0b7", "stroke-width": 1 });
-    p.buttonLeds = [-2.4, 2.4].map((dy) => this.el("path", { d: this.rect(thr - 0.6, ySwitch + dy - 0.5, thr + 0.4, ySwitch + dy + 0.5), fill: "#1b1e22", stroke: "#8b929a", "stroke-width": 1 }));
-    const b = (x) => this.px(x);
-    const y = (v) => this.py(ySwitch + v);
+    // Button: steel ring in its seat, switch on its board, rubber cap. The cap moves with the button.
+    const rc = bt.cap / 2;
+    for (const [a, b] of [[-rb, -rc], [rc, rb]]) {
+      this.metal(this.rect(seat, bt.y + a, bt.flat + 0.5, bt.y + b), "h3");
+    }
+    this.el("path", { d: this.rect(seat, bt.y - rc, seat + 0.7, bt.y + rc), fill: "#2b3036", stroke: "#aab0b7", "stroke-width": 1 });
+    this.el("path", { d: this.rect(seat + 0.7, bt.y - 1.6, seat + 1.5, bt.y + 1.6), fill: "#4b5056", stroke: "#aab0b7", "stroke-width": 1 });
+    p.buttonLeds = [-3.2, 3.2].map((dy) => this.el("path", { d: this.rect(seat + 0.7, bt.y + dy - 0.6, seat + 1.4, bt.y + dy + 0.6), fill: "#1b1e22", stroke: "#8b929a", "stroke-width": 1 }));
+    const e = rc - 0.25;
+    const back = Math.min(seat + 1.6, bt.flat - 0.3);
     p.boot = this.el("path", {
-      d: `M${b(low - 1.4)} ${y(-2.8)}L${b(low + 0.2)} ${y(-2.5)}Q${b(low + 1.9)} ${y(-1.8)} ${b(low + 1.9)} ${y(0)}Q${b(low + 1.9)} ${y(1.8)} ${b(low + 0.2)} ${y(2.5)}L${b(low - 1.4)} ${y(2.8)}L${b(low - 1.4)} ${y(1)}L${b(low - 1.7)} ${y(1)}L${b(low - 1.7)} ${y(-1)}L${b(low - 1.4)} ${y(-1)}Z`,
+      d: this.d([[back, bt.y - e], [bt.flat + 0.4, bt.y - e], [bt.top - 0.4, bt.y - e * 0.72], [bt.top, bt.y - e * 0.4], [bt.top, bt.y + e * 0.4], [bt.top - 0.4, bt.y + e * 0.72], [bt.flat + 0.4, bt.y + e], [back, bt.y + e]]),
       fill: "#1b1e22", stroke: "#d0d4d9", "stroke-width": 1,
     });
 
     // Cell: can with groove, positive contact, winding with its charge.
     const cr = cell.d / 2;
     const yMinus = yCell + cell.l;
-    const side = [[cr - 0.8, yCell], [cr, yCell + 0.8], [cr, yCell + 3.2], [cr - 1, yCell + 3.7], [cr - 1, yCell + 4.2], [cr, yCell + 4.7], [cr, yMinus - 0.7], [cr - 0.7, yMinus]];
+    const yCan = yCell + 0.9;
+    const side = [[cr - 0.8, yCan], [cr, yCan + 0.8], [cr, yCan + 3.2], [cr - 1, yCan + 3.7], [cr - 1, yCan + 4.2], [cr, yCan + 4.7], [cr, yMinus - 0.7], [cr - 0.7, yMinus]];
     this.el("path", { d: this.d(side.concat(mirror(side).reverse())), fill: "#1a1d21", stroke: "#d0d4d9", "stroke-width": 1 });
-    this.el("path", { d: this.rect(-cr * 0.42, yCell - 1, cr * 0.42, yCell), fill: "#8b929a", stroke: "#d0d4d9", "stroke-width": 1 });
-    this.roll = { x: cr - 0.9, y0: yCell + 5.6, y1: yMinus - 1.2 };
+    this.el("path", { d: this.rect(-cr * 0.42, yCell, cr * 0.42, yCan), fill: "#8b929a", stroke: "#d0d4d9", "stroke-width": 1 });
+    this.roll = { x: cr - 0.9, y0: yCan + 5.6, y1: yMinus - 1.2 };
     const rollPath = this.rect(-this.roll.x, this.roll.y0, this.roll.x, this.roll.y1);
     this.el("path", { d: rollPath, fill: "#23272c" });
     p.charge = this.el("path", { d: "M0 0", fill: "#59626c" });
     this.el("path", { d: rollPath, fill: "url(#roll)", stroke: "#69717a", "stroke-width": 1 });
     p.level = this.el("path", { d: "M0 0", stroke: "#e6e8eb", "stroke-width": 1 });
     const sign = (txt, yy) => this.el("text", { class: "sub", x: this.px(-cr * 0.72), y: this.py(yy), "text-anchor": "middle", "dominant-baseline": "central" }).textContent = txt;
-    sign("+", yCell + 2.4);
+    sign("+", yCan + 2.4);
 
     // Tailcap with its spring; it moves away as one part when it is open.
     const cap = this.el("g", {});
     p.cap = cap;
     p.capTravel = travel * this.s;
-    const capR = tube + 0.9;
-    const half = [[thr, yCap + 0.3], [capR - 0.6, yCap + 0.3], [capR, yCap + 0.9], [capR, yCap + 2.6], [capR - 0.7, yCap + 2.9], [capR - 0.7, yCap + 3.6], [capR, yCap + 3.9], [capR, yEnd - 1.2], [capR - 1.2, yEnd]];
-    const inner = [[thr, yCap + 0.3], [thr, yTube + 0.3], [bore, yTube + 0.3], [bore, yFloor]];
+    const capR = sh.cap.r;
+    const half = [[thr, yCap], [capR - 0.3, yCap], [capR - 0.3, yCap + 2.6], [capR, yCap + 3], [capR, yEnd - 4.4], [capR - 0.35, yEnd - 4], [capR - 0.35, yEnd - 0.8], [capR - 1.1, yEnd]];
+    const inner = [[thr, yCap], [thr, yTube + 0.3], [bore, yTube + 0.3], [bore, yFloor]];
     this.metal(this.d(half.concat(mirror(half).reverse(), mirror(inner).slice(1), inner.slice(1).reverse())), "h1", cap);
-    this.thread(thr, yCap + 0.6, yTube, cap);
-    this.thread(-thr, yCap + 0.6, yTube, cap);
+    this.thread(thr, yCap + 0.3, yTube, cap);
+    this.thread(-thr, yCap + 0.3, yTube, cap);
     this.spring(yMinus + 0.2, yFloor, 3, 4.6, cap);
 
     // Centre line and the mark of the section.
@@ -398,29 +413,31 @@ export class Section {
     // Callouts. Heights are spread so that they never touch.
     const at = (v) => this.y0 + v * this.s;
     const gap = Math.max(62, h * 0.085);
+    const ySide = bt.y;
     let ly = Math.max(at(yBoard) - 34, 60);
     this.callout("led", "LIGHT", "left", ly, leds[0][0] - 1, yBoard - 0.9);
     ly = Math.max(at(yShelf + 1), ly + gap);
-    this.callout("tHead", "HEAD", "left", ly, -thr - 0.1, yPocket - 0.9);
+    this.callout("tHead", "HEAD", "left", ly, -pocket - 0.6, yPocket + 1);
     ly = Math.max(at(yDriver + 3), ly + gap);
-    this.callout("tDriver", "DRIVER BOARD", "left", ly, -thr + 2.4, yDriver + 0.8);
+    this.callout("tDriver", "DRIVER BOARD", "left", ly, -pocket + 2.4, yDriver + 0.8);
     const front = Math.min(this.col, 2 * R * this.s, h * 0.2);
-    this.front(sh, st, leds, R, well, w - 14 - this.col / 2, 26 + front / 2, front / 2);
-    let ry = Math.max(at(ySwitch), 26 + front + 92);
-    this.callout("button", "BUTTON", "right", ry, low + 1, ySwitch);
+    const fr = Math.min(front / 2, (this.col - 20) / (1 + bt.top / R));
+    this.front(sh, st, leds, R, well, w - 14 - this.col / 2 - 4, 26 + front / 2, fr);
+    let ry = Math.max(at(ySide), 26 + front + 92);
+    this.callout("button", "BUTTON", "right", ry, bt.top - 0.6, bt.y + rc * 0.5);
     ry = Math.max(at(yCell + 18), ry + gap);
     this.callout("vcell", "CELL", "right", ry, cr - 0.4, yCell + 12);
     ry += gap;
     this.callout("icell", "CELL CURRENT", "right", ry, cr - 0.4, Math.min(yCell + cell.l * 0.62, yCell + 12 + gap / this.s), false);
     ry = Math.max(at(yCell + cell.l * 0.86), ry + 50);
-    this.callout("tail", "TAILCAP", "right", Math.min(ry, h - 26), tube, yCap + 5);
+    this.callout("tail", "TAILCAP", "right", Math.min(ry, h - 26), capR - 1.5, yCap + 5);
     ly = Math.max(at(yCell + cell.l * 0.45), ly + gap);
     this.callout("soc", "CHARGE", "left", ly, -this.roll.x + 1.2, yCell + cell.l * 0.6, false);
     this.scale(14, h - 34);
 
     // The drawn button can be pressed like the key.
-    this.boot = this.el("path", { class: "hit", id: "boot-hit", d: this.rect(low - 1.5, ySwitch - 4.4, low + 5, ySwitch + 4.4) });
-    this.bootTravel = -0.9 * this.s;
+    this.boot = this.el("path", { class: "hit", id: "boot-hit", d: this.rect(bt.flat - 0.5, bt.y - rb, bt.top + 3, bt.y + rb) });
+    this.bootTravel = -Math.round(0.8 * this.s);
     if (this.onboot) {
       this.onboot(this.boot);
     }
@@ -432,24 +449,30 @@ export class Section {
     const k = r / R;
     const g = this.el("g", {});
     const c = (x, y, rad, attrs) => this.el("circle", { cx: cx + x * k, cy: cy + y * k, r: rad * k, stroke: "#aab0b7", "stroke-width": 1, fill: "none", ...attrs }, g);
+    // The button stands out at the side of the section line.
+    const box = (x0, y0, x1, y1) => this.el("rect", { x: cx + x0 * k, y: cy + y0 * k, width: (x1 - x0) * k, height: (y1 - y0) * k, fill: "#1b1e22", stroke: "#aab0b7", "stroke-width": 1 }, g);
+    const bt = sh.button;
+    if (bt.top > R) {
+      box(R - 3, -bt.cap / 2, bt.top, bt.cap / 2);
+    }
     p.headFront = c(0, 0, R, { fill: METAL });
     p.frontGlass = c(0, 0, well - 0.8, { fill: "#101316" });
-    p.frontLens = leds.map(([x, y]) => c(x, y, sh.kind === "tir" ? sh.ring * 0.68 : well - 2.4, { fill: "transparent", stroke: "#69717a" }));
+    p.frontLens = leds.map(([x, y]) => c(x, y, sh.kind === "tir" ? lensRadius(sh) : well - 1.6, { fill: "transparent", stroke: "#69717a" }));
     if (sh.kind === "reflector") {
       c(0, 0, 3, { stroke: "#69717a" });
     }
     p.frontDies = leds.map(([x, y]) => this.el("rect", { x: cx + (x - 1.4) * k, y: cy + (y - 1.4) * k, width: 2.8 * k, height: 2.8 * k, fill: "#4a441d", stroke: "#aab0b7", "stroke-width": 1 }, g));
     p.frontAux = [];
     if (st.light.front) {
-      const n = sh.kind === "tir" ? sh.leds : 6;
-      const rad = sh.kind === "tir" ? sh.ring * 1.42 : well - 1.6;
+      const n = sh.aux > 0 ? sh.aux : 6; // 6: assumed, where the shape has none but the bench says so
+      const rad = well - 1.9;
       for (let i = 0; i < n; i++) {
         const a = Math.PI + ((i + 0.5) * 2 * Math.PI) / n;
         p.frontAux.push(this.el("rect", { x: cx + Math.cos(a) * rad * k - 2.5, y: cy + Math.sin(a) * rad * k - 2.5, width: 5, height: 5, fill: "#1b1e22", stroke: "#8b929a", "stroke-width": 1 }, g));
       }
     }
     // Section line A-A.
-    this.el("path", { class: "thin", d: `M${cx - r - 9} ${cy + 0.5}H${cx - r + 5}M${cx + r - 5} ${cy + 0.5}H${cx + r + 9}` }, g);
+    this.el("path", { class: "thin", d: `M${cx - r - 9} ${cy + 0.5}H${cx - r + 5}M${cx + Math.max(R, sh.button.top) * k + 2} ${cy + 0.5}h9` }, g);
     const text = (y) => this.el("text", { class: "sub", x: cx, y, "text-anchor": "middle" }, g);
     text(cy + r + 18).textContent = st.light.leds + " \u00d7 " + (st.light.ledName || "LED");
     p.frontText = text(cy + r + 33);
@@ -488,7 +511,7 @@ export class Section {
 
     const head = stale ? COLD : heatColour(heat.head_c);
     const driver = stale ? COLD : heatColour(heat.driver_c);
-    for (const e of [p.head, p.board, p.headFront]) {
+    for (const e of [p.head, ...p.bezel, p.board, p.headFront]) {
       set(e, { fill: head });
     }
     for (const e of [p.driver, ...p.driverParts]) {
@@ -556,6 +579,11 @@ function lampText(what, lamps) {
     return what === "aux " ? "no aux LEDs in front" : "no LED";
   }
   return what + lamps.map((l) => (l ? l.text : DASH)).join(", ");
+}
+
+// lensRadius is that of one lens of a quad or triple optic: as large as its neighbours and the wall allow.
+function lensRadius(sh) {
+  return Math.min(sh.ring * Math.sin(Math.PI / sh.leds), sh.well - 0.4 - sh.ring);
 }
 
 // ledPlaces puts one LED on the axis and others on a circle, the first on the section line.

@@ -544,6 +544,7 @@ export class Scope {
     const { x0, y0, h, w } = this.g;
     c.font = "12px " + NARROW;
     let free = x0;
+    let skipFree = x0;
     for (const m of this.marks) {
       const x = Math.round(this.toX(m.t)) + 0.5;
       if (x < x0 || x > x0 + w) {
@@ -551,6 +552,19 @@ export class Scope {
       }
       c.strokeStyle = "#69717a";
       c.lineWidth = 1;
+      if (m.k === "skip") {
+        // Time given up comes in many small pieces at high speed: a tick each, the sum stands in the header.
+        c.beginPath();
+        c.moveTo(x, y0);
+        c.lineTo(x, y0 + 7);
+        c.stroke();
+        if (x > skipFree) {
+          c.fillStyle = "#c3c8ce";
+          c.fillText("time skipped", x + 4, y0 + 11);
+          skipFree = x + 160;
+        }
+        continue;
+      }
       c.setLineDash([2, 3]);
       c.beginPath();
       c.moveTo(x, y0);

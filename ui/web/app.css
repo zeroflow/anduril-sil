@@ -70,7 +70,7 @@ button, select, input {
 button { cursor: pointer; white-space: nowrap; }
 button:hover:enabled, select:hover:enabled { background: #464c53; }
 button:active:enabled, button.held { background: #2a2e33; box-shadow: inset 0 2px 3px #0009; }
-button[aria-pressed="true"] { background: #d5d9dd; border-color: #d5d9dd; color: #111417; }
+button[aria-pressed="true"], button[aria-pressed="true"]:hover:enabled { background: #d5d9dd; border-color: #d5d9dd; color: #111417; }
 :disabled { opacity: .45; cursor: default; }
 :focus-visible { outline: 1px solid #fff; outline-offset: 1px; }
 
