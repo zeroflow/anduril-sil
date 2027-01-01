@@ -1,0 +1,321 @@
+//go:build uitest
+
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package uitest
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+const live = `document.querySelector("#link").textContent === "LIVE" && asil.catalog && asil.scope.ring.length > 50 && !document.querySelector("#light").disabled`
+
+func open(t *testing.T) (*bench, *page) {
+	t.Helper()
+	b := startBench(t)
+	p := openPage(t, b.url())
+	p.wait(live)
+	return b, p
+}
+
+func wantEdges(t *testing.T, b *bench, want ...bool) {
+	t.Helper()
+	eventually(t, "the edges at the bench", func() bool { return len(b.sent()) >= len(want) })
+	time.Sleep(100 * time.Millisecond) // nothing more may come
+	if got := b.sent(); !reflect.DeepEqual(got, want) {
+		t.Fatalf("edges = %v, want %v", got, want)
+	}
+}
+
+func TestHoldWithMouse(t *testing.T) {
+	b, p := open(t)
+	x, y := p.center("#press")
+	p.mouse("mousePressed", x, y)
+	wantEdges(t, b, true)
+	p.wait(`document.querySelector("#press").getAttribute("aria-pressed") === "true"`)
+	p.mouse("mouseMoved", x+400, y-300) // the pointer may slide off: a hold lasts as long as it is down
+	wantEdges(t, b, true)
+	p.mouse("mouseReleased", x+400, y-300)
+	wantEdges(t, b, true, false)
+	p.wait(`document.querySelector("#press").getAttribute("aria-pressed") === "false"`)
+
+	// The button in the drawing is the same button.
+	x, y = p.center("#boot-hit")
+	p.mouse("mousePressed", x, y)
+	p.mouse("mouseReleased", x, y)
+	wantEdges(t, b, true, false, true, false)
+	p.clean()
+}
+
+func TestHoldWithSpace(t *testing.T) {
+	b, p := open(t)
+	p.eval(`document.querySelector("#swap").focus()`) // space must not click the key that has the focus
+	p.key("keyDown", " ", "Space", 32, false)
+	p.key("keyDown", " ", "Space", 32, true)
+	p.key("keyDown", " ", "Space", 32, true)
+	wantEdges(t, b, true)
+	p.key("keyUp", " ", "Space", 32, false)
+	wantEdges(t, b, true, false)
+	if got := b.posted(); len(got) != 0 {
+		t.Fatalf("the space bar sent %v", got)
+	}
+	// In a text field it is a character.
+	p.eval(`document.querySelector("#ambient").focus()`)
+	p.key("keyDown", " ", "Space", 32, false)
+	p.key("keyUp", " ", "Space", 32, false)
+	wantEdges(t, b, true, false)
+	p.clean()
+}
+
+func TestLostFocusReleases(t *testing.T) {
+	b, p := open(t)
+	x, y := p.center("#press")
+	p.mouse("mousePressed", x, y)
+	wantEdges(t, b, true)
+	p.eval(`window.dispatchEvent(new Event("blur"))`)
+	wantEdges(t, b, true, false)
+	p.mouse("mouseReleased", x, y)
+	wantEdges(t, b, true, false)
+	p.clean()
+}
+
+func TestRefusedPress(t *testing.T) {
+	b, p := open(t)
+	b.set(func() { b.busy = true })
+	x, y := p.center("#press")
+	p.mouse("mousePressed", x, y)
+	p.wait(`document.querySelector("#message").textContent === "the button is down already"`)
+	p.mouse("mouseReleased", x, y)
+	b.set(func() { b.busy = false })
+	wantEdges(t, b)
+	p.mouse("mousePressed", x, y)
+	p.mouse("mouseReleased", x, y)
+	wantEdges(t, b, true, false)
+	p.clean()
+}
+
+func TestLostLinkWhileHolding(t *testing.T) {
+	b, p := open(t)
+	x, y := p.center("#press")
+	p.mouse("mousePressed", x, y)
+	wantEdges(t, b, true)
+	b.drop(true)
+	p.wait(`document.querySelector("#link").textContent !== "LIVE"`)
+
+	// Nothing may look live now.
+	p.wait(`document.body.classList.contains("stale") && !document.querySelector("#nolink").hidden`)
+	p.wait(`[...document.querySelectorAll(".ch-top output")].every((e) => e.textContent.startsWith("\u2013"))`)
+	p.wait(`document.querySelector("#press").disabled && document.querySelector("#swap").disabled && document.querySelector("#sequences button").disabled`)
+	p.wait(`document.querySelector("#press").getAttribute("aria-pressed") !== "true"`)
+
+	at := p.eval(`asil.scope.ring.last`).(float64)
+	b.set(func() { b.now += 2_000_000 }) // time went on meanwhile
+	b.drop(false)
+	p.wait(live + ` && asil.scope.ring.last > ` + jsNumber(at+2))
+	p.mouse("mouseReleased", x, y)
+	wantEdges(t, b, true) // the hold ended with the link; no stray edge on the new one
+	// The history filled the gap: no step above the sample time, and time only grows.
+	if got := p.eval(`(() => { const t = asil.scope.ring.t; let m = 0; for (let i = 1; i < t.length; i++) { m = Math.max(m, t[i] - t[i - 1]); if (t[i] <= t[i - 1]) return -1; } return m; })()`).(float64); got <= 0 || got > 0.021 {
+		t.Errorf("largest step between samples = %v s", got)
+	}
+	p.clean("WebSocket", "503")
+}
+
+func TestSilentLinkIsDead(t *testing.T) {
+	b, p := open(t)
+	b.set(func() { b.mute = true })
+	p.wait(`document.querySelector("#link").textContent === "NO LINK" || document.querySelector("#link").textContent === "CONNECTING"`)
+	b.set(func() { b.mute = false })
+	p.wait(live)
+	p.clean("WebSocket")
+}
+
+func TestNewSessionClearsTheScope(t *testing.T) {
+	b, p := open(t)
+	p.eval(`asil.scope.ring.head[0] = 999`)
+	b.drop(true)
+	b.set(func() { b.session, b.now = "s2", 2_500_000 })
+	b.drop(false)
+	p.wait(live + ` && asil.state.session === "s2"`)
+	if p.eval(`asil.scope.ring.head.includes(999)`) == true {
+		t.Error("samples of the old session are still there")
+	}
+	p.clean("WebSocket", "503")
+}
+
+func TestSwapCell(t *testing.T) {
+	b, p := open(t)
+	p.eval(`(() => { document.querySelector("#cell-type").value = "other-18650"; document.querySelector("#cell-soc").value = "40"; })()`)
+	p.click("#swap")
+	p.wait(`document.querySelector("#section").textContent.includes("other-18650") && document.querySelector("#section").textContent.includes("40.0 %")`)
+	if got, want := b.posted(), []string{`cell {"battery":"other-18650","soc":0.4}`}; !reflect.DeepEqual(got, want) {
+		t.Errorf("posts = %v, want %v", got, want)
+	}
+	// A charge that is none is not sent.
+	p.eval(`document.querySelector("#cell-soc").value = "140"`)
+	p.click("#swap")
+	p.wait(`document.querySelector("#message").classList.contains("error")`)
+	if n := len(b.posted()); n != 1 {
+		t.Errorf("%d posts, want 1", n)
+	}
+	p.click("#tail-open")
+	p.wait(`document.querySelector("#firmware").textContent === "NO POWER" && document.querySelector("#tail-open").getAttribute("aria-pressed") === "true"`)
+	p.clean()
+}
+
+func TestKeysAndErrors(t *testing.T) {
+	b, p := open(t)
+	p.click("#sequences button:nth-child(3)")
+	p.click("#sim-stop")
+	p.click("#speeds button:nth-child(2)")
+	p.click("#ambient-set")
+	p.wait(`document.querySelector("#message").textContent === "ambient is out of range"`)
+	want := []string{`press {"seq":"3C","press_ms":60,"gap_ms":120,"hold_ms":800}`, `pause {}`, `speed {"speed":5}`, `set {"values":[["ambient",23]]}`}
+	if got := b.posted(); !reflect.DeepEqual(got, want) {
+		t.Errorf("posts = %v, want %v", got, want)
+	}
+	p.wait(`document.querySelector("#clicks li").textContent.startsWith("3C")`)
+	// Another light is never started or stopped from here.
+	p.eval(`(() => { const s = document.querySelector("#light"); s.value = "emisar-d4v2"; s.dispatchEvent(new Event("change")); })()`)
+	p.wait(`document.querySelector("#message").textContent.includes("asil up NAME --target hank/emisar-d4v2 --web") && document.querySelector("#light").value === "emisar-d1v2-nofet"`)
+	p.clean("400")
+}
+
+func TestUnknownValuesAreDashes(t *testing.T) {
+	b := startBench(t)
+	b.nulls = true
+	p := openPage(t, b.url())
+	p.wait(live)
+	p.wait(`[...document.querySelectorAll(".ch-top output")].every((e) => e.textContent.startsWith("\u2013"))`)
+	for _, want := range []string{"\u2013 lm", "\u2013 \u00b0C", "\u2013 V", "\u2013 A", "\u2013 %"} {
+		if s := p.text("#section"); !strings.Contains(s, want) {
+			t.Errorf("the drawing does not show %q: %s", want, s)
+		}
+	}
+	p.clean()
+}
+
+func TestCursors(t *testing.T) {
+	_, p := open(t)
+	p.click("#disp-stop")
+	p.click("#time-down") // 2 s/div
+	p.click("#time-down") // 1 s/div
+	p.click("#cursors")
+	p.wait(`!document.querySelector("#cursor-table").hidden`)
+	p.wait(`asil.scope.g.x0 + asil.scope.g.w + 12 === document.querySelector("#screen").clientWidth`) // redrawn beside the table
+	p.eval(`asil.scope.cursors.x = [0.1, 0.95]`) // apart from both targets: the mouse takes the nearer one
+	// Put both cursors where they belong with the mouse: a at 1 s (off), b at 3 s (800 of 1600 lm).
+	for i, at := range []string{"1", "3"} {
+		pt := p.eval(`(() => { const s = asil.scope, r = document.querySelector("#plot").getBoundingClientRect(); return [r.x + s.toX(` + at + `), r.y + 100, r.x + s.g.x0 + s.cursors.x[` + []string{"0", "1"}[i] + `] * s.g.w]; })()`).([]any)
+		p.mouse("mousePressed", pt[2].(float64), pt[1].(float64))
+		p.mouse("mouseMoved", pt[0].(float64), pt[1].(float64))
+		p.mouse("mouseReleased", pt[0].(float64), pt[1].(float64))
+	}
+	p.wait(`document.querySelector("#cursor-table tbody tr:nth-child(2)").textContent === "10 %50.0 %+50.0 %"`)
+	got := p.eval(`asil.scope.cursorTime(1) - asil.scope.cursorTime(0)`).(float64)
+	if got < 1.97 || got > 2.03 {
+		t.Errorf("distance of the cursors = %v s, want 2", got)
+	}
+	before := p.eval(`asil.scope.cursors.x[1]`).(float64)
+	p.eval(`document.querySelector("#plot").focus()`)
+	p.key("keyDown", "ArrowRight", "ArrowRight", 39, false)
+	p.wait(`asil.scope.cursors.x[1] > ` + jsNumber(before))
+	p.clean()
+}
+
+func TestSetHundredPercent(t *testing.T) {
+	_, p := open(t)
+	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "50.0 %"`)
+	p.click("#hundred")
+	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "100 %" && document.querySelector("#hundred").textContent === "100 % = 800 lm, set"`)
+	p.click("#hundred")
+	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "50.0 %"`)
+	p.clean()
+}
+
+func TestLowLightOnAFreshInstance(t *testing.T) {
+	b := startBench(t)
+	b.peak = nil
+	p := openPage(t, b.url())
+	p.wait(live)
+	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "80.0 %" && document.querySelector("#hundred").textContent === "100 % = 1000 lm until it is brighter"`)
+	p.clean()
+}
+
+func TestDisplayStop(t *testing.T) {
+	_, p := open(t)
+	p.click("#disp-stop")
+	right := p.eval(`asil.scope.right`).(float64)
+	p.wait(`asil.scope.ring.last > ` + jsNumber(right+0.3)) // sim time and recording go on
+	if got := p.eval(`asil.scope.right`).(float64); got != right {
+		t.Errorf("the stopped screen moved from %v to %v", right, got)
+	}
+	p.click("#disp-run")
+	p.wait(`asil.scope.right > ` + jsNumber(right+0.3))
+	p.clean()
+}
+
+func TestRefTrace(t *testing.T) {
+	_, p := open(t)
+	p.eval(`(() => { const s = document.querySelector("#ref-pick"); s.value = "r1"; s.dispatchEvent(new Event("change")); })()`)
+	p.wait(`asil.scope.refOn`)
+	// Its start lies where the light reached level 130, and 100 % is the light 1 s later.
+	if got := p.eval(`asil.scope.ref.shift`).(float64); got != 2 {
+		t.Errorf("start of the recording at %v s, want 2", got)
+	}
+	if got := p.eval(`asil.scope.hundred`).(float64); got != 800 {
+		t.Errorf("100 %% = %v lm, want 800", got)
+	}
+	// The trace is on the screen: switching it off changes the picture.
+	p.click("#disp-stop")
+	p.eval(`new Promise((r) => setTimeout(r, 200))`)
+	with := p.eval(`document.querySelector("#plot").toDataURL()`)
+	p.click("#ref-on")
+	p.eval(`new Promise((r) => setTimeout(r, 200))`)
+	if p.eval(`document.querySelector("#plot").toDataURL()`) == with {
+		t.Error("the REF trace is not drawn")
+	}
+	p.clean()
+}
+
+func TestRefFile(t *testing.T) {
+	_, p := open(t)
+	csv := "t_s,lux,head_c,ambient_c,marker\n0.1,0.5,,,\n10,0.5,23.5,23,\n10.5,200,23.6,23,on\n11,,23.7,23,\n12,190,24,23,\n"
+	file := filepath.Join(t.TempDir(), "run.csv")
+	if err := os.WriteFile(file, []byte(csv), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Root struct {
+			NodeID int `json:"nodeId"`
+		} `json:"root"`
+	}
+	p.call("DOM.getDocument", nil, &doc)
+	var node struct {
+		NodeID int `json:"nodeId"`
+	}
+	p.call("DOM.querySelector", map[string]any{"nodeId": doc.Root.NodeID, "selector": "#ref-file"}, &node)
+	p.call("DOM.setFileInputFiles", map[string]any{"files": []string{file}, "nodeId": node.NodeID}, nil)
+	p.wait(`asil.scope.ref && asil.scope.ref.name === "run.csv"`)
+	got := p.eval(`[asil.scope.ref.start, asil.scope.ref.light[2], asil.scope.ref.light[3], asil.scope.ref.head[0]]`)
+	if want := []any{10.5, 100.0, nil, nil}; !reflect.DeepEqual(got, want) {
+		t.Errorf("start, light, gaps = %v, want %v", got, want)
+	}
+	p.clean()
+}
+
+func TestDemoNeedsNoBench(t *testing.T) {
+	b := startBench(t)
+	b.drop(true)
+	p := openPage(t, b.url()+"?demo")
+	p.wait(`document.querySelector("#link").textContent === "DEMO DATA" && asil.scope.ring.length > 1000`)
+	p.clean()
+}
+
+func jsNumber(v float64) string { return strconv.FormatFloat(v, 'f', -1, 64) }

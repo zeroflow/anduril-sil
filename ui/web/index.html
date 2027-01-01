@@ -1,11 +1,82 @@
 <!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <html lang="en">
+<head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>asil</title>
-<script src="app.js" defer></script>
-<h1>asil</h1>
-<p>Placeholder page: the stream works if the numbers below move. Press the button, or hold it.</p>
-<p><button id="button" type="button">button</button></p>
-<pre id="state">connecting ...</pre>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+<script type="module" src="js/app.js"></script>
+</head>
+<body class="stale">
+<header id="header">
+  <div class="cell"><label class="label" for="light">Light</label><select id="light" disabled></select></div>
+  <div class="cell cell-time"><span class="label">Sim time</span><output id="simtime" class="big">--:--:--.-</output></div>
+  <div class="cell"><span class="label">Simulation</span>
+    <span class="keys"><button id="sim-run" type="button" disabled>RUN</button><button id="sim-stop" type="button" disabled>STOP</button></span></div>
+  <div class="cell"><span class="label">Speed</span><span class="keys" id="speeds"></span></div>
+  <div class="cell cell-actual"><span class="label">Reached</span><output id="actual">--</output></div>
+  <div class="cell cell-skip"><span class="label">Skipped</span><output id="skipped">--</output></div>
+  <div class="cell cell-backend"><span class="label">Emulator</span><output id="backend">--</output></div>
+  <div class="cell cell-firmware"><span class="label">Firmware</span><output id="firmware">&ndash;</output></div>
+  <div id="message" role="status" aria-live="polite"></div>
+  <div class="cell cell-link"><span class="label">Link</span><output id="link">CONNECTING</output></div>
+</header>
+<main>
+  <section id="light-panel" aria-label="Cross-section of the light">
+    <svg id="section" role="img" aria-label="Cross-section of the light with the values at its parts"></svg>
+  </section>
+  <section id="scope-panel" aria-label="Scope">
+    <div class="bar">
+      <span class="group"><span class="label">Display</span><span class="keys"><button id="disp-run" type="button">RUN</button><button id="disp-stop" type="button">STOP</button></span></span>
+      <span class="group"><span class="label">Time/div</span><span class="keys"><button id="time-down" type="button" aria-label="Less time per division">&minus;</button><output id="timediv">5 s</output><button id="time-up" type="button" aria-label="More time per division">+</button></span></span>
+      <span class="group keys"><button id="pan-left" type="button" aria-label="Earlier" title="Earlier (display stopped)">&#9664;</button><button id="pan-right" type="button" aria-label="Later" title="Later (display stopped)">&#9654;</button></span>
+      <span class="group keys"><button id="autoset" type="button" title="Choose the scales from what is on the screen">AUTOSET</button><button id="cursors" type="button" aria-pressed="false">CURSORS</button></span>
+      <span class="group ref"><button id="ref-on" class="chip" type="button" aria-pressed="false" title="Reference trace on or off">REF</button><select id="ref-pick" aria-label="Recording of a real light"><option value="">NONE</option></select><button id="ref-open" type="button" title="Open a CSV with t_s, lux and head_c">FILE</button><input id="ref-file" type="file" accept=".csv,text/csv" hidden>
+        <span class="keys"><button id="ref-left" type="button" aria-label="Shift the reference earlier">&#9664;</button><button id="ref-align" type="button" title="Put the switch-on of the recording on the last switch-on of the light">ALIGN</button><button id="ref-right" type="button" aria-label="Shift the reference later">&#9654;</button></span></span>
+    </div>
+    <div id="screen-row">
+    <div id="screen">
+      <canvas id="plot" tabindex="0" aria-label="Scope screen. With cursors on, left and right move a cursor, up and down pick one."></canvas>
+      <button id="hundred" type="button" title="Take the present light as 100 %, or go back to the highest so far">100 %</button>
+      <div id="nolink" hidden></div>
+    </div>
+    <table id="cursor-table" hidden><thead><tr><th></th><th>a</th><th>b</th><th>&Delta;</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div id="channels"></div>
+  </section>
+</main>
+<footer id="strip">
+  <section class="group-press">
+    <button id="press" type="button" disabled><span>PRESS</span><small>hold: mouse or space bar</small></button>
+  </section>
+  <section class="group-seq">
+    <span class="label">Sequences <span class="note">meaning when the light is off</span></span>
+    <div id="sequences"></div>
+  </section>
+  <section class="group-clicks">
+    <span class="label">Last clicks</span>
+    <ol id="clicks"></ol>
+  </section>
+  <section class="group-cell">
+    <span class="label">Cell</span>
+    <div class="fields">
+      <select id="cell-type" aria-label="Cell type" disabled></select>
+      <span class="field"><input id="cell-soc" type="text" inputmode="decimal" autocomplete="off" aria-label="Charge of the new cell in percent" value="100" disabled><span class="unit">%</span></span>
+      <button id="swap" type="button" disabled>SWAP CELL</button>
+    </div>
+    <div class="fields"><span class="label">Tailcap</span>
+      <span class="keys"><button id="tail-closed" type="button" disabled>CLOSED</button><button id="tail-open" type="button" disabled>OPEN</button></span></div>
+  </section>
+  <section class="group-room">
+    <span class="label">Room</span>
+    <div class="fields">
+      <span class="field"><input id="ambient" type="text" inputmode="decimal" autocomplete="off" aria-label="Ambient temperature in degrees Celsius" disabled><span class="unit">&deg;C</span></span>
+      <button id="ambient-set" type="button" disabled>SET</button>
+    </div>
+  </section>
+</footer>
+</body>
 </html>

@@ -1,0 +1,552 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The page: takes state and samples from a source (the bench, or the demo), shows them, and sends what
+// the keys ask for. It keeps no opinion of its own about the light: every value and every lit key is
+// what the bench reported last.
+import { PressButton } from "./button.js";
+import { Client } from "./client.js";
+import { Demo } from "./demo.js";
+import { clockTime, DASH, fixed, known, percent } from "./format.js";
+import { Scope, timeText } from "./scope.js";
+import { Section } from "./section.js";
+
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+const demo = params.has("demo");
+const source = demo ? new Demo(params) : new Client();
+
+// Sequences with what they do from off in the advanced UI (docs/anduril-manual.md of Anduril).
+const SEQUENCES = [
+  ["1C", "on, off"], ["2C", "ceiling"], ["3C", "battery check"], ["4C", "lockout"], ["5C", "momentary"], ["7C", "aux pattern"],
+  ["1H", "moon, ramp up"], ["2H", "turbo while held"], ["7H", "aux colour"], ["10C", "simple UI"], ["10H", "UI settings"], ["15C", "version"],
+];
+const SPEEDS = [1, 5, 20];
+const TIMING = { press_ms: 60, gap_ms: 120, hold_ms: 800 };
+
+let state = null;
+let catalog = null;
+let session = null;
+let columns = [];
+let link = "connecting";
+let waiting = null; // live samples that arrive while the history is on its way
+
+const section = new Section($("section"));
+const scope = new Scope($("plot"), renderScope);
+const press = new PressButton((down) => source.button(down), fail);
+press.attach($("press"));
+section.onboot = (el) => press.attach(el);
+
+// --- messages ---
+
+let messageTimer;
+let said = 0; // counts the messages
+function say(text, error = false) {
+  said++;
+  $("message").textContent = text;
+  $("message").classList.toggle("error", error);
+  clearTimeout(messageTimer);
+  if (text !== "") {
+    messageTimer = setTimeout(() => say(""), 8000);
+  }
+}
+
+function fail(err) {
+  say(err.message, true);
+}
+
+// run sends an operation. Its success clears the message of before, but never one that came meanwhile.
+function run(name, args) {
+  const before = said;
+  return source.op(name, args).then(
+    (r) => {
+      if (said === before) {
+        say("");
+      }
+      return r;
+    },
+    (err) => {
+      fail(err);
+      return null;
+    },
+  );
+}
+
+// --- data from the source ---
+
+function sample(row) {
+  const o = {};
+  columns.forEach((c, i) => (o[c] = row[i]));
+  return { t: o.t / 1e6, lumens: o.lumens, head: o.head_c, driver: o.driver_c, vcell: o.cell_v, icell: o.cell_a, iled: o.led_a, level: o.level, btn: o.button };
+}
+
+// take makes the newest state the one that everything shows, the scope included.
+function take(st) {
+  state = st;
+  scope.peak = st.light && known(st.light.lumens_peak) ? st.light.lumens_peak : null;
+}
+
+function addRows(rows) {
+  for (const row of rows) {
+    const s = sample(row);
+    if (scope.ring.last === null || s.t > scope.ring.last) {
+      scope.push(s);
+    }
+  }
+}
+
+async function onSnapshot(m) {
+  take(m.state);
+  columns = m.columns;
+  const mine = [];
+  waiting = mine;
+  const fresh = state.session !== session;
+  if (fresh) {
+    session = state.session;
+    scope.clear();
+    catalog = null;
+  }
+  render();
+  const since = scope.ring.last;
+  const window_s = since === null ? 3600 : Math.min(3600, Math.max(1, state.t / 1e6 - since + 1));
+  const [cat, hist] = await Promise.all([fresh || !catalog ? run("catalog") : catalog, run("history", { query: { window_s: Math.ceil(window_s), points: 20000 } })]);
+  if (waiting !== mine) {
+    return; // the link was lost and found again meanwhile
+  }
+  waiting = null;
+  if (cat) {
+    catalog = cat;
+    fillCatalog();
+  }
+  if (hist && hist.session === session) {
+    columns = hist.columns;
+    addRows(hist.samples);
+    hist.marks.forEach((k) => scope.addMark(k));
+    columns = m.columns;
+  }
+  mine.forEach(addRows);
+  scope.touch();
+  render();
+}
+
+function onLive(m) {
+  take(m.state);
+  if (waiting) {
+    waiting.push(m.samples);
+  } else {
+    addRows(m.samples);
+  }
+  render();
+}
+
+function onLink(s) {
+  link = s;
+  scope.stale = s !== "live";
+  scope.touch();
+  press.enable(s === "live");
+  render();
+}
+
+// --- rendering ---
+
+function option(value, text) {
+  const o = document.createElement("option");
+  o.value = value;
+  o.textContent = text;
+  return o;
+}
+
+function fillCatalog() {
+  $("light").replaceChildren(...catalog.lights.map((l) => option(l.id, l.name)));
+  if (catalog.light) {
+    $("light").value = catalog.light.id;
+  } else {
+    $("light").replaceChildren(option("", state.target), ...$("light").children);
+    $("light").value = "";
+  }
+  $("cell-type").replaceChildren(...catalog.cells.map((c) => option(c.id, c.id + ", " + c.form_factor)));
+  last.cell = null; // the list is new: choose again what is in the light
+  $("ref-pick").replaceChildren(option("", "NONE"), ...catalog.recordings.map((r) => option(r.id, r.title + (r.date ? ", " + r.date : ""))));
+}
+
+function pressed(el, on) {
+  el.setAttribute("aria-pressed", String(on === true));
+}
+
+function text(id, s) {
+  if ($(id).textContent !== s) {
+    $(id).textContent = s;
+  }
+}
+
+let queued = false;
+function render() {
+  if (!queued) {
+    queued = true;
+    requestAnimationFrame(() => {
+      queued = false;
+      paint();
+    });
+  }
+}
+
+function firmwareText(st) {
+  if (st.phase !== "ready") {
+    return { starting: "STARTING", off: "NO POWER", halted: "HALTED", stopping: "STOPPING" }[st.phase] || st.phase;
+  }
+  const f = st.firmware || {};
+  const name = f.state ? f.state.replace(/_state$/, "").replace(/_/g, " ") : DASH;
+  // Anduril lights up in its off state too: while 1H or 2H is held from off, and as it fades out after. "Off"
+  // beside a level would read as a contradiction, so the level stands alone then.
+  if (known(f.level) && f.level > 0) {
+    return name === "off" ? "level " + f.level : name + ", level " + f.level;
+  }
+  return name;
+}
+
+function paint() {
+  const live = link === "live";
+  document.body.classList.toggle("stale", !live);
+  text("link", { connecting: "CONNECTING", live: demo ? "DEMO DATA" : "LIVE", lost: "NO LINK" }[link]);
+  $("link").classList.toggle("bad", link !== "live");
+  $("nolink").hidden = live;
+  if (!live) {
+    text("nolink", state ? "No link to the bench. The last values are from " + clockTime(state.t / 1e6) + "." : "Connecting to the bench.");
+  }
+  const st = state;
+  for (const id of ["light", "press", "cell-type", "cell-soc", "swap", "tail-open", "tail-closed", "ambient", "ambient-set"]) {
+    $(id).disabled = !live || !st || !catalog;
+  }
+  const timed = live && st && st.mode === "realtime";
+  for (const el of [$("sim-run"), $("sim-stop"), ...$("speeds").children]) {
+    el.disabled = !timed;
+  }
+  for (const el of $("sequences").children) {
+    el.disabled = !live || !st;
+  }
+  if (!st) {
+    return;
+  }
+  if (!st.cell) {
+    for (const id of ["cell-type", "cell-soc", "swap", "ambient", "ambient-set"]) {
+      $(id).disabled = true;
+    }
+  }
+  text("simtime", clockTime(st.t / 1e6));
+  pressed($("sim-run"), live && !st.paused && st.mode === "realtime");
+  pressed($("sim-stop"), live && st.paused);
+  for (const el of $("speeds").children) {
+    pressed(el, live && Number(el.dataset.speed) === st.speed);
+  }
+  text("actual", live && known(st.rate) ? "x" + fixed(st.rate, st.rate < 10 ? 2 : 1) : DASH);
+  text("skipped", known(st.skipped_us) ? fixed(st.skipped_us / 1e6, 1) + " s" : DASH);
+  $("skipped").classList.toggle("bad", st.skipped_us > 0);
+  text("backend", demo ? "none" : st.backend || DASH);
+  text("firmware", live ? firmwareText(st) : DASH);
+  const down = live && st.button && st.button.down;
+  pressed($("press"), down);
+  pressed($("tail-open"), live && st.tailcap === "open");
+  pressed($("tail-closed"), live && st.tailcap === "closed");
+  paintClicks(st.clicks || []);
+  (st.marks || []).forEach((m) => scope.addMark(m));
+  follow(st);
+  section.show({ state: st, catalog, stale: !live });
+}
+
+// follow keeps the two inputs on what the light has, also after a change from the CLI. What somebody is
+// typing or has chosen stays until the light itself changes.
+const last = { cell: null, ambient: null };
+function follow(st) {
+  const cell = st.cell ? st.cell.id : null;
+  if (catalog && cell !== null && cell !== last.cell) {
+    last.cell = cell;
+    $("cell-type").value = cell;
+  }
+  const ambient = st.heat ? st.heat.ambient_c : null;
+  if (known(ambient) && ambient !== last.ambient && document.activeElement !== $("ambient")) {
+    last.ambient = ambient;
+    $("ambient").value = String(ambient);
+  }
+}
+
+function paintClicks(clicks) {
+  const rows = clicks.slice(-5).reverse();
+  const key = JSON.stringify(rows);
+  if ($("clicks").dataset.key === key) {
+    return;
+  }
+  $("clicks").dataset.key = key;
+  $("clicks").replaceChildren(...rows.map((c) => {
+    const li = document.createElement("li");
+    const seq = document.createElement("span");
+    const at = document.createElement("span");
+    seq.textContent = c.seq + (c.open ? "\u2026" : "") + (c.powered ? "" : " no power");
+    at.textContent = clockTime(c.t / 1e6);
+    li.append(seq, at);
+    return li;
+  }));
+}
+
+// --- scope panel ---
+
+const channels = {};
+
+function buildChannels() {
+  const el = (tag, cls, content) => {
+    const e = document.createElement(tag);
+    if (cls) {
+      e.className = cls;
+    }
+    if (content) {
+      e.textContent = content;
+    }
+    return e;
+  };
+  const key = (label, name, act) => {
+    const b = el("button", "", label);
+    b.type = "button";
+    b.setAttribute("aria-label", name);
+    b.title = name;
+    b.addEventListener("click", act);
+    return b;
+  };
+  for (const name of ["ch1", "ch2", "ch3", "ch4"]) {
+    const c = scope.ch[name];
+    const box = el("div", "ch " + name);
+    const chip = key(name.slice(2), "Channel " + name.slice(2) + " on or off", () => {
+      c.on = !c.on;
+      scope.touch();
+    });
+    chip.className = "chip";
+    const value = el("output");
+    const top = el("div", "ch-top");
+    top.append(chip, el("span", "label", c.name));
+    const per = el("output");
+    const scaleKeys = el("span", "keys");
+    scaleKeys.append(key("\u2212", "Smaller value per division", () => scope.step(name, -1)), per, key("+", "Larger value per division", () => scope.step(name, 1)));
+    const posKeys = el("span", "keys");
+    posKeys.append(key("\u25BC", "Move the trace down", () => scope.move(name, -0.5)), key("\u25B2", "Move the trace up", () => scope.move(name, 0.5)));
+    const keys = el("div", "ch-keys");
+    keys.append(scaleKeys, posKeys);
+    let log = null;
+    if (name === "ch1") {
+      log = key("LOG", "Logarithmic or linear light", () => {
+        c.log = !c.log;
+        scope.touch();
+      });
+      log.id = "log";
+      top.append(log);
+    }
+    top.append(value);
+    box.append(top, keys);
+    $("channels").append(box);
+    channels[name] = { box, chip, value, per, log };
+  }
+}
+
+function renderScope() {
+  const st = state;
+  const live = link === "live" && st;
+  const light = (live && st.light) || {};
+  const heat = (live && st.heat) || {};
+  const cell = (live && st.cell) || {};
+  const pct = known(light.lumens) ? (light.lumens === 0 ? 0 : (light.lumens / scope.hundred) * 100) : null;
+  const values = {
+    ch1: percent(pct) + " %", ch2: fixed(heat.head_c, 1) + " \u00b0C", ch3: fixed(cell.volts_v, 3) + " V",
+    ch4: fixed(cell.i_a, 2) + " A",
+  };
+  for (const [name, o] of Object.entries(channels)) {
+    const c = scope.ch[name];
+    pressed(o.chip, c.on);
+    o.box.classList.toggle("off", !c.on);
+    o.value.textContent = values[name];
+    o.per.textContent = scope.perText(name);
+    if (o.log) {
+      pressed(o.log, c.log);
+    }
+  }
+  const lm = scope.hundred;
+  const why = scope.full ? (scope.full.ref ? ", 1 s after the start" : ", set") : lm === scope.peak ? ", highest so far" : " until it is brighter";
+  $("hundred").textContent = "100 % = " + fixed(lm, lm < 10 ? 2 : 0) + " lm" + why;
+  pressed($("hundred"), scope.full !== null);
+  $("hundred").disabled = scope.full === null && !(light.lumens > 0);
+  $("timediv").textContent = timeText(scope.time);
+  pressed($("disp-run"), scope.running);
+  pressed($("disp-stop"), !scope.running);
+  $("pan-left").disabled = scope.running;
+  $("pan-right").disabled = scope.running;
+  pressed($("cursors"), scope.cursors.on);
+  pressed($("ref-on"), scope.refOn);
+  for (const id of ["ref-on", "ref-left", "ref-align", "ref-right"]) {
+    $(id).disabled = scope.ref === null;
+  }
+  $("cursor-table").hidden = !scope.cursors.on;
+  if (scope.cursors.on) {
+    const body = $("cursor-table").tBodies[0];
+    body.replaceChildren(...scope.cursorRows().map((r) => {
+      const tr = document.createElement("tr");
+      const th = document.createElement("th");
+      th.textContent = r[0];
+      tr.append(th, ...r.slice(1, 4).map((s) => {
+        const td = document.createElement("td");
+        td.textContent = s;
+        return td;
+      }));
+      if (r[4]) {
+        th.style.color = scope.colour[r[4]];
+      }
+      return tr;
+    }));
+  }
+}
+
+// parseFile reads the CSV of bin/luxlog.py. It names no start, so 0 s of the file is the first sample
+// brighter than half of the brightest one, and 100 % is the brightest.
+function parseFile(name, csv) {
+  const lines = csv.split(/\r?\n/).filter((l) => l !== "" && !l.startsWith("#"));
+  const head = lines.length ? lines[0].split(",").map((s) => s.trim()) : [];
+  const [it, il, ih] = ["t_s", "lux", "head_c"].map((c) => head.indexOf(c));
+  if (it < 0 || il < 0) {
+    throw new Error(name + " has no columns t_s and lux.");
+  }
+  const num = (s) => (s === undefined || s.trim() === "" || !Number.isFinite(Number(s)) ? null : Number(s));
+  const rows = lines.slice(1).map((l) => l.split(",")).filter((r) => num(r[it]) !== null);
+  const lux = rows.map((r) => num(r[il]));
+  const max = lux.reduce((a, v) => (v !== null && v > a ? v : a), 0);
+  if (max <= 0) {
+    throw new Error(name + " has no light in it.");
+  }
+  const t = rows.map((r) => num(r[it]));
+  return { name, t, light: lux.map((v) => (v === null ? null : (v / max) * 100)), head: rows.map((r) => (ih < 0 ? null : num(r[ih]))), start: t[lux.findIndex((v) => v > max / 2)], level: null, shift: 0 };
+}
+
+function useRef(ref) {
+  scope.setRef(ref);
+  if (scope.full === null) {
+    say(ref.name + ": the light has not reached that level yet, so the start is at the left. Press ALIGN after the next switch-on.");
+  }
+}
+
+// --- keys ---
+
+buildChannels();
+for (const s of SPEEDS) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = "x" + s;
+  b.dataset.speed = s;
+  b.addEventListener("click", () => run("speed", { body: { speed: s } }));
+  $("speeds").append(b);
+}
+for (const [seq, what] of SEQUENCES) {
+  const b = document.createElement("button");
+  const small = document.createElement("small");
+  b.type = "button";
+  small.textContent = what;
+  b.append(seq, small);
+  b.addEventListener("click", () => run("press", { body: { seq, ...TIMING } }));
+  $("sequences").append(b);
+}
+
+const click = (id, act) => $(id).addEventListener("click", act);
+click("sim-run", () => run("resume"));
+click("sim-stop", () => run("pause"));
+click("tail-open", () => run("tailcap", { body: { closed: false } }));
+click("tail-closed", () => run("tailcap", { body: { closed: true } }));
+click("disp-run", () => scope.setRunning(true));
+click("disp-stop", () => scope.setRunning(false));
+click("time-down", () => scope.stepTime(-1));
+click("time-up", () => scope.stepTime(1));
+click("pan-left", () => scope.pan(-2));
+click("pan-right", () => scope.pan(2));
+click("autoset", () => scope.autoset());
+click("cursors", () => scope.setCursors(!scope.cursors.on));
+click("hundred", () => {
+  scope.full = scope.full ? null : { lm: state.light.lumens };
+  scope.touch();
+});
+click("ref-on", () => scope.showRef(!scope.refOn));
+click("ref-left", () => scope.shiftRef(-0.1));
+click("ref-right", () => scope.shiftRef(0.1));
+click("ref-align", () => scope.align() || say("The light has not been switched on to that level yet.", true));
+click("ref-open", () => $("ref-file").click());
+
+function number(id, lo, hi, what) {
+  const v = Number($(id).value.trim().replace(",", "."));
+  if ($(id).value.trim() === "" || !Number.isFinite(v) || v < lo || v > hi) {
+    say(what + " must be a number from " + lo + " to " + hi + ".", true);
+    return null;
+  }
+  return v;
+}
+
+function swap() {
+  const soc = number("cell-soc", 0, 100, "The charge");
+  if (soc !== null) {
+    run("cell", { body: { battery: $("cell-type").value, soc: soc / 100 } });
+  }
+}
+
+function setAmbient() {
+  const v = number("ambient", -40, 60, "The room temperature");
+  if (v !== null) {
+    run("set", { body: { values: [["ambient", v]] } });
+  }
+}
+click("swap", swap);
+click("ambient-set", setAmbient);
+$("ambient").addEventListener("keydown", (ev) => ev.key === "Enter" && setAmbient());
+
+$("light").addEventListener("change", () => {
+  const l = catalog.lights.find((o) => o.id === $("light").value);
+  $("light").value = catalog.light ? catalog.light.id : "";
+  const other = l && l.running.find((r) => r.url);
+  if (other) {
+    location.href = other.url;
+  } else if (l) {
+    say(l.name + " is not running with a page. Start it with: " + l.command);
+    clearTimeout(messageTimer);
+  }
+});
+
+$("ref-pick").addEventListener("change", async () => {
+  const id = $("ref-pick").value;
+  if (id === "") {
+    scope.setRef(null);
+    return;
+  }
+  const r = await run("recording", { query: { id } });
+  if (r === null) {
+    $("ref-pick").value = "";
+    return;
+  }
+  const col = (name) => r.samples.map((row) => row[r.columns.indexOf(name)]);
+  let light = col("light_pct");
+  if (light.every((v) => v === null)) {
+    const lux = col("lux");
+    const max = Math.max(...lux.filter(known));
+    light = lux.map((v) => (known(v) ? (v / max) * 100 : null));
+  }
+  useRef({ name: r.title, t: col("t_s"), light, head: col("head_c"), start: 0, level: r.level, shift: 0 });
+});
+
+$("ref-file").addEventListener("change", async () => {
+  const f = $("ref-file").files[0];
+  $("ref-file").value = "";
+  if (!f) {
+    return;
+  }
+  try {
+    const ref = parseFile(f.name, await f.text());
+    const o = option("file", f.name);
+    [...$("ref-pick").options].filter((p) => p.value === "file").forEach((p) => p.remove());
+    $("ref-pick").append(o);
+    $("ref-pick").value = "file";
+    useRef(ref);
+  } catch (err) {
+    fail(err);
+  }
+});
+
+// Tests read these; the page itself does not.
+window.asil = { scope, source, press, get state() { return state; }, get catalog() { return catalog; } };
+
+source.open({ snapshot: onSnapshot, live: onLive, link: onLink, fail });
