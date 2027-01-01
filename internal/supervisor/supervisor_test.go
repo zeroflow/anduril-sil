@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -16,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/zeroflow/anduril-sil/internal/apperr"
 	"github.com/zeroflow/anduril-sil/internal/clock"
 	"github.com/zeroflow/anduril-sil/internal/control"
 	"github.com/zeroflow/anduril-sil/internal/events"
@@ -27,6 +29,11 @@ import (
 // serveFake starts Serve for a manual fake-firmware instance "a" in isolated
 // XDG directories (short paths for the socket) and waits until it is ready.
 func serveFake(t *testing.T) (*control.Client, instance.Paths, chan error) {
+	t.Helper()
+	return serveFakeWith(t, Options{}, func(*instance.Spec) {})
+}
+
+func serveFakeWith(t *testing.T, opt Options, edit func(*instance.Spec)) (*control.Client, instance.Paths, chan error) {
 	t.Helper()
 	root, err := os.MkdirTemp("/tmp", "asv-")
 	if err != nil {
@@ -47,12 +54,13 @@ func serveFake(t *testing.T) (*control.Client, instance.Paths, chan error) {
 	}
 	spec := instance.Spec{Schema: 1, Instance: "a", Firmware: fwtest.FakeFW(t), Target: "fake", Manual: true, Speed: 1,
 		VBat: 3.7, Temp: 25, WallLimitS: 10, EEPROM: p.EEPROM()}
+	edit(&spec)
 	if err := instance.WriteSpec(p, spec); err != nil {
 		t.Fatal(err)
 	}
 	errc := make(chan error, 1)
 	log := slog.New(slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))
-	go func() { errc <- Serve(context.Background(), "a", log, Options{}) }()
+	go func() { errc <- Serve(context.Background(), "a", log, opt) }()
 	c := control.Dial(p.APISock())
 	clk := clock.NewReal()
 	ctx, cancel := clock.WithTimeout(context.Background(), clk, 30*time.Second)
@@ -276,4 +284,151 @@ func TestWatchStreamCap(t *testing.T) {
 			t.Errorf("watcher saw %d lines", len(w.get()))
 		}
 	}
+}
+
+// Another light in the same instance: the old one goes on while the new one is prepared and stays
+// when that fails; a firmware that does not start brings the old light back; each run has its own
+// session and run.json never goes away.
+func TestSwitchLight(t *testing.T) {
+	var broken string // a firmware that does not start
+	prepare := make(chan struct{})
+	opt := Options{Switch: func(_ context.Context, p instance.Paths, spec instance.Spec, target string, _ float64) (instance.Spec, error) {
+		<-prepare
+		switch target {
+		case "nobuild":
+			return spec, apperr.Infra("build_failed", "no build", nil)
+		case "nostart":
+			spec.Firmware = broken
+		}
+		spec.Target = target
+		spec.EEPROM = filepath.Join(p.StateDir, "eeprom-"+target+".bin")
+		return spec, nil
+	}}
+	c, p, errc := serveFakeWith(t, opt, func(s *instance.Spec) { s.Web = testWeb(t); s.Speed = 3 })
+	broken = filepath.Join(p.StateDir, "broken")
+	if err := os.WriteFile(broken, []byte("#!/bin/sh\nexit 1\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	clk := clock.NewReal()
+	ctx, cancel := clock.WithTimeout(context.Background(), clk, 30*time.Second)
+	defer cancel()
+	// until polls live; while one run hands over to the next nobody answers
+	until := func(what string, ok func(control.Live) bool) control.Live {
+		t.Helper()
+		for {
+			l, err := c.Live(ctx)
+			if err == nil && ok(l) {
+				return l
+			}
+			if _, err := instance.LoadRunFile(p); err != nil {
+				t.Fatalf("%s: run.json: %v", what, err)
+			}
+			if clk.Sleep(ctx, 5*time.Millisecond) != nil {
+				t.Fatalf("%s: last %+v, %v", what, l, err)
+			}
+		}
+	}
+	runTarget := func() string {
+		rf, err := instance.LoadRunFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rf.Target
+	}
+	old := until("ready", func(l control.Live) bool { return l.Phase == control.PhaseReady })
+	type answer struct {
+		res control.LightResult
+		err error
+	}
+	light := func(target string) chan answer {
+		ch := make(chan answer, 1)
+		go func() {
+			res, err := c.Light(ctx, control.LightRequest{Target: target})
+			ch <- answer{res, err}
+		}()
+		return ch
+	}
+
+	// the build fails: same session, and the error is in the state
+	ans := light("nobuild")
+	l := until("building", func(l control.Live) bool { return l.Switching != nil })
+	if *l.Switching != (control.Switching{Target: "nobuild", Phase: control.SwitchBuilding}) || l.Session != old.Session {
+		t.Errorf("while building: %+v, session %s", l.Switching, l.Session)
+	}
+	if _, err := c.Light(ctx, control.LightRequest{Target: "b"}); code(err) != "light_switching" {
+		t.Errorf("a second switch: %v", err)
+	}
+	prepare <- struct{}{}
+	if a := <-ans; code(a.err) != "build_failed" {
+		t.Errorf("answer %+v", a)
+	}
+	l = until("build failed", func(l control.Live) bool { return l.Switching == nil })
+	if l.Session != old.Session || l.SwitchError == nil || l.SwitchError.Target != "nobuild" || l.SwitchError.Code != "build_failed" {
+		t.Errorf("after the failed build: session %s, %+v", l.Session, l.SwitchError)
+	}
+
+	// it works: the stream names the light that follows, the web port stays
+	w := watch(c, control.WatchRequest{}, 0)
+	w.waitLines(t, 1)
+	ans = light("b")
+	prepare <- struct{}{}
+	if a := <-ans; a.err != nil || a.res.Target != "b" {
+		t.Errorf("answer %+v", a)
+	}
+	l = until("the other light", func(l control.Live) bool {
+		return l.Session != old.Session && l.Phase == control.PhaseReady && l.Switching == nil
+	})
+	if l.SwitchError != nil || l.Speed != 3 || l.Boots != 1 || runTarget() != "b" {
+		t.Errorf("other light %+v, run.json %s", l, runTarget())
+	}
+	if err := <-w.done; err != nil {
+		t.Error(err)
+	}
+	if lines := w.get(); !strings.Contains(lines[len(lines)-1], `"restart":"b"`) {
+		t.Errorf("last line %s", lines[len(lines)-1])
+	}
+
+	// the firmware does not start: the light before comes back
+	second := l.Session
+	ans = light("nostart")
+	prepare <- struct{}{}
+	<-ans
+	l = until("the old light again", func(l control.Live) bool {
+		return l.SwitchError != nil && l.Phase == control.PhaseReady && l.Session != second
+	})
+	if l.SwitchError.Target != "nostart" || l.SwitchError.Code != "firmware_start_failed" || runTarget() != "b" {
+		t.Errorf("fallback: %+v, run.json %s", l.SwitchError, runTarget())
+	}
+	// and the instance can still be switched and stopped
+	third := l.Session
+	ans = light("c")
+	prepare <- struct{}{}
+	<-ans
+	until("a light after the fallback", func(l control.Live) bool {
+		return l.Session != third && l.Phase == control.PhaseReady && l.SwitchError == nil && l.Switching == nil
+	})
+	if runTarget() != "c" {
+		t.Errorf("run.json %s", runTarget())
+	}
+	if _, err := c.Down(ctx); err != nil {
+		t.Error(err)
+	}
+	if err := <-errc; err != nil {
+		t.Error(err)
+	}
+	if _, err := os.Stat(p.RunJSON()); !os.IsNotExist(err) {
+		t.Errorf("run.json after down: %v", err)
+	}
+}
+
+// testWeb is a page on a free port of this machine.
+func testWeb(t *testing.T) *instance.WebSpec {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+	return &instance.WebSpec{WebInfo: instance.WebInfo{URL: instance.WebURL("127.0.0.1", port), Listen: "127.0.0.1", Port: port}}
 }

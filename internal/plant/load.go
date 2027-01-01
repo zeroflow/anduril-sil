@@ -440,6 +440,15 @@ func validateLight(file string, m *Light) error {
 	if p := m.LED.Parallel; p != nil && *p < 1 {
 		c.fail("led.parallel", "must be at least 1, got %d", *p)
 	}
+	if s := m.Measured; s != nil {
+		c.str("measured.source", s.Source)
+		if !finite(s.SensorOffset) || math.Abs(s.SensorOffset) > MaxSensorOffset {
+			c.fail("measured.sensor_offset", "must be within %g to %g, got %g", -MaxSensorOffset, MaxSensorOffset, s.SensorOffset)
+		}
+	}
+	if s := m.SimpleUI; s != nil && (s.EEPROM < 1 || s.EEPROM > 255) {
+		c.fail("simple_ui.eeprom", "must be 1 to 255, got %d", s.EEPROM)
+	}
 	t := m.Thermal
 	c.positive("thermal.c_head_j_per_k", t.CHeadJPerK)
 	c.positive("thermal.c_driver_j_per_k", t.CDriverJPerK)

@@ -27,6 +27,7 @@ var Registry = map[string]int{
 	"invalid_scenario":      ExitFailed,
 	"no_light_model":        ExitFailed, // --plant on for a target that no light model names
 	"no_suite":              ExitFailed, // asil check: the target has no suite/<target>/suite.toml
+	"light_switching":       ExitFailed, // asil light while another switch is building
 	"not_running":           ExitFailed,
 	"host_rejected":         ExitFailed, // web port: a Host that --allow-host does not name
 	"operation_not_allowed": ExitFailed, // web port: an operation for the CLI only

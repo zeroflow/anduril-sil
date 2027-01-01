@@ -18,31 +18,36 @@ import (
 // Live is the whole light at one moment: GET /api/v1/live and the state of every message
 // of the page's stream.
 type Live struct {
-	Session   string       `json:"session"`
-	Instance  string       `json:"instance"`
-	Target    string       `json:"target"`
-	Backend   string       `json:"backend"`
-	Commit    string       `json:"commit"`
-	T         int64        `json:"t"`
-	Phase     string       `json:"phase"`
-	Mode      string       `json:"mode"`
-	Paused    bool         `json:"paused"`
-	Speed     float64      `json:"speed"`
-	Rate      *float64     `json:"rate"`
-	LagUs     int64        `json:"lag_us"`
-	SkippedUs int64        `json:"skipped_us"`
-	Boots     int          `json:"boots"`
-	LastEnd   *End         `json:"last_end"`
-	Tailcap   string       `json:"tailcap"`
-	Button    LiveButton   `json:"button"`
-	Firmware  LiveFirmware `json:"firmware"`
-	Light     LiveLight    `json:"light"`
-	Heat      LiveHeat     `json:"heat"`
-	Cell      *LiveCell    `json:"cell"`
-	Aux       *LiveAux     `json:"aux"`
-	Aux1      *string      `json:"aux1"`
-	Clicks    []Click      `json:"clicks"`
-	Marks     []Mark       `json:"marks"`
+	Session  string   `json:"session"`
+	Instance string   `json:"instance"`
+	Target   string   `json:"target"`
+	Backend  string   `json:"backend"`
+	Commit   string   `json:"commit"`
+	T        int64    `json:"t"`
+	Phase    string   `json:"phase"`
+	Mode     string   `json:"mode"`
+	Paused   bool     `json:"paused"`
+	Speed    float64  `json:"speed"`
+	Rate     *float64 `json:"rate"`
+	LagUs    int64    `json:"lag_us"`
+	// Switching is the other light that is being prepared, SwitchError why the last switch failed.
+	Switching   *Switching   `json:"switching"`
+	SwitchError *SwitchError `json:"switch_error"`
+	// BehindUs is how far real time has run ahead of the sim in total: the backend was slower
+	// than the speed asked for. The simulation misses nothing by it.
+	BehindUs int64        `json:"behind_us"`
+	Boots    int          `json:"boots"`
+	LastEnd  *End         `json:"last_end"`
+	Tailcap  string       `json:"tailcap"`
+	Button   LiveButton   `json:"button"`
+	Firmware LiveFirmware `json:"firmware"`
+	Light    LiveLight    `json:"light"`
+	Heat     LiveHeat     `json:"heat"`
+	Cell     *LiveCell    `json:"cell"`
+	Aux      *LiveAux     `json:"aux"`
+	Aux1     *string      `json:"aux1"`
+	Clicks   []Click      `json:"clicks"`
+	Marks    []Mark       `json:"marks"`
 }
 
 // LiveButton is the button as the light has it.
@@ -58,6 +63,8 @@ type LiveFirmware struct {
 	VoltV *float64 `json:"volts_v"`
 	TempC *float64 `json:"temp_c"`
 	Sleep *float64 `json:"sleep"`
+	// UI is simple or advanced, as the EEPROM has it.
+	UI *string `json:"ui"`
 }
 
 // LiveLight is the light output and the LED current.
@@ -75,6 +82,8 @@ type LiveHeat struct {
 	DriverC  *float64 `json:"driver_c"`
 	SensorC  *float64 `json:"sensor_c"`
 	AmbientC *float64 `json:"ambient_c"`
+	// SensorOffsetC is the error of the sensor that the instance simulates.
+	SensorOffsetC *float64 `json:"sensor_offset_c"`
 }
 
 // LiveCell is the cell.
@@ -293,6 +302,45 @@ type TimeResult struct {
 	Speed  float64 `json:"speed"`
 }
 
+// LightRequest is the body of POST /api/v1/light.
+type LightRequest struct {
+	Target string `json:"target"`
+}
+
+// Validate insists on a target.
+func (r LightRequest) Validate() error {
+	if r.Target == "" {
+		return apperr.Failed("invalid_argument", `the light needs {"target": "..."}, one of the catalog's lights`, nil)
+	}
+	return nil
+}
+
+// Switching is a switch under way; Phase is SwitchBuilding or SwitchStarting.
+type Switching struct {
+	Target string `json:"target"`
+	Phase  string `json:"phase"`
+}
+
+// Phases of a switch.
+const (
+	SwitchBuilding = "building" // the old light goes on
+	SwitchStarting = "starting" // the old light has ended
+)
+
+// SwitchError is a switch that failed; the old light is there still, or again.
+type SwitchError struct {
+	Target  string `json:"target"`
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+// LightResult says that the instance goes on with another light: this run ends after the
+// reply, the next one has a new session.
+type LightResult struct {
+	Target string `json:"target"`
+	T      int64  `json:"t"` // where this run ends
+}
+
 // Catalog is what there is to choose from.
 type Catalog struct {
 	Light      *CatalogLight   `json:"light"`
@@ -310,6 +358,30 @@ type CatalogLight struct {
 	Channels []CatalogChannel `json:"channels"`
 	Aux      *CatalogPlace    `json:"aux"`
 	Aux1     *CatalogPlace    `json:"aux1"`
+	// FreshUI is the UI that the firmware starts with on a blank EEPROM.
+	FreshUI  *string          `json:"fresh_ui"`
+	Measured *CatalogMeasured `json:"measured"`
+}
+
+// CatalogMeasured is what the recordings say about the one light they were taken from.
+type CatalogMeasured struct {
+	SensorOffsetC float64 `json:"sensor_offset_c"`
+	Source        string  `json:"source"`
+}
+
+// The firmware's two user interfaces.
+const (
+	UISimple   = "simple"
+	UIAdvanced = "advanced"
+)
+
+// UIName names the UI.
+func UIName(simple bool) *string {
+	s := UIAdvanced
+	if simple {
+		s = UISimple
+	}
+	return &s
 }
 
 // CatalogLED is the LED model and how many the light has.
@@ -344,7 +416,7 @@ type CatalogOther struct {
 	Name    string           `json:"name"`
 	Target  string           `json:"target"`
 	Running []CatalogRunning `json:"running"`
-	Command string           `json:"command"`
+	Command string           `json:"command"` // starts it in an instance of its own
 }
 
 // CatalogRunning is an instance; URL is nil when it has no page.

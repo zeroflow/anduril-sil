@@ -87,6 +87,19 @@ func (c *SpeedCmd) Run(env *runEnv) error {
 	return call(env, c.InstanceFlag, func(ctx context.Context, cl *control.Client) (control.TimeResult, error) { return cl.Speed(ctx, req) })
 }
 
+// LightCmd is `asil light`.
+type LightCmd struct {
+	Target string `arg:"" help:"Firmware target with a light model (asil catalog lists them)."`
+	InstanceFlag
+}
+
+// Run implements `asil light`.
+func (c *LightCmd) Run(env *runEnv) error {
+	return call(env, c.InstanceFlag, func(ctx context.Context, cl *control.Client) (control.LightResult, error) {
+		return cl.Light(ctx, control.LightRequest{Target: c.Target})
+	})
+}
+
 // LiveCmd is `asil live`.
 type LiveCmd struct{ InstanceFlag }
 

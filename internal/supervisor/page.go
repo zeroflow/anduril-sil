@@ -4,7 +4,9 @@ package supervisor
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"time"
@@ -47,7 +49,7 @@ func (s *supervisor) StreamLive(ctx context.Context, send func(v any) error) err
 	}
 	defer s.streams.Done()
 	_, _, cur, _ := s.d.LiveSince(cursor{}, true) // the past is in history
-	state, err := s.d.Live()
+	state, err := s.Live(ctx)
 	if err != nil {
 		return err
 	}
@@ -66,11 +68,12 @@ func (s *supervisor) StreamLive(ctx context.Context, send func(v any) error) err
 				continue
 			}
 			cur, sent = next, now
+			s.dress(&state)
 			if err := send(liveMsg{K: "live", State: state, Samples: thin(rows, liveRows)}); err != nil {
 				return err
 			}
 		case <-s.ending:
-			return send(control.StoppedLine{T: s.d.Status().T, K: "stopped"})
+			return send(s.stoppedLine())
 		case <-ctx.Done():
 			return ctx.Err()
 		}
@@ -107,7 +110,34 @@ func (s *supervisor) staticFS() fs.FS {
 }
 
 // Live implements control.Control.
-func (s *supervisor) Live(context.Context) (control.Live, error) { return s.d.Live() }
+func (s *supervisor) Live(context.Context) (control.Live, error) {
+	l, err := s.d.Live()
+	s.dress(&l)
+	return l, err
+}
+
+// ui is the UI that the firmware's EEPROM holds; nil when its layout is not known. The firmware
+// saves every change of it at once, and a boot reads it back.
+func (s *supervisor) ui() *string {
+	where := s.spec.SimpleUI
+	if where == nil {
+		return nil
+	}
+	f, err := os.Open(s.spec.EEPROM)
+	if errors.Is(err, os.ErrNotExist) {
+		return control.UIName(where.Default)
+	}
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	buf := make([]byte, where.EEPROM+1)
+	n, err := io.ReadFull(f, buf)
+	if err != nil && !errors.Is(err, io.EOF) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		return nil
+	}
+	return control.UIName(where.Active(buf[:n]))
+}
 
 // History implements control.Control.
 func (s *supervisor) History(_ context.Context, r control.HistoryRequest) (control.HistoryResult, error) {
@@ -206,6 +236,12 @@ func describe(l *plant.Light) *control.CatalogLight {
 	}
 	if len(out.Channels) == 0 {
 		out.Channels = []control.CatalogChannel{{Name: plant.MainChannel, LEDs: l.LEDCount()}}
+	}
+	if l.SimpleUI != nil {
+		out.FreshUI = control.UIName(l.SimpleUI.Default)
+	}
+	if m := l.Measured; m != nil {
+		out.Measured = &control.CatalogMeasured{SensorOffsetC: m.SensorOffset, Source: m.Source}
 	}
 	if l.Aux != nil {
 		out.Aux = &control.CatalogPlace{Place: plant.PlaceFront}

@@ -137,3 +137,88 @@ func stateOf(t *testing.T) any {
 	t.Helper()
 	return Asil(t, 0, "live")["firmware"].(obj)["state"]
 }
+
+// Another light in the same instance, at the same address: a page that asks for it over the web
+// port meets a new session with the other firmware, and the first light finds its EEPROM again.
+func TestWebLightSwitch(t *testing.T) {
+	isolateAsil(t)
+	up := Up(t, "a", "--web", "--speed", "4")
+	url := up["web"].(obj)["url"].(string)
+	clk := clock.NewReal()
+	ctx, cancel := clock.WithTimeout(context.Background(), clk, 3*time.Minute)
+	defer cancel()
+	request := func(method, path, body string) (obj, error) {
+		req, err := http.NewRequestWithContext(ctx, method, url+path, strings.NewReader(body))
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return nil, err
+		}
+		defer res.Body.Close()
+		var v obj
+		return v, json.NewDecoder(res.Body).Decode(&v)
+	}
+	press := func(seq string) {
+		t.Helper()
+		v, err := request("POST", "api/v1/press", `{"seq":"`+seq+`","press_ms":60,"gap_ms":120,"hold_ms":500}`)
+		if err != nil || v["error"] != nil {
+			t.Fatalf("press %s: %v, %v", seq, v, err)
+		}
+	}
+	// ready waits for a run other than session
+	ready := func(target, session string) obj {
+		t.Helper()
+		for {
+			l, err := request("GET", "api/v1/live", "")
+			if err == nil && l["session"] != session && l["phase"] == "ready" && l["switching"] == nil {
+				if l["target"] != target || l["switch_error"] != nil {
+					t.Fatalf("the light is %v, want %s (%v)", l["target"], target, l["switch_error"])
+				}
+				return l
+			}
+			if clk.Sleep(ctx, 20*time.Millisecond) != nil {
+				t.Fatalf("no %s: %v, %v", target, l, err)
+			}
+		}
+	}
+	const d3aa, d4k = "hank/emisar-d3aa", "hank/emisar-d4k-3ch"
+	l := ready(d3aa, "")
+	aux := func(l obj) any {
+		return l["aux"].(obj)["r"].(string) + l["aux"].(obj)["g"].(string) + l["aux"].(obj)["b"].(string)
+	}
+	press("7C") // the next aux mode, saved
+	var changed obj
+	for changed == nil || changed["firmware"].(obj)["sleep"].(float64) == 0 {
+		changed, _ = request("GET", "api/v1/live", "")
+		if clk.Sleep(ctx, 50*time.Millisecond) != nil {
+			t.Fatal("the light did not go to sleep")
+		}
+	}
+	session := l["session"].(string)
+	for _, target := range []string{d4k, d3aa} {
+		if v, err := request("POST", "api/v1/light", `{"target":"`+target+`"}`); err == nil && v["error"] != nil {
+			t.Fatalf("light %s: %v", target, v)
+		}
+		l = ready(target, session)
+		session = l["session"].(string)
+		press("1C")
+		press("1C")
+	}
+	for l["firmware"].(obj)["sleep"].(float64) == 0 {
+		if clk.Sleep(ctx, 50*time.Millisecond) != nil {
+			t.Fatal("the light did not go to sleep again")
+		}
+		l, _ = request("GET", "api/v1/live", "")
+	}
+	if aux(l) != aux(changed) {
+		t.Errorf("aux %v after the way back, %v before: the EEPROM was not kept", aux(l), aux(changed))
+	}
+	if v, _ := request("POST", "api/v1/light", `{"target":"hank/none"}`); v["error"].(obj)["code"] != "no_light_model" {
+		t.Errorf("an unknown light: %v", v)
+	}
+	if l, _ = request("GET", "api/v1/live", ""); l["session"] != session {
+		t.Error("a refused switch started the instance anew")
+	}
+}

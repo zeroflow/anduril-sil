@@ -30,6 +30,7 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/control"
 	"github.com/zeroflow/anduril-sil/internal/events"
 	"github.com/zeroflow/anduril-sil/internal/instance"
+	"github.com/zeroflow/anduril-sil/internal/plant"
 	"github.com/zeroflow/anduril-sil/internal/web"
 )
 
@@ -37,6 +38,9 @@ import (
 type Options struct {
 	Clock      clock.Clock
 	NewSession func(stderr *os.File) Session
+	// Switch prepares spec for another light: its firmware is built and its plant resolved, nothing
+	// else is touched. Without it `asil light` is refused.
+	Switch func(ctx context.Context, p instance.Paths, spec instance.Spec, target string, ambient float64) (instance.Spec, error)
 }
 
 type supervisor struct {
@@ -48,8 +52,17 @@ type supervisor struct {
 
 	downOnce sync.Once
 	downReq  chan struct{}
-	ending   chan struct{} // closed once the firmware is stopped: streams say so and end
-	stopped  chan struct{} // closed once the firmware is stopped and the streams ended
+	switchFn func(ctx context.Context, target string, ambient float64) (instance.Spec, error)
+	switchMu sync.Mutex     // held while a switch is being prepared, and for good once one is agreed
+	next     *instance.Spec // the light to go on with; set before nextReq is closed
+	nextReq  chan struct{}
+	life     context.Context // ends when this run is asked to end
+	stateMu  sync.Mutex      // guards the two
+	pending  *control.Switching
+	failed   *control.SwitchError
+	ending   chan struct{}   // closed once the firmware is stopped: streams say so and end
+	stopped  chan struct{}   // closed once the firmware is stopped and the streams ended
+	sigDone  <-chan struct{} // closed by a signal
 
 	clock    clock.Clock
 	streamMu sync.Mutex
@@ -62,15 +75,36 @@ type supervisor struct {
 const streamDrain = 5 * time.Second
 
 // Serve runs the supervisor for instance name until `asil down` or a
-// SIGTERM or SIGINT arrives; both take the same shutdown path.
+// SIGTERM or SIGINT arrives; both take the same shutdown path. `asil light` ends the run
+// too, and the same process goes on with the other light: same PID, port and run.json.
 func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) error {
+	h := handover{run: 1}
+	for {
+		again, err := serve(ctx, name, log, opt, &h)
+		if err != nil || !again {
+			return err
+		}
+		h.run++
+	}
+}
+
+// handover is what one run of an instance leaves to the next.
+type handover struct {
+	run int
+	// prev is the light to go back to if the firmware of this run does not start.
+	prev *instance.Spec
+	// failed says why the last switch failed.
+	failed *control.SwitchError
+}
+
+func serve(ctx context.Context, name string, log *slog.Logger, opt Options, h *handover) (again bool, err error) {
 	p, err := instance.PathsFor(name)
 	if err != nil {
-		return err
+		return false, err
 	}
 	spec, err := instance.ReadSpec(p)
 	if err != nil {
-		return err
+		return false, err
 	}
 	if opt.Clock == nil {
 		opt.Clock = clock.NewReal()
@@ -95,16 +129,19 @@ func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) erro
 		rf.Web = webInfo
 	}
 	if err := instance.WriteRunFile(p, rf); err != nil {
-		return err
+		return false, err
 	}
 	defer func() {
+		if again {
+			return // the next run replaces both
+		}
 		_ = os.Remove(p.RunJSON())
 		_ = os.Remove(p.APISock())
 	}()
 
 	fwLog, err := os.OpenFile(p.FirmwareLog(), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err != nil {
-		return apperr.Infra("run_file_failed", "cannot open firmware.log", map[string]any{"path": p.FirmwareLog(), "error": err.Error()})
+		return false, apperr.Infra("run_file_failed", "cannot open firmware.log", map[string]any{"path": p.FirmwareLog(), "error": err.Error()})
 	}
 	defer fwLog.Close()
 	newSession := func() Session { return bus.NewSession(bus.Options{Stderr: fwLog}) }
@@ -115,30 +152,56 @@ func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) erro
 	args = append(args, spec.Args...)
 
 	s := &supervisor{paths: p, spec: spec, log: log, broker: events.NewBroker(),
-		downReq: make(chan struct{}), ending: make(chan struct{}), stopped: make(chan struct{}), clock: opt.Clock}
+		downReq: make(chan struct{}), nextReq: make(chan struct{}), ending: make(chan struct{}), stopped: make(chan struct{}), clock: opt.Clock}
+	s.failed = h.failed
+	var started func(error)
+	if prev := h.prev; prev != nil {
+		s.setSwitching(spec.Target, control.SwitchStarting)
+		s.switchMu.Lock() // until the firmware runs; if it does not, this run is over
+		started = func(err error) {
+			if err == nil {
+				s.setSwitching("", "")
+				s.switchMu.Unlock()
+				return
+			}
+			back := *prev
+			s.next = &back
+			s.fail(spec.Target, apperr.Infra("firmware_start_failed", "the firmware of "+spec.Target+" did not start: "+err.Error(), nil))
+			close(s.nextReq)
+		}
+	}
+	h.prev = nil
+	if opt.Switch != nil {
+		s.switchFn = func(ctx context.Context, target string, ambient float64) (instance.Spec, error) {
+			return opt.Switch(ctx, p, spec, target, ambient)
+		}
+	}
 	s.d = NewDriver(DriverConfig{
 		Instance: name, Backend: spec.Backend, PID: os.Getpid(), Manual: spec.Manual, Speed: spec.Speed,
 		VBat: spec.VBat, Temp: spec.Temp, Plant: spec.Plant, Clock: opt.Clock, Broker: s.broker, Log: log,
 		Command:    func() *exec.Cmd { return exec.Command(spec.Firmware, args...) },
 		NewSession: newSession,
 		Record:     spec.Web != nil,
-		Session:    fmt.Sprintf("%d-%s", os.Getpid(), clock.WallStamp()),
+		Session:    fmt.Sprintf("%d.%d-%s", os.Getpid(), h.run, clock.WallStamp()),
 		Web:        webInfo,
+		Started:    started,
 	})
 
 	// Bound before anything starts: a taken port ends the supervisor.
 	var webLn net.Listener
 	if spec.Web != nil {
 		if webLn, err = instance.ListenWeb(spec.Web.Listen, spec.Web.Port); err != nil {
-			return err
+			return false, err
 		}
 		defer webLn.Close()
 	}
 
 	ln, err := control.Listen(p.APISock())
 	if err != nil {
-		return err
+		return false, err
 	}
+	drvCtx, drvCancel := context.WithCancel(context.Background())
+	s.life = drvCtx
 	srvCtx, srvCancel := context.WithCancel(context.Background())
 	srvDone := make(chan error, 1)
 	go func() { srvDone <- control.ServeListener(srvCtx, ln, control.NewHandler(s)) }()
@@ -154,17 +217,19 @@ func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) erro
 		log.Info("web page serving", "url", webInfo.URL)
 	}
 
-	drvCtx, drvCancel := context.WithCancel(context.Background())
 	go s.d.Run(drvCtx)
 	log.Info("instance serving", "pid", os.Getpid(), "api_sock", p.APISock(), "firmware", spec.Firmware, "mode", mode)
 
 	sigCtx, stopSignals := signal.NotifyContext(ctx, syscall.SIGTERM, syscall.SIGINT)
 	defer stopSignals()
+	s.sigDone = sigCtx.Done()
 	select {
 	case <-sigCtx.Done():
 		log.Info("shutdown requested by signal")
 	case <-s.downReq:
 		log.Info("shutdown requested by down")
+	case <-s.nextReq:
+		log.Info("switching the light", "target", s.next.Target)
 	}
 	// The firmware ends with bye before the streams end with their stopped
 	// line and before run.json and the socket go away.
@@ -180,7 +245,17 @@ func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) erro
 	srvCancel()
 	srvErr := errors.Join(<-srvDone, <-webDone)
 	log.Info("instance stopped")
-	return srvErr
+	if srvErr != nil || s.switchTo() == "" {
+		return false, srvErr
+	}
+	h.failed = s.failed
+	if h.failed == nil { // a switch, not the way back from one
+		h.prev = &spec
+	}
+	if err := instance.WriteSpec(p, *s.next); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 // waitStreams waits until every watch stream has sent its stopped line, or
@@ -195,6 +270,86 @@ func (s *supervisor) waitStreams() {
 	case <-t.C():
 		s.log.Warn("watch streams did not end in time", "timeout", streamDrain)
 	}
+}
+
+// switchTo is the target that this run is followed by. A down or a signal that came in
+// meanwhile wins: then there is none.
+func (s *supervisor) switchTo() string {
+	select {
+	case <-s.nextReq:
+	default:
+		return ""
+	}
+	select {
+	case <-s.downReq:
+		return ""
+	case <-s.sigDone:
+		return ""
+	default:
+		return s.next.Target
+	}
+}
+
+func (s *supervisor) stoppedLine() control.StoppedLine {
+	return control.StoppedLine{T: s.d.Status().T, K: "stopped", Restart: s.switchTo()}
+}
+
+// setSwitching tells the pages what is going on; an empty target ends it.
+func (s *supervisor) setSwitching(target, phase string) {
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	s.pending = nil
+	if target != "" {
+		s.pending, s.failed = &control.Switching{Target: target, Phase: phase}, nil
+	}
+}
+
+func (s *supervisor) fail(target string, err error) {
+	e := apperr.AsError(err)
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	s.pending, s.failed = nil, &control.SwitchError{Target: target, Code: e.Code, Message: e.Message}
+}
+
+// dress adds to the driver's state what only the supervisor knows.
+func (s *supervisor) dress(l *control.Live) {
+	l.Firmware.UI = s.ui()
+	s.stateMu.Lock()
+	defer s.stateMu.Unlock()
+	l.Switching, l.SwitchError = s.pending, s.failed
+}
+
+// Light implements control.Control. The running light goes on while the other one is built, and
+// stays if that fails. Then this run ends and Serve starts the next.
+func (s *supervisor) Light(ctx context.Context, r control.LightRequest) (control.LightResult, error) {
+	if s.switchFn == nil {
+		return control.LightResult{}, apperr.Failed("wrong_mode", "this instance cannot switch its light", nil)
+	}
+	if !s.switchMu.TryLock() {
+		return control.LightResult{}, apperr.Failed("light_switching", "another light is being started already", nil)
+	}
+	s.setSwitching(r.Target, control.SwitchBuilding)
+	st := s.d.Status()
+	ambient := float64(plant.DefaultAmbient)
+	if v, ok := st.Inputs[plant.ChAmbient]; ok {
+		ambient = v
+	}
+	// not ctx: a page that is closed or sleeps meanwhile does not stop it
+	next, err := s.switchFn(s.life, r.Target, ambient)
+	if err != nil {
+		s.fail(r.Target, err)
+		s.switchMu.Unlock()
+		return control.LightResult{}, err
+	}
+	s.setSwitching(r.Target, control.SwitchStarting)
+	next.Speed = s.d.Status().Speed
+	s.next = &next
+	close(s.nextReq)
+	select {
+	case <-s.stopped:
+	case <-ctx.Done():
+	}
+	return control.LightResult{Target: r.Target, T: s.d.Status().T}, nil
 }
 
 // Status implements control.Control.
@@ -257,7 +412,7 @@ func (s *supervisor) Watch(ctx context.Context, req control.WatchRequest, send f
 		select {
 		case ev, ok := <-sub.C():
 			if !ok {
-				return send(control.StoppedLine{T: s.d.Status().T, K: "stopped"})
+				return send(s.stoppedLine())
 			}
 			if !req.Match(ev) {
 				continue

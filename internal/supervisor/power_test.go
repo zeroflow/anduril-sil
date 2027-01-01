@@ -473,17 +473,6 @@ func TestThin(t *testing.T) {
 	}
 }
 
-// Chronic lag is one mark, not one per tick.
-func TestSkipMarks(t *testing.T) {
-	r := newRecorder(nil)
-	for i := range int64(100) {
-		r.skip(i*10*ms, 100*ms)
-	}
-	if len(r.marks) != 1 || r.marks[0].Text != "skipped 10.0 s" {
-		t.Errorf("marks %+v", r.marks)
-	}
-}
-
 // The LEDs beside the main ones, from the pins; the timer replaces the levels.
 func TestAuxState(t *testing.T) {
 	pin := func(bit uint) plant.AuxPin { return plant.AuxPin{Ch: "dir", Out: "port", Bit: bit} }

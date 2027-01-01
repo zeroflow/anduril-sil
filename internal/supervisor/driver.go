@@ -38,6 +38,9 @@ type Session interface {
 
 var _ Session = (*bus.Session)(nil)
 
+// lagLogEvery keeps a backend that is too slow from filling the log.
+const lagLogEvery = time.Minute
+
 // inputOrder is the order of the boot inputs: the order of the e2e scenario
 // files' initial inputs (design D6).
 var inputOrder = []string{"vbat", "temp", "button"}
@@ -73,6 +76,8 @@ type DriverConfig struct {
 	Command func() *exec.Cmd
 	// NewSession returns a fresh session; nil means bus.NewSession.
 	NewSession func() Session
+	// Started, when set, hears how the first boot went. It must not block.
+	Started func(error)
 	// Record keeps what the web page shows (Live, History); Session names this run there.
 	Record  bool
 	Session string
@@ -124,6 +129,7 @@ type Driver struct {
 	wallStart time.Duration
 	simStart  int64
 	skipped   int64
+	lagLogged time.Duration // when the log last said that the backend is too slow
 }
 
 // queued is one scheduled input change.
@@ -166,6 +172,9 @@ func NewDriver(cfg DriverConfig) *Driver {
 			d.inputs[v.Ch] = v.V
 		}
 		d.inputs[plant.ChAmbient] = cfg.Plant.Ambient
+		if o := cfg.Plant.SensorOffset; o != 0 {
+			d.inputs[plant.ChSensorOffset] = o
+		}
 		d.plantBoot = dbg
 	}
 	d.st = control.Status{
@@ -211,8 +220,14 @@ func (d *Driver) Run(ctx context.Context) {
 	if err := d.boot(); err != nil {
 		d.cfg.Log.Error("firmware did not start", "error", err)
 		d.halt()
+		if d.cfg.Started != nil {
+			d.cfg.Started(err)
+		}
 	} else {
 		d.emit(events.Event{T: d.now, K: "phase", Phase: control.PhaseReady})
+		if d.cfg.Started != nil {
+			d.cfg.Started(nil)
+		}
 	}
 
 	var tick <-chan time.Duration
@@ -429,6 +444,9 @@ func (d *Driver) boot() error {
 	}
 	if d.plant != nil {
 		d.emit(events.Event{T: d.now, K: "in", Ch: plant.ChAmbient, V: d.inputs[plant.ChAmbient]})
+		if o, ok := d.inputs[plant.ChSensorOffset]; ok {
+			d.emit(events.Event{T: d.now, K: "in", Ch: plant.ChSensorOffset, V: o})
+		}
 		if d.boots > 0 {
 			d.plant.ResetOutputs(d.now) // a new firmware process starts from reset values
 		}
@@ -573,9 +591,12 @@ func (d *Driver) applyDue() {
 	for len(d.queue) > 0 && d.queue[0].t <= d.now {
 		q := d.queue[0]
 		d.queue = d.queue[1:]
-		if q.ch == plant.ChAmbient {
+		switch {
+		case q.ch == plant.ChAmbient:
 			d.plant.SetAmbient(d.now, q.v)
-		} else if d.sess != nil {
+		case q.ch == plant.ChSensorOffset:
+			d.plant.SetSensorOffset(q.v)
+		case d.sess != nil:
 			d.sess.Set(q.ch, q.v)
 		}
 		d.inputs[q.ch] = q.v
@@ -653,12 +674,10 @@ func (d *Driver) tick() {
 		d.simStart -= excess
 		d.skipped += excess
 		target -= excess
-		d.cfg.Log.Warn("real time lags; target moved", "skipped_us", excess)
-		d.update(func(_ *control.Status, rec *recorder) {
-			if rec != nil {
-				rec.skip(d.now, excess)
-			}
-		})
+		if d.lagLogged == 0 || start-d.lagLogged >= lagLogEvery {
+			d.lagLogged = start
+			d.cfg.Log.Warn("the backend is slower than the speed asked for; sim time runs at its pace", "behind_us", d.skipped)
+		}
 	}
 	for d.now < target && len(d.reqs) == 0 && clk.Now()-start < Tick {
 		d.applyDue()
@@ -720,16 +739,16 @@ func (d *Driver) Set(ctx context.Context, r control.SetRequest) (control.SetResu
 	return res, rerr
 }
 
-// checkMode refuses vbat and temp while the plant drives them, and ambient
-// without a plant (wrong_mode), before any value is applied.
+// checkMode refuses vbat and temp while the plant drives them, and ambient and
+// sensor_offset without a plant (wrong_mode), before any value is applied.
 func (d *Driver) checkMode(values []control.Value) error {
 	for _, v := range values {
 		switch {
 		case d.plant != nil && (v.Ch == plant.ChVBat || v.Ch == plant.ChTemp):
 			return apperr.Failed("wrong_mode", fmt.Sprintf("%s is driven by the plant; set ambient instead, or start the instance with --plant none", v.Ch),
 				map[string]any{"ch": v.Ch})
-		case d.plant == nil && v.Ch == plant.ChAmbient:
-			return apperr.Failed("wrong_mode", "ambient needs the plant; this instance runs without one (--plant none or a target without a light model)",
+		case d.plant == nil && (v.Ch == plant.ChAmbient || v.Ch == plant.ChSensorOffset):
+			return apperr.Failed("wrong_mode", v.Ch+" needs the plant; this instance runs without one (--plant none or a target without a light model)",
 				map[string]any{"ch": v.Ch})
 		}
 	}
