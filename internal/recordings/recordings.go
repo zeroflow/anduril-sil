@@ -165,4 +165,4 @@ func read(path string, e *entry) (control.Recording, error) {
 	return rec, nil
 }
 
-func round(v, k float64) float64 { return math.Round(v*k) / k }
+func round(v, k float64) float64 { return math.Round(v*k)/k + 0 } // + 0: no "-0"

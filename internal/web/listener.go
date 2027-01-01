@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Copied from esphome-sil internal/web/listener.go at commit ae2823b.
+// Copied from esphome-sil internal/web/listener.go at commit ae2823b; the write budget is new.
 
 package web
 
@@ -20,12 +20,18 @@ import (
 const (
 	defaultMaxConns     = 64
 	defaultHeaderBudget = 10 * time.Second
+	defaultWriteBudget  = 10 * time.Second
+	// writeChunk is small enough that any reader that makes progress takes it in time.
+	writeChunk = 16 << 10
+	sendBuffer = 64 << 10
 )
 
 // ListenerOptions bound what the web listener will hold. Zero values take the defaults.
 type ListenerOptions struct {
 	// MaxConns is the number of connections held at once; the next one is closed at Accept.
 	MaxConns int
+	// WriteBudget is how long the peer has to take writeChunk bytes before it is dropped.
+	WriteBudget time.Duration
 	// HeaderBudget is how long a new connection has to deliver its request headers.
 	HeaderBudget time.Duration
 }
@@ -58,16 +64,20 @@ func Limit(ln net.Listener, clk clock.Clock, o ListenerOptions) net.Listener {
 	if o.HeaderBudget <= 0 {
 		o.HeaderBudget = defaultHeaderBudget
 	}
+	if o.WriteBudget <= 0 {
+		o.WriteBudget = defaultWriteBudget
+	}
 	if clk == nil {
 		clk = clock.NewReal()
 	}
-	return &limited{Listener: ln, clk: clk, budget: o.HeaderBudget, slots: make(chan struct{}, o.MaxConns)}
+	return &limited{Listener: ln, clk: clk, budget: o.HeaderBudget, write: o.WriteBudget, slots: make(chan struct{}, o.MaxConns)}
 }
 
 type limited struct {
 	net.Listener
 	clk    clock.Clock
 	budget time.Duration
+	write  time.Duration
 	slots  chan struct{}
 }
 
@@ -85,16 +95,37 @@ func (l *limited) Accept() (net.Conn, error) {
 			_ = c.Close()
 			continue
 		}
+		if tc, ok := c.(*net.TCPConn); ok {
+			// With megabytes in the kernel a slow page would see old states, and the write
+			// budget could not tell it from a stalled one.
+			_ = tc.SetWriteBuffer(sendBuffer)
+		}
 		_ = c.SetReadDeadline(l.clk.Deadline(l.budget))
-		return &limitedConn{Conn: c, release: func() { <-l.slots }}, nil
+		return &limitedConn{Conn: c, clk: l.clk, budget: l.write, release: func() { <-l.slots }}, nil
 	}
 }
 
 // limitedConn gives its slot back exactly once, on the first Close.
 type limitedConn struct {
 	net.Conn
+	clk     clock.Clock
+	budget  time.Duration
 	once    sync.Once
 	release func()
+}
+
+// Write gives the peer a fresh budget for every chunk, so a stream that is read goes on for
+// ever and a peer that stopped reading loses its connection (and its slot). It covers every
+// reply and, as the connection is the one that is hijacked, the WebSocket.
+func (c *limitedConn) Write(p []byte) (n int, err error) {
+	for {
+		_ = c.Conn.SetWriteDeadline(c.clk.Deadline(c.budget))
+		k, err := c.Conn.Write(p[n:min(len(p), n+writeChunk)])
+		n += k
+		if err != nil || n == len(p) {
+			return n, err
+		}
+	}
 }
 
 func (c *limitedConn) Close() error {

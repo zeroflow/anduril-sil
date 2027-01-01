@@ -96,6 +96,7 @@ type Driver struct {
 	rec *recorder // nil without Record
 
 	// Owned by the driver goroutine.
+	runCtx  context.Context // ends when the instance stops
 	sess    Session
 	sessCtx context.Context
 	offset  int64 // instance sim time of the current session's 0
@@ -205,7 +206,7 @@ func (d *Driver) Run(ctx context.Context) {
 	defer close(d.done)
 	sessCtx, cancelSess := context.WithCancel(context.Background())
 	defer cancelSess()
-	d.sessCtx = sessCtx
+	d.sessCtx, d.runCtx = sessCtx, ctx
 
 	if err := d.boot(); err != nil {
 		d.cfg.Log.Error("firmware did not start", "error", err)
@@ -606,10 +607,18 @@ func (d *Driver) enqueue(q queued) {
 
 // advanceTo grants time up to target, never across a queued input, and
 // applies the inputs due at target. It returns the number of output
-// changes, or the halted error.
-func (d *Driver) advanceTo(target int64) (int, error) {
+// changes, or the halted error. Between two grants it gives up when ctx (the
+// request) or the instance ends: nobody waits for the rest then.
+func (d *Driver) advanceTo(ctx context.Context, target int64) (int, error) {
 	n := 0
 	for {
+		if d.runCtx.Err() != nil {
+			return n, errStopping()
+		}
+		if err := ctx.Err(); err != nil {
+			d.publishTime(0)
+			return n, err
+		}
 		if d.halted {
 			return n, errHalted(d.Status().LastEnd)
 		}
@@ -739,7 +748,7 @@ func (d *Driver) Step(ctx context.Context, r control.StepRequest) (control.StepR
 		if rerr = d.refuse(); rerr != nil {
 			return
 		}
-		n, err := d.advanceTo(d.now + r.Us)
+		n, err := d.advanceTo(ctx, d.now+r.Us)
 		res, rerr = control.StepResult{T: d.now, OutChanges: n}, err
 	})
 	if err != nil {
@@ -783,7 +792,7 @@ func (d *Driver) Press(ctx context.Context, r control.PressRequest) (control.Pre
 		}
 		d.presses = append(d.presses, p)
 		if d.cfg.Manual {
-			_, _ = d.advanceTo(p.res.LastT) // a halt fails p
+			_, _ = d.advanceTo(ctx, p.res.LastT) // a halt fails p
 		} else {
 			d.applyDue()
 		}
@@ -797,6 +806,8 @@ func (d *Driver) Press(ctx context.Context, r control.PressRequest) (control.Pre
 	select {
 	case err := <-p.done:
 		return p.res, err
+	case <-ctx.Done(): // the rest of the press goes on without its caller
+		return control.PressResult{}, ctx.Err()
 	case <-d.done:
 		return control.PressResult{}, errStopping()
 	}

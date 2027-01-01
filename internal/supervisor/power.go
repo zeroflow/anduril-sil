@@ -260,24 +260,29 @@ func (d *Driver) LiveSince(c cursor, force bool) (live control.Live, rows []cont
 	return d.rec.live(&d.st, d.cfg.Session), rows, next, true
 }
 
-// History returns the recent samples and marks.
+// History returns the recent samples and marks. Only the copy is made under the lock.
 func (d *Driver) History(r control.HistoryRequest) (control.HistoryResult, error) {
+	res, rows, err := d.past(int64(r.WindowS * 1e6))
+	res.Samples = thin(rows, r.Points)
+	return res, err
+}
+
+func (d *Driver) past(window int64) (res control.HistoryResult, rows []control.Sample, err error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.rec == nil {
-		return control.HistoryResult{}, errNoWeb("history")
+		return res, nil, errNoWeb("history")
 	}
-	from := d.st.T - int64(r.WindowS*1e6)
-	rows, _ := d.rec.since(d.rec.next - int64(r.WindowS*1e6)/control.SampleUs - 1)
+	from := d.st.T - window
+	rows, _ = d.rec.since(d.rec.next - window/control.SampleUs - 1)
 	for len(rows) > 0 && rows[0].T < from {
 		rows = rows[1:]
 	}
-	res := control.HistoryResult{Session: d.cfg.Session, T: d.st.T, SampleUs: control.SampleUs, Columns: control.Columns,
-		Samples: thin(rows, r.Points), Marks: []control.Mark{}}
+	res = control.HistoryResult{Session: d.cfg.Session, T: d.st.T, SampleUs: control.SampleUs, Columns: control.Columns, Marks: []control.Mark{}}
 	for _, m := range d.rec.marks {
 		if m.T >= from {
 			res.Marks = append(res.Marks, m)
 		}
 	}
-	return res, nil
+	return res, rows, nil
 }

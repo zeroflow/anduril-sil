@@ -418,4 +418,25 @@ func TestWebHandler(t *testing.T) {
 	if f.downs != 0 {
 		t.Error("down reached the Control")
 	}
+	// a request without a login moves time by a minute at most; the socket has no such limit
+	f.step, f.press = StepRequest{}, PressRequest{}
+	post := func(h http.Handler, op, body string) int {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest("POST", "/api/v1/"+op, strings.NewReader(body)))
+		return rec.Code
+	}
+	const long = `{"seq": "2H", "press_ms": 1000, "gap_ms": 1000, "hold_ms": 60000}`
+	if c := post(h, "step", `{"us": 60000001}`); c != 400 || f.step.Us != 0 {
+		t.Errorf("a long step: %d, %+v", c, f.step)
+	}
+	if c := post(h, "press", long); c != 400 || f.press.Seq != "" {
+		t.Errorf("a long press: %d, %+v", c, f.press)
+	}
+	if c := post(h, "step", `{"us": 60000000}`); c != 200 || f.step.Us != 60_000_000 {
+		t.Errorf("a minute: %d, %+v", c, f.step)
+	}
+	local := NewHandler(f)
+	if post(local, "step", `{"us": 86400000000}`) != 200 || post(local, "press", long) != 200 {
+		t.Error("the limit holds on the socket too")
+	}
 }

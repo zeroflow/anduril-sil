@@ -387,3 +387,74 @@ func TestServeLimitedRoutes(t *testing.T) {
 		t.Fatalf("status = %+v (%v)", st, err)
 	}
 }
+
+// flood streams big messages until the connection fails, and says so.
+type flood struct {
+	bench
+	ended chan error
+}
+
+func (f *flood) Watch(ctx context.Context, _ control.WatchRequest, send func(any) error) error {
+	line := map[string]string{"x": strings.Repeat("x", 100_000)}
+	for {
+		if err := send(line); err != nil {
+			f.ended <- err
+			return err
+		}
+	}
+}
+
+func (f *flood) StreamLive(ctx context.Context, send func(any) error) error {
+	return f.Watch(ctx, control.WatchRequest{}, send)
+}
+
+// A client that stops reading is dropped and gives its slot back, over plain HTTP and over
+// the WebSocket; one that reads slowly but steadily stays far beyond the budget.
+func TestStalledReader(t *testing.T) {
+	for name, request := range map[string]string{
+		"http": "GET /api/v1/watch HTTP/1.1\r\nHost: a\r\n\r\n",
+		"ws": "GET /ws HTTP/1.1\r\nHost: a\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n" +
+			"Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n",
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := &flood{ended: make(chan error, 2)}
+			addr := serveLimited(t, NewHandler(f, Options{}), ListenerOptions{MaxConns: 1, WriteBudget: 300 * time.Millisecond})
+			open := func() net.Conn {
+				c, err := net.Dial("tcp", addr)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = c.Close() })
+				_ = c.(*net.TCPConn).SetReadBuffer(64 << 10)
+				if _, err := io.WriteString(c, request); err != nil {
+					t.Fatal(err)
+				}
+				return c
+			}
+			c := open()
+			buf := make([]byte, 256<<10)
+			ctx, cancel := within(10 * time.Second)
+			defer cancel()
+			for range 15 { // 1.5 s, five budgets
+				if _, err := io.ReadFull(c, buf); err != nil {
+					t.Fatalf("a slow reader was dropped: %v", err)
+				}
+				_ = rt.Sleep(ctx, 100*time.Millisecond)
+			}
+			select {
+			case err := <-f.ended:
+				t.Fatalf("the stream of a slow reader ended: %v", err)
+			default:
+			}
+			select { // from here on nothing is read
+			case <-f.ended:
+			case <-ctx.Done():
+				t.Fatal("a stalled reader still holds its connection")
+			}
+			eventually(t, "the slot is free", func() bool {
+				_, err := io.ReadFull(open(), buf[:10])
+				return err == nil
+			})
+		})
+	}
+}

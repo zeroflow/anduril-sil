@@ -445,8 +445,9 @@ func NewHandler(c Control) http.Handler {
 }
 
 // NewWebHandler is NewHandler for the web listener: a row marked Local answers 403
-// operation_not_allowed there.
+// operation_not_allowed there, and one request moves time by at most WebMaxStep.
 func NewWebHandler(c Control) http.Handler {
+	c = webLimits{c}
 	mux := http.NewServeMux()
 	for _, op := range Operations {
 		h := op.handler(c)
@@ -460,6 +461,35 @@ func NewWebHandler(c Control) http.Handler {
 		mux.HandleFunc(op.Method+" "+op.Path, h)
 	}
 	return mux
+}
+
+// WebMaxStep is the longest step, and the longest press sequence, that the web listener
+// takes: it has no login, and the driver serves nobody else during a step.
+const WebMaxStep = time.Minute
+
+type webLimits struct{ Control }
+
+func tooLong(us int64) error {
+	return apperr.Failed("invalid_argument", fmt.Sprintf("the web port takes at most %s of sim time per request; asil has no such limit", WebMaxStep),
+		map[string]any{"us": us, "max_us": WebMaxStep.Microseconds()})
+}
+
+func (l webLimits) Step(ctx context.Context, r StepRequest) (StepResult, error) {
+	if r.Us > WebMaxStep.Microseconds() {
+		return StepResult{}, tooLong(r.Us)
+	}
+	return l.Control.Step(ctx, r)
+}
+
+func (l webLimits) Press(ctx context.Context, r PressRequest) (PressResult, error) {
+	edges, err := r.Edges()
+	if err != nil {
+		return PressResult{}, err
+	}
+	if last := edges[len(edges)-1].Offset; last > WebMaxStep.Microseconds() {
+		return PressResult{}, tooLong(last)
+	}
+	return l.Control.Press(ctx, r)
 }
 
 // WriteError replies err with the given HTTP status.

@@ -521,3 +521,72 @@ func TestLiveAfterReset(t *testing.T) {
 		t.Errorf("old outputs %v", fmt.Sprint(out))
 	}
 }
+
+// A long step ends when its request or the instance does; until then it blocks the driver.
+func TestStepEnds(t *testing.T) {
+	for _, by := range []string{"request", "instance"} {
+		sess := &reachSession{at: 1000 * ms, reached: make(chan struct{})}
+		cfg := pageConfig(true)
+		inner := cfg.NewSession
+		cfg.NewSession = func() Session { sess.Session = inner(); return sess }
+		h := start(t, cfg)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		done := make(chan error, 1)
+		go func() {
+			_, err := h.d.Step(ctx, control.StepRequest{Us: control.MaxStep.Microseconds()})
+			done <- err
+		}()
+		<-sess.reached
+		if by == "request" {
+			cancel()
+		} else {
+			h.cancel()
+		}
+		timeout := clock.NewReal().NewTimer(10 * time.Second)
+		select {
+		case err := <-done:
+			if by == "request" && err != context.Canceled || by == "instance" && code(err) != "stopping" {
+				t.Errorf("%s: %v", by, err)
+			}
+		case <-timeout.C():
+			t.Fatalf("the step goes on without its %s", by)
+		}
+		timeout.Stop()
+		if at := h.d.Status().T; at < 1000*ms || at > control.MaxStep.Microseconds()/2 {
+			t.Errorf("%s: stopped at %d", by, at)
+		}
+		if by == "request" { // the driver is free again, and time goes on from there
+			at := h.d.Status().T
+			h.step(t, 1000*ms)
+			if got := h.d.Status().T; got != at+1000*ms {
+				t.Errorf("the next step went from %d to %d", at, got)
+			}
+		}
+	}
+}
+
+// Whoever asked for a press and went away is not waited for; the press itself goes on.
+func TestPressWithoutCaller(t *testing.T) {
+	clk := clock.NewManual()
+	cfg := pageConfig(false)
+	cfg.Clock, cfg.Speed = clk, 1
+	h := start(t, cfg)
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan error, 1)
+	go func() {
+		_, err := h.d.Press(ctx, control.PressRequest{Seq: "1C", PressMs: 60, GapMs: 120, HoldMs: 500})
+		done <- err
+	}()
+	for h.d.Status().Inputs["button"] != 1 {
+		h.sync(t)
+	}
+	cancel()
+	if err := <-done; err != context.Canceled {
+		t.Errorf("press: %v", err)
+	}
+	for h.d.Status().Inputs["button"] != 0 {
+		clk.Advance(10 * time.Millisecond)
+		runtime.Gosched()
+	}
+}
