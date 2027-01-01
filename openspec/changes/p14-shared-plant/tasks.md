@@ -20,20 +20,20 @@ are merged separately.
 
 ## 2. Step 2: the browser core (browser-core, sil-ci; medium)
 
-- [ ] 2.1 Give `bus.cpp` its seam for image and symbols from memory (D6). Verify that all AVR traces stay byte-identical.
-- [ ] 2.2 Add the chip generator for all four chips; it stops at a property it does not know. Verify each chip natively against the backend before WebAssembly comes in.
-- [ ] 2.3 Add the core and its build: four modules with the pinned Emscripten, and the data file with all lights and cells. Note size and build time.
-- [ ] 2.4 Verify the check files of 1.2 in Node.
-- [ ] 2.5 Add the Node runner for scenario files and the comparison with `asil run`. Verify that it fails on a changed value, a changed time and a missing line.
-- [ ] 2.6 Compare all scenarios of all lights. Verify that every trace is byte-identical; if one differs and it is not a mistake, stop and ask (D7). Note the speed in turbo for each light.
-- [ ] 2.7 Verify an image without symbols.
+- [x] 2.1 Give `bus.cpp` its seam for image and symbols from memory (D6). Verify that all AVR traces stay byte-identical.
+- [x] 2.2 Add the chip generator for all four chips; it stops at a property it does not know. Verify each chip natively against the backend before WebAssembly comes in.
+- [x] 2.3 Add the core and its build: four modules with the pinned Emscripten, and the data file with all lights and cells. Note size and build time.
+- [x] 2.4 Verify the check files of 1.2 in Node.
+- [x] 2.5 Add the Node runner for scenario files and the comparison with `asil run`. Verify that it fails on a changed value, a changed time and a missing line.
+- [x] 2.6 Compare all scenarios of all lights. Verify that every trace is byte-identical; if one differs and it is not a mistake, stop and ask (D7). Note the speed in turbo for each light.
+- [x] 2.7 Verify an image without symbols.
 - [x] 2.8 Confirmed by the owner on 2027-01-01: no other job needs the browser job (D8).
-- [ ] 2.9 Add the CI job. Note its duration; split it by light if it is the longest of the workflow.
-- [ ] 2.10 Document build and comparison in the README. Correct "The way to the page" with what was learned.
+- [x] 2.9 Add the CI job. Note its duration; split it by light if it is the longest of the workflow.
+- [x] 2.10 Document build and comparison in the README. Correct "The way to the page" with what was learned.
 - [ ] 2.11 **[user OK]** Push, PR, merge on green CI.
 
 ## 3. Finish
 
-- [ ] 3.1 Run `openspec validate p14-shared-plant --strict`.
-- [ ] 3.2 Write the change for step 3, with the short-press requirement and the phone layout from the design, and ask for approval.
+- [x] 3.1 Run `openspec validate p14-shared-plant --strict`.
+- [x] 3.2 Write the change for step 3, with the short-press requirement and the phone layout from the design, and ask for approval.
 - [ ] 3.3 **[user OK]** Archive this change.

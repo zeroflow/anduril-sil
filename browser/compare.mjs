@@ -50,7 +50,7 @@ if (!isMainThread) {
     const names = readdirSync(path.join(root, "suite", target, "scenarios")).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
     if (!names.length) throw new Error(`${target} has no scenarios`);
     // the last line that build-fw.sh prints is the path of the launcher
-    const launcher = execFileSync(path.join(root, "bin", "build-fw.sh"), [target, "--backend", "yasimavr"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim().split("\n").pop();
+    const launcher = execFileSync(path.join(root, "bin", "build-fw.sh"), [target, "--backend", "yasimavr"], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim().split("\n").pop();
     for (const name of names) jobs.push({ target, name, fw: path.dirname(launcher), out });
   }
   const total = jobs.length;

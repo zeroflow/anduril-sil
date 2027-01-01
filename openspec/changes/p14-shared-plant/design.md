@@ -176,7 +176,7 @@ All measured with Node 22 on the development machine.
 - **82 of 82 traces byte-identical** to `asil run`: every suite scenario of the seven lights, on all four chips. The 30
   check files of the plant are equal to the last bit in WebAssembly as well. Nothing had to be tuned for it.
 - **Size** (with gzip): attiny1634 363 KB (143), attiny85 358 KB (142), avr32dd20 373 KB (146), attiny1616 438 KB
-  (169). One module serves five of the seven lights. The module with the plant built in was not larger than the spike's.
+  (169). One module serves five of the seven lights. The spike's module, with one light compiled in, had 341 KB.
 - **Speed in the long turbo scenario**, eight scenarios at a time: D1 16x, D3AA 17x, X4 13x, 0273 25x, D4S 25x, D4v2
   27x, D4K 27x. The slowest stretches are ramps on the X4, at 9x. The spike's 11x on a phone was for the D1, so the
   X4 may be somewhat slower there (**estimate**).
