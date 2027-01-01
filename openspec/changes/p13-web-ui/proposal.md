@@ -9,12 +9,21 @@ of the lights 8 to 20 % away from the LED models. Design of the page itself:
 ## What Changes
 
 - A light model can carry an output factor for the reported lumens, and says what its lumens rest on.
+- CI runs the browser tests of the page, and the job `test` needs them.
+- Three things change for instances without `--web`, all intended:
+  - The log line about a backend that is slower than the speed asked for comes at most once a minute, not at
+    every tick, and says that sim time runs at the backend's pace.
+  - The error text of `step` in real time names `asil pause` as the second way, since `step` works while paused.
+    The code stays `wrong_mode`.
+  - A `press` or `step` in manual mode whose caller goes away (Ctrl-C, a closed connection) stops advancing time
+    at the next grant; it used to run to its end, up to 24 h of sim time, and nothing could stop it.
 
 ## Capabilities
 
 ### Modified Capabilities
 
 - `plant-model`: output factor of a light.
+- `sil-ci`: a job for the browser tests.
 
 ## Impact
 
