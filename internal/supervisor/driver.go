@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -20,6 +21,7 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/clock"
 	"github.com/zeroflow/anduril-sil/internal/control"
 	"github.com/zeroflow/anduril-sil/internal/events"
+	"github.com/zeroflow/anduril-sil/internal/instance"
 	"github.com/zeroflow/anduril-sil/internal/plant"
 )
 
@@ -71,6 +73,11 @@ type DriverConfig struct {
 	Command func() *exec.Cmd
 	// NewSession returns a fresh session; nil means bus.NewSession.
 	NewSession func() Session
+	// Record keeps what the web page shows (Live, History); Session names this run there.
+	Record  bool
+	Session string
+	// Web is for status only.
+	Web *instance.WebInfo
 }
 
 // Driver is the goroutine that owns the lockstep session (design D3): the
@@ -84,8 +91,9 @@ type Driver struct {
 	// stopping is set when Run starts shutting down.
 	stopping atomic.Bool
 
-	mu sync.Mutex // guards st; taken before the broker's lock
-	st control.Status
+	mu  sync.Mutex // guards st and rec; taken before the broker's lock
+	st  control.Status
+	rec *recorder // nil without Record
 
 	// Owned by the driver goroutine.
 	sess    Session
@@ -97,6 +105,11 @@ type Driver struct {
 	presses []*pending
 	halted  bool
 	boots   int
+	open    bool // the tailcap: no power, sess is nil
+	// halfPressed: a press was cut short by a halt with the button maybe down.
+	halfPressed bool
+	// holder is the connection that holds the button; 0 is none.
+	holder int64
 
 	// The plant (nil without one), the sim time of its last step and its
 	// debug values to emit at the first boot.
@@ -105,6 +118,8 @@ type Driver struct {
 	plantBoot []plant.Value
 
 	// Real time.
+	speed     float64
+	paused    bool
 	wallStart time.Duration
 	simStart  int64
 	skipped   int64
@@ -140,6 +155,7 @@ func NewDriver(cfg DriverConfig) *Driver {
 		cfg:    cfg,
 		reqs:   make(chan func(), 16),
 		done:   make(chan struct{}),
+		speed:  cfg.Speed,
 		inputs: map[string]float64{"vbat": cfg.VBat, "temp": cfg.Temp, "button": 0},
 	}
 	if cfg.Plant != nil {
@@ -161,6 +177,14 @@ func NewDriver(cfg DriverConfig) *Driver {
 		Speed:    cfg.Speed,
 		Inputs:   map[string]float64{},
 		Outputs:  map[string]float64{},
+		Web:      cfg.Web,
+	}
+	if cfg.Record {
+		var light *plant.Light
+		if cfg.Plant != nil {
+			light = &cfg.Plant.Light
+		}
+		d.rec = newRecorder(light)
 	}
 	if cfg.Plant != nil {
 		sum := cfg.Plant.Summary()
@@ -294,6 +318,9 @@ func (d *Driver) emit(ev events.Event) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.cfg.Broker.Publish(ev)
+	if d.rec != nil {
+		d.rec.event(ev, &d.st)
+	}
 	switch ev.K {
 	case "in":
 		d.st.Inputs[ev.Ch] = ev.V
@@ -312,11 +339,23 @@ func (d *Driver) emit(ev events.Event) {
 		d.st.Boots, d.st.Target, d.st.Commit = ev.Boots, ev.Target, ev.Commit
 	case "end":
 		d.st.LastEnd = &control.End{Reason: ev.Reason, T: ev.T, Status: ev.Status}
+		if d.rec != nil {
+			forgetOutputs(&d.st) // the next firmware reports changes from 0 only
+		}
 	case "phase":
 		d.st.Phase = ev.Phase
 	}
 	if ev.T > d.st.T {
 		d.st.T = ev.T
+	}
+}
+
+// forgetOutputs drops the outputs of a firmware that is gone.
+func forgetOutputs(st *control.Status) {
+	for ch := range st.Outputs {
+		if !slices.Contains(plant.DebugChannels, ch) {
+			delete(st.Outputs, ch)
+		}
 	}
 }
 
@@ -339,6 +378,25 @@ func (d *Driver) publishTime(lag int64) {
 	d.st.T = d.now
 	d.st.LagUs = lag
 	d.st.SkippedUs = d.skipped
+	if d.rec != nil {
+		d.rec.reach(d.now, &d.st)
+	}
+}
+
+// update changes the status (and the recorder, when there is one) under the lock.
+func (d *Driver) update(fn func(st *control.Status, rec *recorder)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	fn(&d.st, d.rec)
+}
+
+// mark adds a mark for the scope.
+func (d *Driver) mark(kind, text string) {
+	d.update(func(_ *control.Status, rec *recorder) {
+		if rec != nil {
+			rec.mark(d.now, kind, text)
+		}
+	})
 }
 
 // ---------------------------------------------------------------- firmware
@@ -389,6 +447,11 @@ func (d *Driver) boot() error {
 // queued input). A reset reboots the firmware and continues from the reset's
 // sim time; any other end halts the instance and returns the halted error.
 func (d *Driver) grant(until int64) (int, error) {
+	if d.sess == nil { // no power: only time and heat go on
+		d.now = until
+		d.plantTick()
+		return 0, nil
+	}
 	outs, err := d.sess.RunUntil(until - d.offset)
 	for _, o := range outs {
 		d.emit(events.Event{T: d.offset + o.T, K: "out", Ch: o.Ch, V: float64(o.V), S: o.S})
@@ -434,13 +497,20 @@ func (d *Driver) plantTick() {
 	if d.plant == nil || d.now%plant.TickUs != 0 || d.now <= d.plantT {
 		return
 	}
+	d.plantStep()
+}
+
+// plantStep steps the plant to the current time and passes on what changed.
+func (d *Driver) plantStep() {
 	d.plantT = d.now
 	in, dbg := d.plant.Step(d.now)
 	for _, v := range dbg {
 		d.emit(events.Event{T: d.now, K: "out", Ch: v.Ch, V: v.V})
 	}
 	for _, v := range in {
-		d.sess.Set(v.Ch, v.V)
+		if d.sess != nil {
+			d.sess.Set(v.Ch, v.V)
+		}
 		d.inputs[v.Ch] = v.V
 		d.emit(events.Event{T: d.now, K: "in", Ch: v.Ch, V: v.V})
 	}
@@ -458,6 +528,7 @@ func (d *Driver) capTick(until int64) int64 {
 // presses fail.
 func (d *Driver) halt() {
 	d.halted = true
+	d.halfPressed = d.halfPressed || len(d.presses) > 0
 	d.queue = nil
 	err := errHalted(d.Status().LastEnd)
 	for _, p := range d.presses {
@@ -503,7 +574,7 @@ func (d *Driver) applyDue() {
 		d.queue = d.queue[1:]
 		if q.ch == plant.ChAmbient {
 			d.plant.SetAmbient(d.now, q.v)
-		} else {
+		} else if d.sess != nil {
 			d.sess.Set(q.ch, q.v)
 		}
 		d.inputs[q.ch] = q.v
@@ -562,18 +633,23 @@ func (d *Driver) advanceTo(target int64) (int, error) {
 // tick is one real-time pacing step: grant up to the wall-clock target,
 // at most one tick of wall time long, and yield to waiting requests.
 func (d *Driver) tick() {
-	if d.halted {
+	if d.halted || d.paused {
 		return
 	}
 	clk := d.cfg.Clock
 	start := clk.Now()
-	target := d.simStart + int64(d.cfg.Speed*float64((start-d.wallStart).Microseconds()))
+	target := d.target(start)
 	if lag := target - d.now; lag > MaxLag.Microseconds() {
 		excess := lag - MaxLag.Microseconds()
 		d.simStart -= excess
 		d.skipped += excess
 		target -= excess
 		d.cfg.Log.Warn("real time lags; target moved", "skipped_us", excess)
+		d.update(func(_ *control.Status, rec *recorder) {
+			if rec != nil {
+				rec.skip(d.now, excess)
+			}
+		})
 	}
 	for d.now < target && len(d.reqs) == 0 && clk.Now()-start < Tick {
 		d.applyDue()
@@ -587,6 +663,16 @@ func (d *Driver) tick() {
 	}
 	d.applyDue()
 	d.publishTime(max(0, target-d.now))
+	d.update(func(_ *control.Status, rec *recorder) {
+		if rec != nil {
+			rec.pace(start, d.now)
+		}
+	})
+}
+
+// target is the sim time that belongs to the wall time.
+func (d *Driver) target(wall time.Duration) int64 {
+	return d.simStart + int64(d.speed*float64((wall-d.wallStart).Microseconds()))
 }
 
 // ---------------------------------------------------------------- requests
@@ -610,6 +696,9 @@ func (d *Driver) Set(ctx context.Context, r control.SetRequest) (control.SetResu
 			return
 		}
 		for _, v := range r.Values {
+			if v.Ch == "button" && v.V == 0 {
+				d.holder = 0
+			}
 			d.enqueue(queued{t: d.now, ch: v.Ch, v: v.V})
 		}
 		d.applyDue()
@@ -643,8 +732,8 @@ func (d *Driver) Step(ctx context.Context, r control.StepRequest) (control.StepR
 	var res control.StepResult
 	var rerr error
 	err := d.call(ctx, func() {
-		if !d.cfg.Manual {
-			rerr = apperr.Failed("wrong_mode", "step works in manual mode only; this instance runs in real time (up --manual)", nil)
+		if !d.cfg.Manual && !d.paused {
+			rerr = apperr.Failed("wrong_mode", "step works in manual mode (up --manual) or while paused (asil pause); this instance runs in real time", nil)
 			return
 		}
 		if rerr = d.refuse(); rerr != nil {
@@ -673,7 +762,11 @@ func (d *Driver) Press(ctx context.Context, r control.PressRequest) (control.Pre
 		if rerr = d.refuse(); rerr != nil {
 			return
 		}
-		if len(d.presses) > 0 || d.inputs["button"] == 1 {
+		if d.paused {
+			rerr = apperr.Failed("paused", "time stands still, so a press would not end; resume first", nil)
+			return
+		}
+		if d.pressed() {
 			rerr = apperr.Failed("button_busy", "the button is pressed or a press is in progress", nil)
 			return
 		}

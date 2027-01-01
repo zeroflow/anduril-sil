@@ -6,9 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"math"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/zeroflow/anduril-sil/internal/apperr"
@@ -24,6 +28,7 @@ type fake struct {
 	watch  WatchRequest
 	noStop bool // watch ends without a stopped line
 	downs  int
+	got    []any // the requests of the page's operations
 }
 
 func (f *fake) Status(context.Context) (Status, error) {
@@ -69,6 +74,45 @@ func (f *fake) Watch(_ context.Context, r WatchRequest, send func(any) error) er
 		return nil
 	}
 	return send(StoppedLine{T: 6, K: "stopped"})
+}
+
+func (f *fake) Live(context.Context) (Live, error) { return Live{Session: "s", T: 5}, f.err }
+
+func (f *fake) History(_ context.Context, r HistoryRequest) (HistoryResult, error) {
+	f.got = append(f.got, r)
+	nan := float32(math.NaN())
+	return HistoryResult{Session: "s", Columns: Columns, Samples: []Sample{{T: 20000, V: [NCols]float32{nan, 1.5, 0, 0, 0, 0, 0, 1}}}}, f.err
+}
+
+func (f *fake) Catalog(context.Context) (Catalog, error) {
+	return Catalog{Cells: []CatalogCell{{ID: "c"}}}, f.err
+}
+
+func (f *fake) Recording(_ context.Context, id string) (Recording, error) {
+	f.got = append(f.got, id)
+	return Recording{RecordingInfo: RecordingInfo{ID: id}}, f.err
+}
+
+func (f *fake) Tailcap(_ context.Context, r TailcapRequest) (TailcapResult, error) {
+	f.got = append(f.got, *r.Closed)
+	return TailcapResult{T: 1, Tailcap: TailcapOpen}, f.err
+}
+
+func (f *fake) Cell(_ context.Context, r CellRequest) (CellResult, error) {
+	f.got = append(f.got, r.Battery)
+	res := CellResult{Battery: r.Battery, SOC: 1}
+	if r.SOC != nil {
+		res.SOC = *r.SOC
+	}
+	return res, f.err
+}
+
+func (f *fake) Pause(context.Context) (TimeResult, error) { return TimeResult{Paused: true}, f.err }
+
+func (f *fake) Resume(context.Context) (TimeResult, error) { return TimeResult{T: 9}, f.err }
+
+func (f *fake) Speed(_ context.Context, r SpeedRequest) (TimeResult, error) {
+	return TimeResult{Speed: r.Speed}, f.err
 }
 
 // serve starts the handler for f on a socket in a temp dir and returns a client.
@@ -289,5 +333,89 @@ func TestValueJSON(t *testing.T) {
 	var r SetRequest
 	if err := json.Unmarshal([]byte(`{"values":[["vbat","x"]]}`), &r); err == nil {
 		t.Error("a string value decoded")
+	}
+}
+
+// The page's operations through the client and back.
+func TestPageOperations(t *testing.T) {
+	f := &fake{}
+	c, _ := serve(t, f)
+	ctx := context.Background()
+	if l, err := c.Live(ctx); err != nil || l.Session != "s" || l.T != 5 {
+		t.Errorf("Live %+v, %v", l, err)
+	}
+	h, err := c.History(ctx, HistoryRequest{WindowS: 1.5, Points: 100})
+	if err != nil || len(h.Samples) != 1 || h.Samples[0].T != 20000 || h.Samples[0].V[ColHead] != 1.5 || h.Samples[0].V[ColButton] != 1 {
+		t.Errorf("History %+v, %v", h, err)
+	}
+	if v := h.Samples[0].V[ColLumens]; v == v {
+		t.Errorf("an unknown value came back as %g", v)
+	}
+	if cat, err := c.Catalog(ctx); err != nil || len(cat.Cells) != 1 {
+		t.Errorf("Catalog %+v, %v", cat, err)
+	}
+	if r, err := c.Recording(ctx, "a b&c"); err != nil || r.ID != "a b&c" {
+		t.Errorf("Recording %+v, %v", r, err)
+	}
+	closed, soc := false, 0.5
+	if r, err := c.Tailcap(ctx, TailcapRequest{Closed: &closed}); err != nil || r.Tailcap != TailcapOpen {
+		t.Errorf("Tailcap %+v, %v", r, err)
+	}
+	if r, err := c.Cell(ctx, CellRequest{Battery: "x", SOC: &soc}); err != nil || r.SOC != 0.5 {
+		t.Errorf("Cell %+v, %v", r, err)
+	}
+	if r, err := c.Pause(ctx); err != nil || !r.Paused {
+		t.Errorf("Pause %+v, %v", r, err)
+	}
+	if r, err := c.Resume(ctx); err != nil || r.T != 9 {
+		t.Errorf("Resume %+v, %v", r, err)
+	}
+	if r, err := c.Speed(ctx, SpeedRequest{Speed: 5}); err != nil || r.Speed != 5 {
+		t.Errorf("Speed %+v, %v", r, err)
+	}
+	if want := []any{HistoryRequest{WindowS: 1.5, Points: 100}, "a b&c", false, "x"}; !reflect.DeepEqual(f.got, want) {
+		t.Errorf("the Control got %v, want %v", f.got, want)
+	}
+
+	f.got = nil
+	h2 := NewHandler(f)
+	for _, bad := range []struct{ method, path, body, code string }{
+		{"GET", "/api/v1/history?window_s=0", "", "invalid_argument"},
+		{"GET", "/api/v1/history?window_s=NaN", "", "invalid_argument"},
+		{"GET", "/api/v1/history?window_s=3601", "", "invalid_argument"},
+		{"GET", "/api/v1/history?window_s=x", "", "invalid_argument"},
+		{"GET", "/api/v1/history?points=5", "", "invalid_argument"},
+		{"GET", "/api/v1/history?points=x", "", "invalid_argument"},
+		{"GET", "/api/v1/recording", "", "invalid_argument"},
+		{"POST", "/api/v1/tailcap", "{}", "invalid_argument"},
+		{"POST", "/api/v1/tailcap", `{"open": true}`, "invalid_argument"},
+		{"POST", "/api/v1/cell", `{"soc": 1.1}`, "value_out_of_range"},
+		{"POST", "/api/v1/speed", `{"speed": 0}`, "invalid_argument"},
+		{"POST", "/api/v1/speed", `{"speed": 1001}`, "invalid_argument"},
+	} {
+		rec := httptest.NewRecorder()
+		h2.ServeHTTP(rec, httptest.NewRequest(bad.method, bad.path, strings.NewReader(bad.body)))
+		if rec.Code != 400 || !strings.Contains(rec.Body.String(), `"`+bad.code+`"`) {
+			t.Errorf("%s %s %s: %d %s, want %s", bad.method, bad.path, bad.body, rec.Code, rec.Body, bad.code)
+		}
+	}
+	if f.got != nil {
+		t.Errorf("a bad request reached the Control: %v", f.got)
+	}
+}
+
+// The web listener serves every row but down.
+func TestWebHandler(t *testing.T) {
+	f := &fake{}
+	h := NewWebHandler(f)
+	for _, op := range Operations {
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, httptest.NewRequest(op.Method, op.Path, strings.NewReader("{}")))
+		if refused := rec.Code == http.StatusForbidden; refused != (op.Name == "down") || rec.Code == 404 {
+			t.Errorf("%s: %d %s", op.Name, rec.Code, rec.Body)
+		}
+	}
+	if f.downs != 0 {
+		t.Error("down reached the Control")
 	}
 }

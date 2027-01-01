@@ -6,14 +6,16 @@
 //
 // Copied in outline from esphome-sil internal/supervisor at commit 5e52905
 // (run file first, control socket, signal and down shutdown path, watch
-// join), without the engine, the ESPHome probe, faults, fans, the web
-// listener, logs and history.
+// join), without the engine, the ESPHome probe, faults, fans and logs.
+// The web listener is there with --web only (page.go).
 package supervisor
 
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"os"
 	"os/exec"
 	"os/signal"
@@ -28,6 +30,7 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/control"
 	"github.com/zeroflow/anduril-sil/internal/events"
 	"github.com/zeroflow/anduril-sil/internal/instance"
+	"github.com/zeroflow/anduril-sil/internal/web"
 )
 
 // Options are test hooks; the zero value is production.
@@ -45,6 +48,7 @@ type supervisor struct {
 
 	downOnce sync.Once
 	downReq  chan struct{}
+	ending   chan struct{} // closed once the firmware is stopped: streams say so and end
 	stopped  chan struct{} // closed once the firmware is stopped and the streams ended
 
 	clock    clock.Clock
@@ -85,6 +89,11 @@ func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) erro
 		sum := spec.Plant.Summary()
 		rf.Plant = &sum
 	}
+	var webInfo *instance.WebInfo
+	if spec.Web != nil {
+		webInfo = &spec.Web.WebInfo
+		rf.Web = webInfo
+	}
 	if err := instance.WriteRunFile(p, rf); err != nil {
 		return err
 	}
@@ -106,13 +115,25 @@ func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) erro
 	args = append(args, spec.Args...)
 
 	s := &supervisor{paths: p, spec: spec, log: log, broker: events.NewBroker(),
-		downReq: make(chan struct{}), stopped: make(chan struct{}), clock: opt.Clock}
+		downReq: make(chan struct{}), ending: make(chan struct{}), stopped: make(chan struct{}), clock: opt.Clock}
 	s.d = NewDriver(DriverConfig{
 		Instance: name, Backend: spec.Backend, PID: os.Getpid(), Manual: spec.Manual, Speed: spec.Speed,
 		VBat: spec.VBat, Temp: spec.Temp, Plant: spec.Plant, Clock: opt.Clock, Broker: s.broker, Log: log,
 		Command:    func() *exec.Cmd { return exec.Command(spec.Firmware, args...) },
 		NewSession: newSession,
+		Record:     spec.Web != nil,
+		Session:    fmt.Sprintf("%d-%s", os.Getpid(), clock.WallStamp()),
+		Web:        webInfo,
 	})
+
+	// Bound before anything starts: a taken port ends the supervisor.
+	var webLn net.Listener
+	if spec.Web != nil {
+		if webLn, err = instance.ListenWeb(spec.Web.Listen, spec.Web.Port); err != nil {
+			return err
+		}
+		defer webLn.Close()
+	}
 
 	ln, err := control.Listen(p.APISock())
 	if err != nil {
@@ -121,6 +142,17 @@ func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) erro
 	srvCtx, srvCancel := context.WithCancel(context.Background())
 	srvDone := make(chan error, 1)
 	go func() { srvDone <- control.ServeListener(srvCtx, ln, control.NewHandler(s)) }()
+	webDone := make(chan error, 1)
+	if webLn == nil {
+		webDone <- nil
+	} else {
+		h := web.Guard(web.NewHandler(s, web.Options{Static: s.staticFS(), Clock: opt.Clock, Log: log}),
+			web.GuardOptions{AllowHosts: spec.Web.AllowHosts})
+		go func() {
+			webDone <- web.Serve(srvCtx, web.Limit(webLn, opt.Clock, web.ListenerOptions{}), web.LimitBody(h, opt.Clock, 0))
+		}()
+		log.Info("web page serving", "url", webInfo.URL)
+	}
 
 	drvCtx, drvCancel := context.WithCancel(context.Background())
 	go s.d.Run(drvCtx)
@@ -142,10 +174,11 @@ func Serve(ctx context.Context, name string, log *slog.Logger, opt Options) erro
 	s.closing = true
 	s.streamMu.Unlock()
 	s.broker.Close()
+	close(s.ending)
 	s.waitStreams()
 	close(s.stopped)
 	srvCancel()
-	srvErr := <-srvDone
+	srvErr := errors.Join(<-srvDone, <-webDone)
 	log.Info("instance stopped")
 	return srvErr
 }
@@ -202,13 +235,9 @@ func (s *supervisor) Watch(ctx context.Context, req control.WatchRequest, send f
 	if err := req.Validate(); err != nil {
 		return err
 	}
-	s.streamMu.Lock()
-	if s.closing {
-		s.streamMu.Unlock()
+	if !s.joinStream() {
 		return errStopping()
 	}
-	s.streams.Add(1)
-	s.streamMu.Unlock()
 	defer s.streams.Done()
 	sub, snap, seq, err := s.d.Subscribe(req.Kinds)
 	switch {

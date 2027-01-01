@@ -11,30 +11,36 @@ package apperr
 // code is no longer used.
 var Registry = map[string]int{
 	// Exit 1: the user can fix it (bad name or argument, wrong state).
-	"already_running":      ExitFailed,
-	"checks_failed":        ExitFailed, // asil check: an invariant, golden or replay failed, or a known issue is stale
-	"backend_unavailable":  ExitFailed, // --backend names one the target does not have
-	"backends_differ":      ExitFailed, // asil compare found a difference beyond its tolerance
-	"button_busy":          ExitFailed,
-	"firmware_ended":       ExitFailed, // asil run: the firmware ended with a reason other than bye
-	"halted":               ExitFailed,
-	"battery_incompatible": ExitFailed, // the light does not take the battery's form factor
-	"instance_ambiguous":   ExitFailed,
-	"instance_busy":        ExitFailed,
-	"invalid_argument":     ExitFailed,
-	"invalid_model":        ExitFailed, // a plant model file does not parse or holds an invalid value
-	"invalid_name":         ExitFailed,
-	"invalid_scenario":     ExitFailed,
-	"no_light_model":       ExitFailed, // --plant on for a target that no light model names
-	"no_suite":             ExitFailed, // asil check: the target has no suite/<target>/suite.toml
-	"not_running":          ExitFailed,
-	"repo_not_found":       ExitFailed, // set ASIL_REPO or run inside the repo
-	"stopping":             ExitFailed,
-	"target_mismatch":      ExitFailed,
-	"unknown_channel":      ExitFailed,
-	"unknown_model":        ExitFailed, // a battery or LED id without a model file
-	"value_out_of_range":   ExitFailed,
-	"wrong_mode":           ExitFailed,
+	"already_running":       ExitFailed,
+	"checks_failed":         ExitFailed, // asil check: an invariant, golden or replay failed, or a known issue is stale
+	"backend_unavailable":   ExitFailed, // --backend names one the target does not have
+	"backends_differ":       ExitFailed, // asil compare found a difference beyond its tolerance
+	"button_busy":           ExitFailed,
+	"firmware_ended":        ExitFailed, // asil run: the firmware ended with a reason other than bye
+	"halted":                ExitFailed,
+	"battery_incompatible":  ExitFailed, // the light does not take the battery's form factor
+	"instance_ambiguous":    ExitFailed,
+	"instance_busy":         ExitFailed,
+	"invalid_argument":      ExitFailed,
+	"invalid_model":         ExitFailed, // a plant model file does not parse or holds an invalid value
+	"invalid_name":          ExitFailed,
+	"invalid_scenario":      ExitFailed,
+	"no_light_model":        ExitFailed, // --plant on for a target that no light model names
+	"no_suite":              ExitFailed, // asil check: the target has no suite/<target>/suite.toml
+	"not_running":           ExitFailed,
+	"host_rejected":         ExitFailed, // web port: a Host that --allow-host does not name
+	"operation_not_allowed": ExitFailed, // web port: an operation for the CLI only
+	"origin_rejected":       ExitFailed, // web port: a request from another site
+	"paused":                ExitFailed, // a press while time stands still
+	"port_claimed":          ExitFailed, // --web-port names another instance's port
+	"unknown_recording":     ExitFailed,
+	"repo_not_found":        ExitFailed, // set ASIL_REPO or run inside the repo
+	"stopping":              ExitFailed,
+	"target_mismatch":       ExitFailed,
+	"unknown_channel":       ExitFailed,
+	"unknown_model":         ExitFailed, // a battery or LED id without a model file
+	"value_out_of_range":    ExitFailed,
+	"wrong_mode":            ExitFailed,
 
 	// Exit 2: infrastructure (build, sockets, files, internal failures).
 	"build_failed":           ExitInfra,
@@ -47,6 +53,10 @@ var Registry = map[string]int{
 	"internal":               ExitInfra,
 	"lock_failed":            ExitInfra,
 	"no_home":                ExitInfra,
+	"no_free_port":           ExitInfra,
+	"port_bind_failed":       ExitInfra,
+	"port_in_use":            ExitInfra,
+	"recordings_failed":      ExitInfra, // recordings.toml or one of its files is unusable
 	"run_dir_failed":         ExitInfra,
 	"run_file_failed":        ExitInfra,
 	"run_file_invalid":       ExitInfra,

@@ -40,18 +40,27 @@ const envInstance = "ASIL_INSTANCE"
 type CLI struct {
 	Quiet bool `help:"Write nothing to stderr on success." short:"q"`
 
-	Up      UpCmd      `cmd:"" help:"Build the firmware and start an instance; returns after the firmware's handshake."`
-	Down    DownCmd    `cmd:"" help:"Stop an instance (stopped:false when it was not running)."`
-	Status  StatusCmd  `cmd:"" help:"Print an instance's status."`
-	List    ListCmd    `cmd:"" help:"List the live instances."`
-	Set     SetCmd     `cmd:"" help:"Set inputs (button, vbat, temp; ambient with a plant) at one sim time: asil set vbat=3.2 temp=45."`
-	Press   PressCmd   `cmd:"" help:"Press the button in click notation: NC (N clicks) or NH (N-1 clicks and a hold), N 1..20."`
-	Step    StepCmd    `cmd:"" help:"Advance sim time of a manual instance (Go duration: 8s, 100ms)."`
-	Watch   WatchCmd   `cmd:"" help:"Follow an instance as NDJSON: a snapshot line, one line per event, a stopped line."`
-	Run     RunCmd     `cmd:"" help:"Run a scenario file against a firmware without an instance; the trace goes to --trace."`
-	Check   CheckCmd   `cmd:"" help:"Run a target's suite: scenarios, invariants, goldens, known issues and bug replays; reports go to --out."`
-	Compare CompareCmd `cmd:"" help:"Run a target's scenarios on two backends and compare the traces; report and traces go to --out."`
-	Serve   ServeCmd   `cmd:"" hidden:"" help:"Run the supervisor of an instance (started by up)."`
+	Up        UpCmd        `cmd:"" help:"Build the firmware and start an instance; returns after the firmware's handshake."`
+	Down      DownCmd      `cmd:"" help:"Stop an instance (stopped:false when it was not running)."`
+	Status    StatusCmd    `cmd:"" help:"Print an instance's status."`
+	List      ListCmd      `cmd:"" help:"List the live instances."`
+	Set       SetCmd       `cmd:"" help:"Set inputs (button, vbat, temp; ambient with a plant) at one sim time: asil set vbat=3.2 temp=45."`
+	Press     PressCmd     `cmd:"" help:"Press the button in click notation: NC (N clicks) or NH (N-1 clicks and a hold), N 1..20."`
+	Step      StepCmd      `cmd:"" help:"Advance sim time of a manual instance (Go duration: 8s, 100ms)."`
+	Watch     WatchCmd     `cmd:"" help:"Follow an instance as NDJSON: a snapshot line, one line per event, a stopped line."`
+	Tailcap   TailcapCmd   `cmd:"" help:"Open the tailcap (cuts the power) or close it (boots the firmware with its EEPROM)."`
+	Cell      CellCmd      `cmd:"" help:"Swap the cell: power cut, new cell, fresh boot; the light keeps its heat."`
+	Pause     PauseCmd     `cmd:"" help:"Stop sim time of a real-time instance; step still works."`
+	Resume    ResumeCmd    `cmd:"" help:"Let sim time go on after a pause."`
+	Speed     SpeedCmd     `cmd:"" help:"Change the real-time speed factor (0.01 to 1000)."`
+	Live      LiveCmd      `cmd:"" help:"Print the whole light as the web page sees it (needs up --web)."`
+	History   HistoryCmd   `cmd:"" help:"Print the recent past for the scope (needs up --web)."`
+	Catalog   CatalogCmd   `cmd:"" help:"List the lights, the cells that fit and the recordings of the running light."`
+	Recording RecordingCmd `cmd:"" help:"Print a recording of the real light, its time counted from the start of the run."`
+	Run       RunCmd       `cmd:"" help:"Run a scenario file against a firmware without an instance; the trace goes to --trace."`
+	Check     CheckCmd     `cmd:"" help:"Run a target's suite: scenarios, invariants, goldens, known issues and bug replays; reports go to --out."`
+	Compare   CompareCmd   `cmd:"" help:"Run a target's scenarios on two backends and compare the traces; report and traces go to --out."`
+	Serve     ServeCmd     `cmd:"" hidden:"" help:"Run the supervisor of an instance (started by up)."`
 }
 
 // runEnv is what every command's Run gets.
@@ -276,6 +285,11 @@ type UpCmd struct {
 	Temp        *float64 `help:"Without a plant: temperature at boot (C, default 25)."`
 	FreshEEPROM bool     `name:"fresh-eeprom" help:"Start from an erased EEPROM (also allows a target change)."`
 	WallLimit   string   `default:"10s" help:"The firmware's --wall-limit (whole seconds, 0 = off)."`
+	Web         bool     `help:"Serve the web page of the instance; without authentication."`
+	Listen      string   `help:"Web: IP address to listen on (default 127.0.0.1, this machine only; 0.0.0.0 is the whole network)."`
+	WebPort     int      `help:"Web: port (default: the instance's own, chosen once from 8054 on)."`
+	AllowHost   []string `help:"Web: another host name the page may be opened by (repeatable)."`
+	UIDir       string   `name:"ui-dir" help:"Web: serve the page from this directory instead of the binary (page development)."`
 }
 
 // Run implements `asil up`.
@@ -298,6 +312,7 @@ func (c *UpCmd) Run(env *runEnv) error {
 		Name: name, Target: c.Target, Backend: c.Backend, FW: c.FW, Manual: c.Manual, Speed: c.Speed,
 		Plant: c.Plant, Battery: c.Battery, SOC: c.SOC, Ambient: c.Ambient,
 		VBat: c.VBat, Temp: c.Temp, FreshEEPROM: c.FreshEEPROM, WallLimitS: int((ms + 999) / 1000),
+		Web: c.Web, Listen: c.Listen, WebPort: c.WebPort, AllowHosts: c.AllowHost, UIDir: c.UIDir,
 	})
 	env.result = res
 	return err

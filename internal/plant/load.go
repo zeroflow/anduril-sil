@@ -230,13 +230,29 @@ func (l Library) Lights() ([]Light, error) {
 	return out, nil
 }
 
+// Batteries loads every battery model, sorted by id.
+func (l Library) Batteries() ([]Battery, error) {
+	out := []Battery{}
+	for _, id := range l.ids(DirBatteries) {
+		b, err := l.Battery(id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, nil
+}
+
+// Takes reports whether cell b fits into the light.
+func (l *Light) Takes(b *Battery) bool { return slices.Contains(l.Battery.FormFactors, b.FormFactor) }
+
 // Cell loads the battery model id and checks that light takes it.
 func (l Library) Cell(light *Light, id string) (Battery, error) {
 	bat, err := l.Battery(id)
 	if err != nil {
 		return Battery{}, err
 	}
-	if !slices.Contains(light.Battery.FormFactors, bat.FormFactor) {
+	if !light.Takes(&bat) {
 		return Battery{}, apperr.Failed("battery_incompatible",
 			fmt.Sprintf("battery %s is a %s cell; light %s takes %s", bat.ID, bat.FormFactor, light.ID, strings.Join(light.Battery.FormFactors, ", ")),
 			map[string]any{"battery": bat.ID, "form_factor": bat.FormFactor, "light": light.ID, "accepted": light.Battery.FormFactors})

@@ -6,7 +6,7 @@
 //
 // Copied in outline from esphome-sil internal/lifecycle at commit 5e52905
 // (up/down skeleton, self-exec, readiness poll, forced stop), without the
-// Docker build, fans, the web listener and seeds.
+// Docker build, fans and seeds.
 package lifecycle
 
 import (
@@ -31,8 +31,8 @@ const (
 	DefaultVBat       = 3.7
 	DefaultTemp       = 25
 	DefaultWallLimitS = 10
-	MinSpeed          = 0.01
-	MaxSpeed          = 1000.0
+	MinSpeed          = control.MinSpeed
+	MaxSpeed          = control.MaxSpeed
 )
 
 // Readiness and stop budgets (design D2).
@@ -75,6 +75,12 @@ type UpOptions struct {
 	WallLimitS  int
 	// Args are extra firmware arguments (tests).
 	Args []string
+	// Web serves the page (web.go); the others need it.
+	Web        bool
+	Listen     string
+	WebPort    int
+	AllowHosts []string
+	UIDir      string
 }
 
 // UpResult is what `asil up` prints.
@@ -89,6 +95,8 @@ type UpResult struct {
 	Speed   float64 `json:"speed"`
 	// Plant is the plant the instance runs with; null without one.
 	Plant *plant.Summary `json:"plant"`
+	// Web is where the page is; absent without --web.
+	Web *instance.WebInfo `json:"web,omitempty"`
 }
 
 // ServeCommand builds the supervisor process for an instance; tests replace
@@ -133,6 +141,9 @@ func (o *UpOptions) validate() error {
 				return err
 			}
 		}
+	}
+	if err := o.checkWeb(); err != nil {
+		return err
 	}
 	return o.choice().CheckRanges()
 }
@@ -251,6 +262,10 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 	if err := bindEEPROM(p, o.Target, o.FreshEEPROM); err != nil {
 		return UpResult{}, err
 	}
+	web, err := o.webSpec(p)
+	if err != nil {
+		return UpResult{}, err
+	}
 	if err := instance.ResetRunDir(p); err != nil {
 		return UpResult{}, err
 	}
@@ -260,7 +275,10 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 	}
 	vbat, temp := o.fixed()
 	spec := instance.Spec{Schema: 1, Instance: p.Name, Firmware: fw, Target: o.Target, Backend: backend, Manual: o.Manual, Speed: o.Speed,
-		VBat: vbat, Temp: temp, WallLimitS: o.WallLimitS, EEPROM: p.EEPROM(), Args: o.Args, Plant: pc}
+		VBat: vbat, Temp: temp, WallLimitS: o.WallLimitS, EEPROM: p.EEPROM(), Args: o.Args, Plant: pc, Web: web}
+	if repo, err := RepoRoot(); err == nil {
+		spec.Repo = repo // without one there is no plant either
+	}
 	if err := instance.WriteSpec(p, spec); err != nil {
 		return UpResult{}, err
 	}
@@ -278,6 +296,9 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 	if pc != nil {
 		sum := pc.Summary()
 		res.Plant = &sum
+	}
+	if web != nil {
+		res.Web = &web.WebInfo
 	}
 	return res, nil
 }

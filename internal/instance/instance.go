@@ -138,6 +138,8 @@ type Identity struct {
 	Schema  int    `json:"schema"`
 	Target  string `json:"target"`
 	Created string `json:"created"`
+	// WebPort is the port of the page, once the instance has had one.
+	WebPort int `json:"web_port,omitempty"`
 }
 
 // ReadIdentity loads identity.json. exists is false when the file is absent
@@ -159,13 +161,21 @@ func ReadIdentity(p Paths) (id Identity, exists bool, err error) {
 	return id, true, nil
 }
 
-// WriteIdentity writes identity.json for target, stamped now.
+// WriteIdentity writes identity.json for target, stamped now. A web port the instance
+// already has stays.
 func WriteIdentity(p Paths, target string) (Identity, error) {
-	id := Identity{Schema: 1, Target: target, Created: clock.WallStamp()}
-	if err := writeJSON(p.IdentityJSON(), id, 0o700); err != nil {
-		return Identity{}, apperr.Infra("identity_failed", "cannot write identity.json", map[string]any{"path": p.IdentityJSON(), "error": err.Error()})
+	id := Identity{Schema: 1, Target: target, Created: clock.WallStamp(), WebPort: storedWebPort(p.IdentityJSON())}
+	if err := saveIdentity(p, id); err != nil {
+		return Identity{}, err
 	}
 	return id, nil
+}
+
+func saveIdentity(p Paths, id Identity) error {
+	if err := writeJSON(p.IdentityJSON(), id, 0o700); err != nil {
+		return apperr.Infra("identity_failed", "cannot write identity.json", map[string]any{"path": p.IdentityJSON(), "error": err.Error()})
+	}
+	return nil
 }
 
 // writeJSON writes v to path through a temp file and rename, mode 0600, and
@@ -218,6 +228,8 @@ type RunFile struct {
 	Speed    float64 `json:"speed"`
 	// Plant is the resolved plant; nil without one.
 	Plant *plant.Summary `json:"plant,omitempty"`
+	// Web is where the page is; nil without --web.
+	Web *WebInfo `json:"web,omitempty"`
 }
 
 // WriteRunFile writes run.json atomically (tmp + rename, 0600).
@@ -351,6 +363,10 @@ type Spec struct {
 	// Plant is the resolved plant (models and start state); nil runs
 	// without one, with VBat and Temp fixed.
 	Plant *plant.Config `json:"plant,omitempty"`
+	// Repo is the checkout whose models and recordings the instance may load while it runs.
+	Repo string `json:"repo,omitempty"`
+	// Web, when set, serves the page.
+	Web *WebSpec `json:"web,omitempty"`
 }
 
 // WriteSpec writes spec.json into the run dir.

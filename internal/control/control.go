@@ -31,6 +31,7 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/apperr"
 	"github.com/zeroflow/anduril-sil/internal/clock"
 	"github.com/zeroflow/anduril-sil/internal/events"
+	"github.com/zeroflow/anduril-sil/internal/instance"
 )
 
 // SchemaVersion is the Status.Schema value written by this version.
@@ -40,6 +41,7 @@ const SchemaVersion = 1
 const (
 	PhaseStarting = "starting"
 	PhaseReady    = "ready"
+	PhaseOff      = "off" // no power: the tailcap is open
 	PhaseHalted   = "halted"
 	PhaseStopping = "stopping"
 )
@@ -83,6 +85,11 @@ type Status struct {
 	// Plant is the plant's state; nil (null) when the instance runs
 	// without one.
 	Plant *PlantStatus `json:"plant"`
+	// Paused and Tailcap ("open") are there only while they say something.
+	Paused  bool   `json:"paused,omitempty"`
+	Tailcap string `json:"tailcap,omitempty"`
+	// Web is where the page is served; nil without --web.
+	Web *instance.WebInfo `json:"web,omitempty"`
 }
 
 // PlantStatus is the plant part of Status (asil-instance "Plant state in
@@ -407,6 +414,20 @@ type Control interface {
 	// when the instance stops, ctx ends or send fails. An error before the
 	// first send becomes a normal error reply.
 	Watch(ctx context.Context, r WatchRequest, send func(v any) error) error
+
+	// Live and History are for the web page and answer wrong_mode without it.
+	Live(ctx context.Context) (Live, error)
+	History(ctx context.Context, r HistoryRequest) (HistoryResult, error)
+	// Catalog lists lights, cells and recordings; Recording returns one of the latter.
+	Catalog(ctx context.Context) (Catalog, error)
+	Recording(ctx context.Context, id string) (Recording, error)
+	// Tailcap cuts the power or gives it back; Cell swaps the cell.
+	Tailcap(ctx context.Context, r TailcapRequest) (TailcapResult, error)
+	Cell(ctx context.Context, r CellRequest) (CellResult, error)
+	// Pause, Resume and Speed change how real time runs.
+	Pause(ctx context.Context) (TimeResult, error)
+	Resume(ctx context.Context) (TimeResult, error)
+	Speed(ctx context.Context, r SpeedRequest) (TimeResult, error)
 }
 
 type errorBody struct {
@@ -421,6 +442,31 @@ func NewHandler(c Control) http.Handler {
 		mux.HandleFunc(op.Method+" "+op.Path, op.handler(c))
 	}
 	return mux
+}
+
+// NewWebHandler is NewHandler for the web listener: a row marked Local answers 403
+// operation_not_allowed there.
+func NewWebHandler(c Control) http.Handler {
+	mux := http.NewServeMux()
+	for _, op := range Operations {
+		h := op.handler(c)
+		if op.Local {
+			name := op.Name
+			h = func(w http.ResponseWriter, _ *http.Request) {
+				WriteError(w, http.StatusForbidden, apperr.Failed("operation_not_allowed",
+					name+" is not served on the web port; use asil "+name, map[string]any{"operation": name}))
+			}
+		}
+		mux.HandleFunc(op.Method+" "+op.Path, h)
+	}
+	return mux
+}
+
+// WriteError replies err with the given HTTP status.
+func WriteError(w http.ResponseWriter, status int, err error) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(errorBody{Error: apperr.AsError(err)})
 }
 
 // streamNDJSON answers 200 application/x-ndjson and runs fn, whose send
@@ -571,6 +617,71 @@ func (c *Client) Step(ctx context.Context, r StepRequest) (StepResult, error) {
 	return res, err
 }
 
+var _ Control = (*Client)(nil)
+
+// Live implements Control.
+func (c *Client) Live(ctx context.Context) (Live, error) {
+	var res Live
+	err := c.do(ctx, http.MethodGet, "/api/v1/live", nil, &res)
+	return res, err
+}
+
+// History implements Control.
+func (c *Client) History(ctx context.Context, r HistoryRequest) (HistoryResult, error) {
+	var res HistoryResult
+	err := c.do(ctx, http.MethodGet, r.Path(), nil, &res)
+	return res, err
+}
+
+// Catalog implements Control.
+func (c *Client) Catalog(ctx context.Context) (Catalog, error) {
+	var res Catalog
+	err := c.do(ctx, http.MethodGet, "/api/v1/catalog", nil, &res)
+	return res, err
+}
+
+// Recording implements Control.
+func (c *Client) Recording(ctx context.Context, id string) (Recording, error) {
+	var res Recording
+	err := c.do(ctx, http.MethodGet, "/api/v1/recording?id="+url.QueryEscape(id), nil, &res)
+	return res, err
+}
+
+// Tailcap implements Control.
+func (c *Client) Tailcap(ctx context.Context, r TailcapRequest) (TailcapResult, error) {
+	var res TailcapResult
+	err := c.post(ctx, "/api/v1/tailcap", r, &res)
+	return res, err
+}
+
+// Cell implements Control.
+func (c *Client) Cell(ctx context.Context, r CellRequest) (CellResult, error) {
+	var res CellResult
+	err := c.post(ctx, "/api/v1/cell", r, &res)
+	return res, err
+}
+
+// Pause implements Control.
+func (c *Client) Pause(ctx context.Context) (TimeResult, error) {
+	var res TimeResult
+	err := c.post(ctx, "/api/v1/pause", struct{}{}, &res)
+	return res, err
+}
+
+// Resume implements Control.
+func (c *Client) Resume(ctx context.Context) (TimeResult, error) {
+	var res TimeResult
+	err := c.post(ctx, "/api/v1/resume", struct{}{}, &res)
+	return res, err
+}
+
+// Speed implements Control.
+func (c *Client) Speed(ctx context.Context, r SpeedRequest) (TimeResult, error) {
+	var res TimeResult
+	err := c.post(ctx, "/api/v1/speed", r, &res)
+	return res, err
+}
+
 // Watch implements Control: every line of the stream is handed to send as a
 // json.RawMessage. It returns nil after the stopped line and
 // control_unreachable when the stream ends without one.
@@ -694,7 +805,7 @@ func (c *Client) do(ctx context.Context, method, path string, in []byte, out any
 		return apperr.Infra("control_unreachable", "cannot reach the instance control socket", map[string]any{"socket": c.sock, "error": err.Error()})
 	}
 	defer resp.Body.Close()
-	raw, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
+	raw, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20)) // a long history
 	if err != nil {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -709,5 +820,3 @@ func (c *Client) do(ctx context.Context, method, path string, in []byte, out any
 	}
 	return nil
 }
-
-var _ Control = (*Client)(nil)
