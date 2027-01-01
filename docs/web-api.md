@@ -43,14 +43,15 @@ WebSocket and, complete each time, in every later `live` message. There are no d
   "t": 83120000,
   "phase": "ready",
   "mode": "realtime", "paused": false, "speed": 1, "rate": 0.998,
-  "lag_us": 4000, "skipped_us": 0,
+  "lag_us": 4000, "behind_us": 0,
+  "switching": null, "switch_error": null,
   "boots": 1, "last_end": null,
   "tailcap": "closed",
   "button": {"down": false, "since_t": 83001200},
-  "firmware": {"state": "steady_state", "level": 130, "volts_v": 4.06, "temp_c": 31, "sleep": 0},
+  "firmware": {"state": "steady_state", "level": 130, "volts_v": 4.06, "temp_c": 31, "sleep": 0, "ui": "simple"},
   "light": {"lumens": 1266.8, "lumens_peak": 1836.1, "i_led_a": 4.176, "i_led_cmd_a": 4.176,
             "channels": {"linear": 4.176}},
-  "heat": {"head_c": 38.4, "driver_c": 44.1, "sensor_c": 41.7, "ambient_c": 25},
+  "heat": {"head_c": 38.4, "driver_c": 44.1, "sensor_c": 41.7, "ambient_c": 25, "sensor_offset_c": 0},
   "cell": {"id": "sony-vtc6", "soc": 0.9412, "volts_v": 3.98, "i_a": 4.176},
   "aux": {"r": "off", "g": "high", "b": "off", "pwm": null},
   "aux1": "high",
@@ -67,7 +68,9 @@ WebSocket and, complete each time, in every later `live` message. There are no d
 | `mode` | `realtime`, or `manual` (`up --manual`: time moves only with `step` and `press`; pause, resume and speed answer `wrong_mode`) |
 | `paused` | sim time stands still until `resume`; `step` still works |
 | `speed`, `rate` | wanted factor, and the one reached over about the last second of wall time (0 while paused, null while not known) |
-| `lag_us`, `skipped_us` | how far sim time is behind now; the time given up in total because the backend was more than 2 s of sim time behind. Show `skipped_us` whenever it is not 0 |
+| `lag_us`, `behind_us` | how far sim time is behind the wanted pace now, and by how much in total the pace was missed. **Nothing is lost by it, and it is no error.** When the backend is slower than `speed`, sim time simply runs as fast as the backend can: no sim time is jumped, and heat, firmware timers and samples are complete. Show `rate` next to `speed` ("x14 of x20"); asking for a high speed is the way to run as fast as possible |
+| `switching` | null, or `{"target": "hank/emisar-d4v2", "phase": "building"}` while another light is being prepared (see "light"). `building`: its firmware is built, this light goes on. `starting`: this light has ended, the other one boots |
+| `switch_error` | null, or `{"target", "code", "message"}`: the last switch failed and this is still, or again, the old light. It stays until the next switch |
 | `last_end` | `{"reason", "t", "status"}` of the last firmware end, or null. Reasons: `power_cut` (tailcap or swap), `reset`, `crash`, `wall_limit`, `no_progress`, `dead_sleep`, `error`, `lost`, ... |
 | `tailcap` | `closed` or `open` |
 | `button.down`, `button.since_t` | the button as the light has it, whoever pressed it; since when |
@@ -75,12 +78,14 @@ WebSocket and, complete each time, in every later `live` message. There are no d
 | `firmware.level` | ramp level 0 to 150; null without power |
 | `firmware.volts_v`, `temp_c` | what the firmware itself measured. **null on the host backend**, which does not report them |
 | `firmware.sleep` | 0 awake, 1 idle, 2 standby, 3 power-down |
+| `firmware.ui` | `simple` or `advanced`: which UI is on, read from the EEPROM, where the firmware saves it at once. Also known without power. null for a firmware whose layout the bench does not know (`--fw`, no light model). In the simple UI there is no turbo: 2C goes to the simple UI's ceiling. 10H from off turns it off, 10C from off turns it on |
 | `light.lumens` | light output now. Taken every 10 ms: a flash shorter than that can be missed |
 | `light.lumens_peak` | the highest value since `session` began: a usable 100 % for a %-scale, once the light was at full power. null while still 0. The firmware's own flash at boot counts too |
 | `light.i_led_a`, `i_led_cmd_a` | LED current, and what the driver asks for |
 | `light.channels` | commanded current in A per channel of the driver, by the names in `catalog`. A light with one channel has one entry, `main` with a boost driver |
 | `heat.head_c`, `driver_c` | the two parts to colour |
 | `heat.sensor_c` | what the MCU's temperature sensor is given (lag and offset of the light included) |
+| `heat.sensor_offset_c` | the error of the sensor that is simulated, 0 is an exact one; null without a plant. `set sensor_offset` changes it |
 | `cell` | null without a plant. `volts_v` is under load. A cell temperature is not modelled |
 | `aux.r/g/b` | `off`, `low` (dim, through the pull-up), `high`, from the pins. null for a light without RGB aux LEDs |
 | `aux.pwm` | normally null. `[r, g, b]`, each 0 to 1, while a timer drives the aux LEDs (HSV mode and aux ramps of the D3AA and the X4); then use these instead of the levels |
@@ -97,8 +102,8 @@ ends its sequence, and 288 ms without a press end a sequence of clicks. `seq` is
 (`1C` becomes `2C`) or while the hold lasts. `end_t` is the last release, or the current time while the
 button is down. `n` counts up and identifies the entry. `powered` is false when the tailcap was open.
 
-**Marks.** `k` is one of `boot`, `end`, `tailcap`, `cell`, `pause`, `resume`, `speed`, `skip`; `text` is a short
-label (`"cell sony-vtc6 80 %"`, `"skipped 1.2 s"`). `n` counts up.
+**Marks.** `k` is one of `boot`, `end`, `tailcap`, `cell`, `pause`, `resume`, `speed`; `text` is a short
+label (`"cell sony-vtc6 80 %"`, `"speed 5"`). `n` counts up.
 
 ## WebSocket `GET /ws`
 
@@ -117,7 +122,8 @@ Text frames, one JSON object each, with its kind in `k`.
    `{"k": "error", "id": 7, "error": {"code": "button_busy", "message": "..."}}`.
    An `error` without `id` is about the stream itself; the bench closes after it (`too_many_streams`).
 4. `stopped`: the instance stopped (`asil down`). The bench closes. Keep trying to connect: the port is
-   sticky, so the next `up` of this instance is found again.
+   sticky, so the next `up` of this instance is found again. With `"restart": "hank/emisar-d4v2"` it goes
+   on with that light at once, at the same address: say so, and connect again every 250 ms or so.
 
 **Samples** are rows in the order of `columns`:
 
@@ -177,6 +183,7 @@ All of them are rows of the operations table (`internal/control/operations.go`),
 | cell | `POST /api/v1/cell` | `asil cell sony-vtc6 --soc 0.8` |
 | pause, resume | `POST /api/v1/pause`, `POST /api/v1/resume` | `asil pause`, `asil resume` |
 | speed | `POST /api/v1/speed` | `asil speed 5` |
+| light | `POST /api/v1/light` | `asil light hank/emisar-d4v2` |
 | step | `POST /api/v1/step` | `asil step 100ms` |
 | status | `GET /api/v1/status` | `asil status` |
 | watch | `GET /api/v1/watch` | `asil watch` |
@@ -213,7 +220,9 @@ What there is to choose from. It does not change while the instance runs, except
     "id": "emisar-d1v2-nofet", "name": "Emisar D1 (linear)", "target": "hank/emisar-d1v2/nofet",
     "led": {"model": "luminus-sft40-6500k", "count": 1},
     "channels": [{"name": "linear", "leds": 1}],
-    "aux": {"place": "button"}, "aux1": {"place": "button"}
+    "aux": {"place": "button"}, "aux1": {"place": "button"},
+    "fresh_ui": "simple",
+    "measured": {"sensor_offset_c": -8.1, "source": "docs/hardware-checks/d1v2.md"}
   },
   "cells": [
     {"id": "sony-vtc6", "form_factor": "18650", "capacity_ah": 3.0, "full_v": 4.175, "default": true}
@@ -236,8 +245,13 @@ What there is to choose from. It does not change while the instance runs, except
   the sum is above `count`, channels share LEDs.
 - `aux.place` and `aux1.place`: `front` or `button`. null: the light has no such LED.
 - `cells` has only cells that fit this light. `full_v` is the voltage at rest at 100 %.
-- `lights` has every light of the bench, the running one included. **Choosing another one never touches this
-  instance**: link to `running[].url` if there is one (null: runs without a page), else show `command`.
+- `fresh_ui`: the UI that this light starts in on a blank EEPROM (a new instance, `--fresh-eeprom`). `simple`
+  for every light of the bench. null: not known.
+- `measured` is null, or what the recordings say about the one real light they were taken from, with the document
+  that says so. `sensor_offset_c`: its temperature sensor reads that much wrong. Offer "ideal" (0) and "as the
+  measured light"; to compare with a recording, take the latter, or the firmware steps down at another moment.
+- `lights` has every light of the bench, the running one included. Choosing another one is `light`, below.
+  `running` are all instances with it, `command` starts it in an instance of its own.
 - `recordings` has only real recordings of this light. Predictions are not offered.
 
 ### recording
@@ -280,7 +294,8 @@ Errors: `invalid_argument`, `button_busy`, `paused` (nothing would move), `halte
 ### set
 
 `{"values": [["ambient", 30]]}`, reply `{"t": 83120000, "values": [["ambient", 30]]}`. With a plant: `ambient`, -40 to 60 °C,
-and `button`, 0 or 1. Without one `vbat` and `temp` in place of `ambient`. Errors: `value_out_of_range`,
+`sensor_offset`, -10 to 10 °C (at once, without a new boot; `asil up --sensor-offset=-8.1` sets it from the start),
+and `button`, 0 or 1. Without one `vbat` and `temp` in place of the first two. Errors: `value_out_of_range`,
 `unknown_channel`, `wrong_mode`, `halted`.
 
 ### tailcap
@@ -302,6 +317,28 @@ the bench does not claim a temperature for the new cell. Errors: `unknown_model`
 `pause` and `resume` take `{}`, `speed` takes `{"speed": 5}` (0.01 to 1000). Reply of all three:
 `{"t": 83120000, "paused": false, "speed": 5}`. Pausing twice is no error; `speed` while paused applies from `resume` on.
 A pause is not lag: nothing is skipped after it. Errors: `invalid_argument`, `wrong_mode` (manual mode).
+
+### light
+
+`{"target": "hank/emisar-d4v2"}`, a `target` of `catalog.lights`. This instance goes on with the other light, at the
+same address. **Ask the user first**: the run of the present light ends. Its EEPROM stays, each light has its own in the
+instance, and choosing it again later continues with it. Other instances are not touched. The new light starts with
+its default cell, full, an exact sensor, cold, at the present ambient temperature and speed.
+
+What happens, and what the page sees:
+
+1. The firmware is built if it was not yet: up to a minute, otherwise about a second. The old light goes on and can be
+   used; `switching.phase` is `building`, for every page that is open.
+   If this fails, the request answers the error, `switch_error` holds it, and nothing else has changed.
+2. The old light ends. The stream sends `stopped` with `restart`; the request answers `{"target": "...", "t": 83120000}`
+   (`t` is where the old run ended). The reply can get lost with the connection: rely on the stream.
+3. For about a second nothing answers. Then the page connects again and finds a new `session` with the new `target`
+   (`phase` is `starting` until the firmware has booted): load `catalog` and `history` anew, clear the scope.
+4. If the new firmware does not start, the bench goes back to the old light by itself (again with a new `session`, its
+   EEPROM kept, cold), and `switch_error` says why.
+
+Errors: `no_light_model` (not in the catalog), `light_switching` (another switch is under way), `build_failed` (500),
+`invalid_argument`.
 
 ### step
 
