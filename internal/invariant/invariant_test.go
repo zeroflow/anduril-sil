@@ -320,7 +320,7 @@ func TestAuxPullRegister(t *testing.T) {
 		ddr, port, pue float64
 		want           int
 	}{{0, 0, 0, AuxOff}, {0, 0, 16, AuxLow}, {16, 16, 16, AuxHigh}, {16, 0, 0, AuxOff}} {
-		if got := pinLevel(p, &State{V: map[string]float64{"reg.ddra": c.ddr, "reg.porta": c.port, "reg.puea": c.pue}}); got != c.want {
+		if got := p.Level(map[string]float64{"reg.ddra": c.ddr, "reg.porta": c.port, "reg.puea": c.pue}); got != c.want {
 			t.Errorf("%+v: level %d", c, got)
 		}
 	}

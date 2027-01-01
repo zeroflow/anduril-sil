@@ -11,9 +11,9 @@ import (
 
 // Aux pin levels.
 const (
-	AuxOff  = 0 // output low, or a floating input
-	AuxLow  = 1 // input with pull-up
-	AuxHigh = 2 // output high
+	AuxOff  = plant.AuxOff
+	AuxLow  = plant.AuxLow
+	AuxHigh = plant.AuxHigh
 )
 
 // Colour is the shown aux colour: the level of red, green and blue.
@@ -55,23 +55,9 @@ func (c Colour) Hue() string {
 	return s
 }
 
-func pinLevel(p plant.AuxPin, st *State) int {
-	m := uint64(1) << p.Bit
-	if uint64(st.V[p.Ch])&m == 0 {
-		if p.Pull != "" && uint64(st.V[p.Pull])&m == 0 {
-			return AuxOff // floating
-		}
-		return AuxLow
-	}
-	if uint64(st.V[p.Out])&m != 0 {
-		return AuxHigh
-	}
-	return AuxOff
-}
-
 // AuxColour decodes the shown colour from a state.
 func AuxColour(a *plant.Aux, st *State) Colour {
-	return Colour{pinLevel(a.R, st), pinLevel(a.G, st), pinLevel(a.B, st)}
+	return Colour{a.R.Level(st.V), a.G.Level(st.V), a.B.Level(st.V)}
 }
 
 // Chatter window and start (sil-invariants "Aux colour does not chatter").

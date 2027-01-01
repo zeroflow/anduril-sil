@@ -9,6 +9,9 @@ vf_v = [2.35, 2.45, 2.62, 2.73, 2.80, 2.87, 2.93, 2.98, 3.03, 3.08, 3.13, 3.18, 
 # The source's light times 0.78: 0.92 because the source says its lumens are 7 to 11 % high, and
 # 0.85 for reflector and glass (estimate, as for the other LEDs). 1852 lm at 7.5 A; the
 # maker of the light says 1600 lm, a review measured 2200 lm on a similar light with 9 A.
+# The 0.92 is wrong for this LED: with it, it falls below the minimum of its flux bin N5, and koef3
+# (budgetlightforum.com/t/220791) measured what the source published. The value stays, as the fit of the
+# D1 rests on it; output_factor in the light model corrects the reported lumens.
 # Only the shape is good. 0.1 A: the datasheet's 8 % of the value at 1.5 A.
 flux_lm = [0.0, 0.4, 45.0, 211.0, 398.0, 564.0, 721.0, 860.0, 995.0, 1117.0, 1234.0, 1340.0, 1448.0, 1539.0, 1628.0, 1708.0, 1782.0, 1852.0, 1913.0, 1963.0, 2008.0, 2037.0, 2057.0]
 # Measured on the Emisar D1: the fall of light at constant level while the head warmed by 7 C. The datasheet has 0.0019 (at Tj

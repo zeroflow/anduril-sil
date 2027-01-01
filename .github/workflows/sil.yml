@@ -75,6 +75,17 @@ jobs:
       - name: C unit tests and codec vectors
         run: make test-c
 
+  # the web page in the Chrome of the runner image; make uitest fails if there is none
+  uitest:
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Browser tests of the web page
+        run: make uitest
+
   # The e2e tests: a golden and comparison group (E2E_GOLDEN in the Makefile), and all
   # others, each in as many parts as its matrix has entries. For another number of parts
   # change only the matrix; the job test fails if the entries do not fit together.
@@ -85,7 +96,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [1/2, 2/2]
+        part: [1/3, 2/3, 3/3]
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -130,19 +141,20 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # all e2e jobs passed, and together they ran every e2e test exactly once
+  # the browser tests and all e2e jobs passed, and together the latter they ran every e2e test exactly once
   test:
-    needs: [e2e-rest, e2e-golden]
+    needs: [uitest, e2e-rest, e2e-golden]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
     steps:
-      - name: Did every e2e job succeed?
+      - name: Did the browser tests and every e2e job succeed?
         env:
+          UITEST: ${{ needs.uitest.result }}
           REST: ${{ needs.e2e-rest.result }}
           GOLDEN: ${{ needs.e2e-golden.result }}
         run: |
-          echo "e2e-rest: $REST, e2e-golden: $GOLDEN"
-          [ "$REST" = success ] && [ "$GOLDEN" = success ]
+          echo "uitest: $UITEST, e2e-rest: $REST, e2e-golden: $GOLDEN"
+          [ "$UITEST" = success ] && [ "$REST" = success ] && [ "$GOLDEN" = success ]
       - uses: actions/checkout@v7
         if: always()
       - uses: actions/setup-go@v7

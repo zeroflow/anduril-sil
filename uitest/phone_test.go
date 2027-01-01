@@ -1,0 +1,212 @@
+//go:build uitest
+
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package uitest
+
+import (
+	"fmt"
+	"testing"
+	"time"
+)
+
+// The phone tests run in the device emulation of Chrome, with touch events. No real phone is involved:
+// Safari, its magnifier and its moving address bar are not covered.
+var phones = [][2]int{{390, 844}, {360, 740}, {360, 640}, {430, 932}, {844, 390}, {667, 375}}
+
+func (p *page) phone(w, h int) {
+	p.t.Helper()
+	p.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": w, "height": h, "deviceScaleFactor": 2, "mobile": true}, nil)
+	p.call("Emulation.setTouchEmulationEnabled", map[string]any{"enabled": true, "maxTouchPoints": 5}, nil)
+	p.wait(fmt.Sprintf("innerWidth === %d && innerHeight === %d", w, h))
+	p.eval(`new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))`)
+}
+
+// touch sends the fingers that are down after the event: x, y pairs, with the index as identity.
+func (p *page) touch(typ string, xy ...float64) {
+	p.t.Helper()
+	points := []any{}
+	for i := 0; i+1 < len(xy); i += 2 {
+		points = append(points, map[string]any{"x": xy[i], "y": xy[i+1], "id": i / 2})
+	}
+	p.call("Input.dispatchTouchEvent", map[string]any{"type": typ, "touchPoints": points}, nil)
+}
+
+func openPhone(t *testing.T, w, h int) (*bench, *page) {
+	t.Helper()
+	b, p := open(t)
+	p.phone(w, h)
+	return b, p
+}
+
+func TestPhoneHold(t *testing.T) {
+	b, p := openPhone(t, 390, 844)
+	p.eval(`window.menus = 0; addEventListener("contextmenu", (e) => e.defaultPrevented || window.menus++)`)
+	x, y := p.center("#press")
+	p.touch("touchStart", x, y)
+	wantEdges(t, b, true)
+	pause(1500 * time.Millisecond) // longer than any long press
+	p.touch("touchMove", x+4, y-120)
+	wantEdges(t, b, true)
+
+	// A second finger, on the key or elsewhere, neither presses again nor lets go.
+	p.touch("touchStart", x+4, y-120, x+30, y)
+	p.touch("touchEnd", x+4, y-120)
+	wantEdges(t, b, true)
+	sx, sy := p.center("#simtime")
+	p.touch("touchStart", x+4, y-120, sx, sy)
+	p.touch("touchEnd", x+4, y-120)
+	wantEdges(t, b, true)
+	p.touch("touchEnd")
+	wantEdges(t, b, true, false)
+
+	if p.eval(`window.menus === 0 && getSelection().toString() === "" && scrollY === 0 && visualViewport.scale === 1`) != true {
+		t.Error("the hold opened a menu, selected text, scrolled or zoomed")
+	}
+	for _, sel := range []string{"#press", "#boot-hit"} {
+		if got := p.eval(fmt.Sprintf(`(() => { const s = getComputedStyle(document.querySelector(%q)); return s.touchAction + " " + s.userSelect; })()`, sel)); got != "none none" {
+			t.Errorf("%s: touch-action, user-select = %v", sel, got)
+		}
+	}
+
+	// The button in the drawing takes a finger as well.
+	x, y = p.center("#boot-hit")
+	p.touch("touchStart", x, y)
+	wantEdges(t, b, true, false, true)
+	p.touch("touchEnd")
+	wantEdges(t, b, true, false, true, false)
+	p.clean()
+}
+
+func TestPhoneHoldEnds(t *testing.T) {
+	b, p := openPhone(t, 390, 844)
+	x, y := p.center("#press")
+	p.touch("touchStart", x, y)
+	wantEdges(t, b, true)
+	p.touch("touchCancel") // the system took the finger: a call, a gesture at the edge
+	wantEdges(t, b, true, false)
+
+	p.touch("touchStart", x, y)
+	wantEdges(t, b, true, false, true)
+	p.eval(`dispatchEvent(new PageTransitionEvent("pagehide"))`)
+	wantEdges(t, b, true, false, true, false)
+	p.touch("touchEnd")
+
+	// Turning the phone builds the drawing anew, with the finger on it.
+	x, y = p.center("#boot-hit")
+	p.touch("touchStart", x, y)
+	wantEdges(t, b, true, false, true, false, true)
+	p.phone(844, 390)
+	p.touch("touchEnd")
+	wantEdges(t, b, true, false, true, false, true, false)
+
+	// With the link gone the bench has let go; the finger that is still there starts nothing on the new link.
+	x, y = p.center("#press")
+	p.touch("touchStart", x, y)
+	wantEdges(t, b, true, false, true, false, true, false, true)
+	b.drop(true)
+	p.wait(`document.querySelector("#press").disabled && document.querySelector("#press").getAttribute("aria-pressed") !== "true"`)
+	b.drop(false)
+	p.wait(live)
+	p.touch("touchEnd")
+	wantEdges(t, b, true, false, true, false, true, false, true)
+	p.clean("WebSocket", "503")
+}
+
+func TestPhoneLayout(t *testing.T) {
+	_, p := open(t)
+	p.eval(`asil.scope.setCursors(true)`)
+	for _, size := range phones {
+		p.phone(size[0], size[1])
+		for _, view := range []string{"light", "scope", "keys", "cell", "sim"} {
+			key := `#softkeys [data-view="` + view + `"]`
+			if p.eval(fmt.Sprintf(`document.querySelector(%q).offsetWidth > 0`, key)) == true {
+				x, y := p.center(key)
+				p.touch("touchStart", x, y)
+				p.touch("touchEnd")
+			} else if view == "light" {
+				p.eval(`document.body.dataset.view = "light"`)
+			}
+			p.wait(fmt.Sprintf(`document.body.dataset.view === %q`, view))
+			p.eval(`new Promise((r) => setTimeout(r, 120))`)
+			problems := p.eval(`(() => {
+				const out = [], W = innerWidth, H = innerHeight, name = (e) => e.id || e.className || e.textContent || e.tagName;
+				if (document.documentElement.scrollWidth > W || scrollX || scrollY) out.push("the page scrolls");
+				const seen = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
+				const inside = (r) => r.left >= -0.5 && r.right <= W + 0.5 && r.top >= -0.5 && r.bottom <= H + 0.5;
+				for (const e of document.querySelectorAll("body *:not(svg *)")) {
+					const r = e.getBoundingClientRect();
+					if (seen(e) && (r.right > W + 0.5 || r.left < -0.5)) out.push(name(e) + " reaches out of the screen");
+				}
+				for (const panel of document.querySelectorAll("#scope-panel, #strip > section, #header")) {
+					const R = panel.getBoundingClientRect().right + 0.5;
+					for (const e of panel.querySelectorAll("*")) if (seen(panel) && seen(e) && e.getBoundingClientRect().right > R) out.push(name(e) + " is cut by its panel");
+				}
+				const keys = [...document.querySelectorAll("button, select, input")].filter(seen);
+				for (const a of keys) for (const b of keys) {
+					if (a === b || a.closest("#scope-panel") || b.closest("#scope-panel")) continue; // that one scrolls under its screen
+					const p = a.getBoundingClientRect(), q = b.getBoundingClientRect();
+					if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1.5 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1.5) out.push(name(a) + " lies on " + name(b));
+				}
+				for (const e of document.querySelectorAll("button, select, input")) {
+					const r = e.getBoundingClientRect();
+					if (!seen(e) || e.id === "hundred") continue; // that one has a larger area around it
+					if (r.height < 43.5 || r.width < 43.5) out.push(name(e) + " is " + r.width.toFixed() + "x" + r.height.toFixed());
+					if (e.tagName !== "BUTTON" && parseFloat(getComputedStyle(e).fontSize) < 16) out.push(name(e) + " would zoom");
+				}
+				for (const e of document.querySelectorAll("#section text")) {
+					const r = e.getBoundingClientRect();
+					if (seen(e) && e.textContent && !inside(r)) out.push("drawing: " + e.textContent + " is cut");
+				}
+				const rects = [...document.querySelectorAll("#section text")].filter((e) => seen(e) && e.textContent).map((e) => [e.textContent, e.getBoundingClientRect()]);
+				for (let i = 0; i < rects.length; i++) for (let j = 0; j < i; j++) {
+					const a = rects[i][1], b = rects[j][1];
+					if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 6) out.push("drawing: " + rects[i][0] + " on " + rects[j][0]);
+				}
+				const press = document.querySelector("#press"), r = press.getBoundingClientRect();
+				if (!inside(r) || r.height < 64) out.push("PRESS " + r.height + " high");
+				if (!press.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) out.push("PRESS is covered");
+				const d = document.querySelector("#light-panel").getBoundingClientRect();
+				const scopeOnly = document.body.dataset.view === "scope" && H > W;
+				if (!scopeOnly && (d.height < 150 || !inside(d))) out.push("the drawing is " + d.height + " high");
+				return out;
+			})()`).([]any)
+			for _, s := range problems {
+				t.Errorf("%dx%d, %s: %v", size[0], size[1], view, s)
+			}
+		}
+	}
+	p.clean()
+}
+
+func TestPhoneCursors(t *testing.T) {
+	_, p := openPhone(t, 390, 844)
+	p.eval(`document.querySelector("#softkeys [data-view=scope]").click(); document.querySelector("#disp-stop").click(); document.querySelector("#cursors").click()`)
+	p.wait(`!document.querySelector("#cursor-table").hidden && asil.scope.drawnWidth === document.querySelector("#screen").clientWidth`)
+	p.eval(`new Promise((r) => setTimeout(r, 200))`)
+	at := `(() => { const g = asil.scope.g, r = document.querySelector("#plot").getBoundingClientRect(); return [r.x + g.x0 + asil.scope.cursors.x[1] * g.w, r.y + g.y0 + g.h / 2, g.w]; })()`
+	v := p.eval(at).([]any)
+	x, y, w := v[0].(float64), v[1].(float64), v[2].(float64)
+	p.touch("touchStart", x+15, y) // a finger is not as exact as a mouse
+	p.touch("touchMove", x-w*0.1, y+40)
+	// A second finger does not take the cursor away.
+	p.touch("touchStart", x-w*0.1, y+40, x-w*0.5, y)
+	p.touch("touchMove", x-w*0.2, y+40, x-w*0.4, y)
+	p.touch("touchEnd")
+	got := p.eval(`asil.scope.cursors.x`).([]any)
+	if a, b := got[0].(float64), got[1].(float64); a != 0.3 || b < 0.47 || b > 0.53 {
+		t.Errorf("cursors at %v, want 0.3 and 0.5", got)
+	}
+	p.clean()
+}
+
+// The desk layout has no part of the handheld one.
+func TestDeskLayoutFrom1280(t *testing.T) {
+	_, p := open(t)
+	p.call("Emulation.setDeviceMetricsOverride", map[string]any{"width": 1280, "height": 800, "deviceScaleFactor": 1, "mobile": false}, nil)
+	p.wait(`innerWidth === 1280`)
+	if p.eval(`!document.querySelector("#softkeys").checkVisibility() && ["#light-panel", "#scope-panel", "#sequences", "#swap", "#ambient", "#speeds"].every((s) => document.querySelector(s).checkVisibility())`) != true {
+		t.Error("the desk layout is not complete")
+	}
+	p.clean()
+}

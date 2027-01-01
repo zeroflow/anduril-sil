@@ -11,8 +11,8 @@ D3AA (`hank/emisar-d3aa`, avr32dd20), the FireflyLite X4 Stellar
 3-channel driver (`hank/emisar-d4k-3ch`, attiny1634, model 0151), the Emisar
 D4S (`hank/emisar-d4s`, attiny85, model 0131), the Emisar D4v2 with the
 FET+1 driver (`hank/emisar-d4v2`, attiny1634, model 0113; not its other drivers),
-the boost driver "0273" (`hank/noctigon-dm11/boost`, attiny1634, model 0273), which
-is in more than one light, and the Emisar D1 with the linear driver
+the same light with the boost driver "0273" (`hank/noctigon-dm11/boost`, attiny1634, model 0273; other
+lights have this driver too and need another model), and the Emisar D1 with the linear driver
 (`hank/emisar-d1v2/nofet`, attiny1634, model 0125; not its other drivers).
 The D4K, the D4S, the D4v2, the 0273 and the D1 have no host build: their real AVR image runs in the emulator yasimavr, or in a
 second one, simavr (`--backend simavr`). The D3AA
@@ -81,8 +81,9 @@ P10 the D4v2, P11 the boost driver 0273, P12 the D1).
 | `make fw-ubsan` | The same with UBSan (abort on the first report), into `build/<sha>/<target>-ubsan/`. |
 | `make test-c` | The fork's C unit tests (runtime under ASan+UBSan) and the C codec test against `protocol/vectors/frames.tsv`, on the pinned commit. |
 | `make test` | `go vet` and the Go unit tests: codec vectors, the lockstep session and the scenario driver against the fork's fake test firmware. |
+| `make uitest` | The tests of the web page in a headless Chrome (`google-chrome` or `chromium` in the PATH, or `ASIL_CHROME`); fails without one. Needs no firmware. |
 | `make e2e` | End-to-end scenarios against the real D3AA, 0461, D4K, D4S, D4v2, 0273 and D1 firmware. |
-| `make e2e-golden`, `make e2e-rest` | The same in two groups: the tests whose names end in `Goldens` or `Compare`, and all others. CI runs both in parts, such as `make e2e-rest PART=1/2`. |
+| `make e2e-golden`, `make e2e-rest` | The same in two groups: the tests whose names end in `Goldens` or `Compare`, and all others. CI runs both in parts, such as `make e2e-rest PART=1/3`. |
 | `make check-avr` | Build `TARGET` with avr-gcc from the fork's `trunk` branch (upstream) and from the lock commit, and compare the hex files byte for byte. |
 
 The build reads the fork only through `git archive` of the pinned commit:
@@ -280,13 +281,19 @@ build/asil run e2e/testdata/d3aa-click.json --trace build/click.ndjson
 
 | Command | What it does |
 |---|---|
-| `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, for `--backend host\|avr\|simavr\|yasimavr`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--fresh-eeprom`, `--wall-limit` (10s); `--plant auto\|on\|none` (below); with the plant `--battery` (the light's default cell), `--soc` (0–1, default 1) and `--ambient` (−40–60 C, default 25); without it `--vbat` (3.7) and `--temp` (25). |
+| `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, for `--backend host\|avr\|simavr\|yasimavr`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--fresh-eeprom`, `--wall-limit` (10s); `--plant auto\|on\|none` (below); with the plant `--battery` (the light's default cell), `--soc` (0–1, default 1) and `--ambient` (−40–60 C, default 25); without it `--vbat` (3.7) and `--temp` (25). `--web` serves a page ("Web UI" below), with `--listen`, `--web-port`, `--allow-host` and `--ui-dir`. |
 | `down [NAME]` | Stop the instance; `stopped:false` when it was not running. |
-| `status [NAME]` | Phase (`starting`, `ready`, `halted`, `stopping`), sim time, inputs, last outputs, boots, the last firmware end, real-time lag, and `plant` (light, battery, ambient and the last `plant.*` values; `null` without a plant). |
+| `status [NAME]` | Phase (`starting`, `ready`, `off` with an open tailcap, `halted`, `stopping`), sim time, inputs, last outputs, boots, the last firmware end, real-time lag, and `plant` (light, battery, ambient and the last `plant.*` values; `null` without a plant). `paused`, `tailcap` and `web` are there only when they apply. |
 | `list` | The live instances. |
 | `set CH=V...` | Set `button` (0/1), and without a plant `vbat` (0–10 V) and `temp` (−40–150 C), with one `ambient` (−40–60 C), at one sim time. The other mode's channels fail with `wrong_mode`. |
 | `press SEQ` | Press the button in click notation (below). |
-| `step DURATION` | Manual mode only: advance sim time by a Go duration (`100ms`, `8s`). |
+| `step DURATION` | Manual mode, or while paused: advance sim time by a Go duration (`100ms`, `8s`). |
+| `tailcap open\|closed` | Cut the power or give it back: the firmware ends on the spot (`power_cut`) and boots anew with its EEPROM. Sim time and the heat of the light go on. Also brings a halted instance back. |
+| `light TARGET` | Go on with another light in the same instance (see Web UI). |
+| `cell [ID]` | Swap the cell for a type that fits (default: the same again) with `--soc` (default 1): power cut, new cell, boot, all at one sim time. With an open tailcap the light stays off. Needs the plant. |
+| `pause`, `resume`, `speed N` | Real-time mode: stop time, let it go on, change `--speed` while the instance runs. A `press` while paused fails with `paused`. |
+| `live`, `history` | What the page sees (`up --web` only): the whole light as one object with decoded aux LEDs and the last clicks; and the recent past, `--window 60s` (up to 1h), `--points 2000`. |
+| `catalog`, `recording ID` | The lights, the cells that fit and the recordings of the running light; one recording with its time counted from the start of the run. |
 | `watch [NAME]` | A `snapshot` line, then one line per event (`in`, `out`, `boot`, `end`, `phase`), then a `stopped` line. `--kind in,out`, `--ch PATTERN` (shell pattern), `--count N`. |
 | `check` | Run a target's suite (below): `--target` (default `hank/emisar-d3aa`), `--backend host\|avr\|simavr\|yasimavr`, `--out DIR` (required), `--update-golden`, `--only NAME` (one scenario with its replays, or one replay). Exits 0 when every check passes or is a known issue, else 1 with `checks_failed`; a target without a suite fails with `no_suite`. |
 | `compare` | Run a target's scenarios on two backends and compare the traces ("Comparing the two backends"): `--target` and `--out DIR` (both required), `--only NAME`, `--backends A,B` (default: the host build and the AVR image, else the two emulators). Exits 1 with `backends_differ` when a scenario is beyond the tolerance, and with `backend_unavailable` for a backend the target does not have. |
@@ -305,8 +312,9 @@ can go from one backend to the other.
 
 **Time modes.** By default an instance runs in real time, paced in 10 ms
 ticks at `--speed` (0.01 to 1000) times wall-clock speed; outputs keep their
-exact sim times. When the host falls more than 2 s behind, the instance
-skips ahead and reports it in `status` as `skipped_us`; `lag_us` is the
+exact sim times. A backend that is slower than `--speed` runs as fast as it can:
+once it is more than 2 s behind, the schedule moves, not the sim time, so heat and
+firmware timers miss nothing. `status` counts that as `skipped_us`; `lag_us` is the
 current lag. With `--manual`, sim time moves only on `step` and `press`, and
 the same commands give the same events every time.
 
@@ -320,7 +328,8 @@ A second `press` during one in progress fails with `button_busy`.
 **Instance files.** Per instance, `$XDG_STATE_HOME/asil/NAME/` (default
 `~/.local/state/asil/NAME/`) keeps what survives `down`: `eeprom.bin` and
 `identity.json` (the target the EEPROM belongs to; `up` with another target
-fails with `target_mismatch` unless `--fresh-eeprom`).
+fails with `target_mismatch` unless `--fresh-eeprom`). With `--web` each further
+target has an `eeprom-TARGET.bin` of its own instead.
 `$XDG_RUNTIME_DIR/asil/NAME/` (default `/tmp/asil-$UID/NAME/`) holds the
 running instance: `api.sock` (the supervisor's HTTP API, mode 0600),
 `run.json`, `spec.json`, `build.log`, `serve.log` and `firmware.log`. It is
@@ -330,6 +339,54 @@ removed on `down`.
 `bin/build-fw.sh`. The repo is `$ASIL_REPO` if set, else the first directory
 with `anduril.lock` and `go.mod` above the working directory, else above
 the `asil` executable.
+
+### Web UI
+
+```sh
+build/asil up d1 --target hank/emisar-d1v2/nofet --web   # prints web.url, http://127.0.0.1:8054/
+```
+
+`--web` serves a page for the running light: its output, LEDs and temperatures, a
+scope, and the button. Off by default; without it the instance opens no port and
+records nothing for the page. Everything the page shows and does, the CLI can too;
+[`docs/web-api.md`](docs/web-api.md) is the contract between the two.
+
+| Flag | Effect |
+|---|---|
+| `--listen IP` | default `127.0.0.1`, this machine only; `0.0.0.0` is every interface |
+| `--web-port N` | default: the instance's own port, chosen once from 8054 on and kept in `identity.json`. A taken port fails with `port_in_use`; it never moves |
+| `--allow-host NAME` | also accept requests to this host name (repeatable) |
+| `--ui-dir DIR` | serve the page from a directory instead of the binary |
+
+**The page has no login**, and no encryption. Whoever reaches the address can watch and drive the
+instance, so use `--listen` only in a network you trust. Requests are accepted for IP addresses, `localhost`, this machine's name
+and `--allow-host` only; other sites can neither change anything nor open the
+stream; `down` stays on the CLI.
+
+The button goes down and up when the page's messages arrive. If the connection is
+lost, the bench lets go of a button the page held, within about 3 s.
+
+**Another light.** Choosing one in the page, or `asil light TARGET`, goes on with it in the
+same instance and at the same address; each light keeps its own EEPROM there
+(`--fresh-eeprom` erases only that of the light it starts), and speed, room temperature and a pause stay. The present
+light runs until the other firmware is built, and comes back as it was set, but cold, if that one does not start.
+
+**Lumens are estimates**, for every light: the recordings know the light in percent only. The
+page marks them `EST` and says what they rest on (`lumens_basis` in `plant/lights/`).
+
+**Compared with a recording** the firmware may step down at another moment: the temperature
+sensors of the measured lights read several degrees low, and the bench has an exact one.
+`asil up --sensor-offset=-8.1` or `asil set sensor_offset=-8.1` takes over such an error;
+`asil catalog` names it for the measured light (`light.measured`).
+
+**Which UI.** With a blank EEPROM every light here starts in Anduril's simple UI, which has no
+turbo; 10H from off leaves it, 10C turns it on. The page and `asil live` show which one is on.
+
+Limits: a flash of light shorter than 10 ms can be missed. A cell swap does not
+change a temperature, as the model has none for the cell alone. A power cut is
+sharp: no capacitor keeps the MCU alive, and an EEPROM write is never cut in half.
+The host build does not report the voltage and temperature the firmware measured.
+The recordings on offer are listed in `docs/hardware-checks/recordings.toml`.
 
 ## Scenario files and debug channels
 
@@ -659,7 +716,7 @@ an hour at rest. Calibrate its sensor only after all runs.
 lists bench predictions to compare with a real X4 Stellar, and
 [`docs/hardware-checks/d4v2.md`](docs/hardware-checks/d4v2.md) those for a real D4v2,
 with how to identify and back up the light first, the measurements of one light, and what they verify.
-[`docs/hardware-checks/dm11b.md`](docs/hardware-checks/dm11b.md) has the same for a light with
+[`docs/hardware-checks/dm11b.md`](docs/hardware-checks/dm11b.md) has the same for a D4v2 with
 the boost driver 0273: the prediction before the measurements, why it missed, the fit, and a
 prediction for one more run.
 [`docs/hardware-checks/d1v2.md`](docs/hardware-checks/d1v2.md) has the measurements to make on a D1
@@ -681,12 +738,13 @@ built yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
   package list, build script, Python, compiler), else they build their own and show a
   warning. If the build fails, all of them fail, too.
 - `unit`: `make test`, `make test-c`. Does not wait.
+- `uitest`: `make uitest` with the Chrome of the runner image. Does not wait, and needs neither firmware nor emulator.
 - `e2e-golden` and `e2e-rest`: the e2e tests in two groups. The name of a test decides its
-  group (`E2E_GOLDEN` in the Makefile). Each group runs in two parts, `make e2e-golden PART=1/2` and
+  group (`E2E_GOLDEN` in the Makefile). The golden group runs in two parts, the other in three, `make e2e-golden PART=1/2` and
   so on. The parts take turns through the tests, ordered by the last word of their names
   (`…Readings`, `…Measured`), because such tests take about as long for each light. So a new
   test or light needs no change here. For more parts, change only the `part` list of the matrix.
-- `test`: fails unless the e2e jobs all succeeded and every e2e test ran in exactly one of
+- `test`: fails unless `uitest` and the e2e jobs all succeeded and every e2e test ran in exactly one of
   them (`cmd/e2epart check` on the lists that they leave as artifacts).
 - `sil`: `asil check` for every entry of the matrix
   (`hank/emisar-d3aa` and `fireflies/lume-x1/attiny1616` on both backends,

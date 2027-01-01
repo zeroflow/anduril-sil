@@ -21,6 +21,8 @@ const (
 	ChVBat    = "vbat"
 	ChTemp    = "temp"
 	ChAmbient = "ambient"
+	// ChSensorOffset is the error of the MCU's temperature sensor, an input of a running instance.
+	ChSensorOffset = "sensor_offset"
 
 	ChILedCmd = "plant.i_led_cmd"
 	ChILed    = "plant.i_led"
@@ -100,6 +102,14 @@ func (c *Config) Summary() Summary {
 // Config is the plant's configuration.
 func (p *Plant) Config() *Config { return p.cfg }
 
+// Now is the configuration that starts a plant like this one, cold: with the cell as it is and the
+// room temperature and sensor error as they were set.
+func (p *Plant) Now() Config {
+	cfg := *p.cfg
+	cfg.SOC, cfg.Ambient = p.st.soc, p.st.ambient
+	return cfg
+}
+
 // Ambient is the current ambient temperature.
 func (p *Plant) Ambient() float64 { return p.st.ambient }
 
@@ -127,11 +137,28 @@ func (p *Plant) ResetOutputs(t int64) {
 	}
 }
 
+// SetSensorOffset changes the error of the temperature sensor; the next Step reports it.
+func (p *Plant) SetSensorOffset(c float64) {
+	cfg := *p.cfg
+	cfg.SensorOffset = c
+	p.cfg = &cfg
+}
+
 // SetAmbient changes the ambient temperature at sim time t (at or after the
 // last step).
 func (p *Plant) SetAmbient(t int64, c float64) {
 	p.advance(t)
 	p.st.ambient = c
+}
+
+// SetCell puts in another cell with state of charge soc at sim time t (at or after the last
+// step). The light keeps its heat. The configuration given to New is not changed.
+func (p *Plant) SetCell(t int64, b Battery, soc float64) {
+	p.advance(t)
+	cfg := *p.cfg
+	cfg.Battery, cfg.SOC = b, soc
+	p.cfg = &cfg
+	p.st.soc, p.st.vrc = soc, 0
 }
 
 // Step advances the plant to sim time t (design D2): it integrates over the
@@ -173,6 +200,10 @@ func (p *Plant) integrate(t int64) {
 // rounded inputs and debug values that changed (all with force).
 func (p *Plant) values(force bool) (inputs, debug []Value) {
 	op := operate(p.cfg, &p.st, p.regs)
+	lumens := op.lumens
+	if f := p.cfg.Light.OutputFactor; f != nil {
+		lumens *= *f // after the heat has used op.lumens
+	}
 	pick := func(ch string, v float64) (Value, bool) {
 		r := Round(ch, v)
 		if old, ok := p.sent[ch]; ok && old == r && !force {
@@ -188,7 +219,7 @@ func (p *Plant) values(force bool) (inputs, debug []Value) {
 		inputs = append(inputs, v)
 	}
 	dbg := map[string]float64{
-		ChILedCmd: op.iCmd * 1000, ChILed: op.iLed * 1000, ChLumens: op.lumens, ChPVBat: op.vbat,
+		ChILedCmd: op.iCmd * 1000, ChILed: op.iLed * 1000, ChLumens: lumens, ChPVBat: op.vbat,
 		ChIBat: op.iBat * 1000, ChSOC: p.st.soc, ChTHead: p.st.tHead, ChTDriver: p.st.tDriver,
 	}
 	for _, ch := range DebugChannels {

@@ -15,7 +15,8 @@ source = "budgetlightforum.com/t/52520, table of a measured SST-20-WCS-A120-L265
 i_a = [0.0, 0.001, 0.1, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 2.0, 2.4, 3.0, 3.6, 4.0, 4.4, 5.0, 5.6, 6.0, 6.4, 6.8]
 vf_v = [2.35, 2.45, 2.66, 2.71, 2.78, 2.84, 2.90, 2.95, 3.00, 3.04, 3.09, 3.16, 3.23, 3.33, 3.42, 3.48, 3.53, 3.61, 3.70, 3.75, 3.82, 3.90]
 # Measured flux times 0.94: 1.105 from bin L2 to L4 (middle of each), and 0.85 for
-# what the optic lets out at the front, an estimate.
+# what the optic lets out, an estimate. That is the optic alone; with glass and bezel about 0.80 is
+# likely. The value stays; output_factor in the light model corrects the reported lumens.
 flux_lm = [0.0, 0.4, 50.0, 97.0, 185.0, 267.0, 343.0, 414.0, 482.0, 546.0, 608.0, 721.0, 823.0, 960.0, 1082.0, 1148.0, 1209.0, 1288.0, 1347.0, 1379.0, 1397.0, 1404.0]
 # Datasheet: at Tj 85 C the flux is 1 / 1.145 of that at 25 C.
 flux_drop_per_k = 0.0021

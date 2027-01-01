@@ -135,11 +135,11 @@ another user or is readable by others SHALL be refused with
 
 ### Requirement: EEPROM persists per instance
 
-Each instance SHALL have an EEPROM file that the firmware reads at boot and
-writes through. It SHALL survive `down` and `up` of the same name, and it
-SHALL be bound to the target it was created for. `up --fresh-eeprom` SHALL
-start from an erased EEPROM. `up` with a different target than the stored
-one SHALL fail with `target_mismatch` unless `--fresh-eeprom` is given.
+Each instance SHALL have an EEPROM file that the firmware reads and writes. It
+SHALL survive `down` and `up`, and it SHALL be bound to its target.
+`up --fresh-eeprom` SHALL erase it, and no other target's. `up` with another
+target SHALL fail with `target_mismatch` unless `--fresh-eeprom` or `--web` is
+given. With `--web` each target SHALL have an EEPROM of its own.
 
 #### Scenario: Setting survives down and up
 
@@ -152,6 +152,12 @@ one SHALL fail with `target_mismatch` unless `--fresh-eeprom` is given.
 - **GIVEN** instance `a` was last started with target `hank/emisar-d3aa`
 - **WHEN** `asil up a --target fake` runs without `--fresh-eeprom`
 - **THEN** it fails with `target_mismatch` and exit status 1
+
+#### Scenario: Fresh EEPROM of another light
+
+- **GIVEN** instance `a` with a changed setting of light X
+- **WHEN** `asil up a --target Y --web --fresh-eeprom` runs, and later `asil up a --target X --web`
+- **THEN** Y starts with an erased EEPROM, and X still has its setting
 
 ### Requirement: Firmware reset and end
 

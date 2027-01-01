@@ -7,9 +7,16 @@
 # prediction written down before held for a fourth, the same turbo again. Checked
 # independently is only that: turbo, full cell, about 25 C. The currents are not verified.
 schema = 1
+name = "Emisar D4v2 (FET+1)"
 target = "hank/emisar-d4v2"
 driver = "linear-pwm"
 source = "pins and duties: hw/hank/emisar-d4v2/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); FET resistance and heat values: fitted to docs/hardware-checks/data/d4v2-2026-12-29*.csv; the rest is estimated, see the comments"
+# Estimate, for the reported lumens only: turbo about 4000 lm instead of 4322. The LED model's 15 % loss is that of the
+# optic alone; with glass and bezel about 20 %, and its flux bin is the highest plausible one. Spread: 3300 to 4700 lm,
+# the weakest evidence of the three: the measured lights have 95 CRI (1lumen.com/review/emisar-d4v2, 2357 lm;
+# budgetlightforum.com/t/67583, 3340 lm).
+output_factor = 0.92
+lumens_basis = "LED bench test and reviews with another CRI; turbo 3300 to 4700 lm is plausible"
 
 # Sourced: registers and pins. Both channels share timer 1, whose period (ICR1) is
 # 255 to 4095 by level. The driver has no enable pins: a channel is off while its
@@ -74,9 +81,25 @@ k_head_body_w_per_k = 0.31
 default = "sony-vtc6"
 form_factors = ["18650"]
 
-# Sourced (hwdef.h): passive aux RGB LEDs, wired and driven as on the D4K. The
-# button LED (PA1) is not part of the model.
+# Sourced (hwdef.h): passive aux RGB LEDs, wired and driven as on the D4K.
 [aux]
 r = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 5 }
 g = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 4 }
 b = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 3 }
+
+# AUX1_LED in hwdef.h.
+[aux1]
+place = "button"
+pin = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 1 }
+
+# Sourced (ui/anduril/load-save-config-fsm.h): simple_ui_active is byte 11 of the settings, which begin after the
+# marker at 0. Blank: SIMPLE_UI_ACTIVE, 1 in ui/anduril/ramp-mode.h and not changed for this light.
+[simple_ui]
+eeprom = 12
+default = true
+
+# Fitted to the recordings. It belongs to the one light they were taken from, not to the type, so the
+# simulation does not use it unless asked to (asil up --sensor-offset).
+[measured]
+sensor_offset = -5.1
+source = "docs/hardware-checks/d4v2.md"

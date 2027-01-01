@@ -1,7 +1,8 @@
 # Hardware check: boost driver 0273
 
 For a real light that reports model 0273, with four LEDs. Nothing here flashes or resets
-the light. The start model rests on estimates; the model was then fitted to a real light (below).
+the light. Body, heat stores and load of the measured light are those of an Emisar D4v2, not of a
+DM11, whatever the target is called; the bench shows it as "Emisar D4v2 (boost)". The start model rests on estimates; the model was then fitted to a real light (below).
 
 "3C" is three clicks. "10H" is nine clicks and a hold. "Off" means the main light is off.
 

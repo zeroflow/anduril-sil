@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"os/exec"
 	"runtime"
+	"slices"
 	"strconv"
 	"sync"
 	"sync/atomic"
@@ -20,6 +21,7 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/clock"
 	"github.com/zeroflow/anduril-sil/internal/control"
 	"github.com/zeroflow/anduril-sil/internal/events"
+	"github.com/zeroflow/anduril-sil/internal/instance"
 	"github.com/zeroflow/anduril-sil/internal/plant"
 )
 
@@ -35,6 +37,9 @@ type Session interface {
 }
 
 var _ Session = (*bus.Session)(nil)
+
+// lagLogEvery keeps a backend that is too slow from filling the log.
+const lagLogEvery = time.Minute
 
 // inputOrder is the order of the boot inputs: the order of the e2e scenario
 // files' initial inputs (design D6).
@@ -59,6 +64,7 @@ type DriverConfig struct {
 	PID      int
 	Manual   bool
 	Speed    float64 // real-time factor, > 0 (ignored in manual mode)
+	Paused   bool    // time stands still until Pause(false) (not in manual mode)
 	VBat     float64
 	Temp     float64
 	// Plant, when set, drives vbat and temp (VBat and Temp are ignored).
@@ -71,6 +77,13 @@ type DriverConfig struct {
 	Command func() *exec.Cmd
 	// NewSession returns a fresh session; nil means bus.NewSession.
 	NewSession func() Session
+	// Started, when set, hears how the first boot went. It must not block.
+	Started func(error)
+	// Record keeps what the web page shows (Live, History); Session names this run there.
+	Record  bool
+	Session string
+	// Web is for status only.
+	Web *instance.WebInfo
 }
 
 // Driver is the goroutine that owns the lockstep session (design D3): the
@@ -84,10 +97,12 @@ type Driver struct {
 	// stopping is set when Run starts shutting down.
 	stopping atomic.Bool
 
-	mu sync.Mutex // guards st; taken before the broker's lock
-	st control.Status
+	mu  sync.Mutex // guards st and rec; taken before the broker's lock
+	st  control.Status
+	rec *recorder // nil without Record
 
 	// Owned by the driver goroutine.
+	runCtx  context.Context // ends when the instance stops
 	sess    Session
 	sessCtx context.Context
 	offset  int64 // instance sim time of the current session's 0
@@ -97,6 +112,11 @@ type Driver struct {
 	presses []*pending
 	halted  bool
 	boots   int
+	open    bool // the tailcap: no power, sess is nil
+	// halfPressed: a press was cut short by a halt with the button maybe down.
+	halfPressed bool
+	// holder is the connection that holds the button; 0 is none.
+	holder int64
 
 	// The plant (nil without one), the sim time of its last step and its
 	// debug values to emit at the first boot.
@@ -105,9 +125,12 @@ type Driver struct {
 	plantBoot []plant.Value
 
 	// Real time.
+	speed     float64
+	paused    bool
 	wallStart time.Duration
 	simStart  int64
 	skipped   int64
+	lagLogged time.Duration // when the log last said that the backend is too slow
 }
 
 // queued is one scheduled input change.
@@ -140,6 +163,8 @@ func NewDriver(cfg DriverConfig) *Driver {
 		cfg:    cfg,
 		reqs:   make(chan func(), 16),
 		done:   make(chan struct{}),
+		speed:  cfg.Speed,
+		paused: cfg.Paused,
 		inputs: map[string]float64{"vbat": cfg.VBat, "temp": cfg.Temp, "button": 0},
 	}
 	if cfg.Plant != nil {
@@ -149,6 +174,9 @@ func NewDriver(cfg DriverConfig) *Driver {
 			d.inputs[v.Ch] = v.V
 		}
 		d.inputs[plant.ChAmbient] = cfg.Plant.Ambient
+		if o := cfg.Plant.SensorOffset; o != 0 {
+			d.inputs[plant.ChSensorOffset] = o
+		}
 		d.plantBoot = dbg
 	}
 	d.st = control.Status{
@@ -159,8 +187,17 @@ func NewDriver(cfg DriverConfig) *Driver {
 		Phase:    control.PhaseStarting,
 		Mode:     mode,
 		Speed:    cfg.Speed,
+		Paused:   cfg.Paused,
 		Inputs:   map[string]float64{},
 		Outputs:  map[string]float64{},
+		Web:      cfg.Web,
+	}
+	if cfg.Record {
+		var light *plant.Light
+		if cfg.Plant != nil {
+			light = &cfg.Plant.Light
+		}
+		d.rec = newRecorder(light)
 	}
 	if cfg.Plant != nil {
 		sum := cfg.Plant.Summary()
@@ -181,13 +218,19 @@ func (d *Driver) Run(ctx context.Context) {
 	defer close(d.done)
 	sessCtx, cancelSess := context.WithCancel(context.Background())
 	defer cancelSess()
-	d.sessCtx = sessCtx
+	d.sessCtx, d.runCtx = sessCtx, ctx
 
 	if err := d.boot(); err != nil {
 		d.cfg.Log.Error("firmware did not start", "error", err)
 		d.halt()
+		if d.cfg.Started != nil {
+			d.cfg.Started(err)
+		}
 	} else {
 		d.emit(events.Event{T: d.now, K: "phase", Phase: control.PhaseReady})
+		if d.cfg.Started != nil {
+			d.cfg.Started(nil)
+		}
 	}
 
 	var tick <-chan time.Duration
@@ -294,6 +337,9 @@ func (d *Driver) emit(ev events.Event) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.cfg.Broker.Publish(ev)
+	if d.rec != nil {
+		d.rec.event(ev, &d.st)
+	}
 	switch ev.K {
 	case "in":
 		d.st.Inputs[ev.Ch] = ev.V
@@ -312,11 +358,23 @@ func (d *Driver) emit(ev events.Event) {
 		d.st.Boots, d.st.Target, d.st.Commit = ev.Boots, ev.Target, ev.Commit
 	case "end":
 		d.st.LastEnd = &control.End{Reason: ev.Reason, T: ev.T, Status: ev.Status}
+		if d.rec != nil {
+			forgetOutputs(&d.st) // the next firmware reports changes from 0 only
+		}
 	case "phase":
 		d.st.Phase = ev.Phase
 	}
 	if ev.T > d.st.T {
 		d.st.T = ev.T
+	}
+}
+
+// forgetOutputs drops the outputs of a firmware that is gone.
+func forgetOutputs(st *control.Status) {
+	for ch := range st.Outputs {
+		if !slices.Contains(plant.DebugChannels, ch) {
+			delete(st.Outputs, ch)
+		}
 	}
 }
 
@@ -339,6 +397,25 @@ func (d *Driver) publishTime(lag int64) {
 	d.st.T = d.now
 	d.st.LagUs = lag
 	d.st.SkippedUs = d.skipped
+	if d.rec != nil {
+		d.rec.reach(d.now, &d.st)
+	}
+}
+
+// update changes the status (and the recorder, when there is one) under the lock.
+func (d *Driver) update(fn func(st *control.Status, rec *recorder)) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	fn(&d.st, d.rec)
+}
+
+// mark adds a mark for the scope.
+func (d *Driver) mark(kind, text string) {
+	d.update(func(_ *control.Status, rec *recorder) {
+		if rec != nil {
+			rec.mark(d.now, kind, text)
+		}
+	})
 }
 
 // ---------------------------------------------------------------- firmware
@@ -370,6 +447,9 @@ func (d *Driver) boot() error {
 	}
 	if d.plant != nil {
 		d.emit(events.Event{T: d.now, K: "in", Ch: plant.ChAmbient, V: d.inputs[plant.ChAmbient]})
+		if o, ok := d.inputs[plant.ChSensorOffset]; ok {
+			d.emit(events.Event{T: d.now, K: "in", Ch: plant.ChSensorOffset, V: o})
+		}
 		if d.boots > 0 {
 			d.plant.ResetOutputs(d.now) // a new firmware process starts from reset values
 		}
@@ -389,6 +469,11 @@ func (d *Driver) boot() error {
 // queued input). A reset reboots the firmware and continues from the reset's
 // sim time; any other end halts the instance and returns the halted error.
 func (d *Driver) grant(until int64) (int, error) {
+	if d.sess == nil { // no power: only time and heat go on
+		d.now = until
+		d.plantTick()
+		return 0, nil
+	}
 	outs, err := d.sess.RunUntil(until - d.offset)
 	for _, o := range outs {
 		d.emit(events.Event{T: d.offset + o.T, K: "out", Ch: o.Ch, V: float64(o.V), S: o.S})
@@ -434,13 +519,20 @@ func (d *Driver) plantTick() {
 	if d.plant == nil || d.now%plant.TickUs != 0 || d.now <= d.plantT {
 		return
 	}
+	d.plantStep()
+}
+
+// plantStep steps the plant to the current time and passes on what changed.
+func (d *Driver) plantStep() {
 	d.plantT = d.now
 	in, dbg := d.plant.Step(d.now)
 	for _, v := range dbg {
 		d.emit(events.Event{T: d.now, K: "out", Ch: v.Ch, V: v.V})
 	}
 	for _, v := range in {
-		d.sess.Set(v.Ch, v.V)
+		if d.sess != nil {
+			d.sess.Set(v.Ch, v.V)
+		}
 		d.inputs[v.Ch] = v.V
 		d.emit(events.Event{T: d.now, K: "in", Ch: v.Ch, V: v.V})
 	}
@@ -458,6 +550,7 @@ func (d *Driver) capTick(until int64) int64 {
 // presses fail.
 func (d *Driver) halt() {
 	d.halted = true
+	d.halfPressed = d.halfPressed || len(d.presses) > 0
 	d.queue = nil
 	err := errHalted(d.Status().LastEnd)
 	for _, p := range d.presses {
@@ -501,9 +594,12 @@ func (d *Driver) applyDue() {
 	for len(d.queue) > 0 && d.queue[0].t <= d.now {
 		q := d.queue[0]
 		d.queue = d.queue[1:]
-		if q.ch == plant.ChAmbient {
+		switch {
+		case q.ch == plant.ChAmbient:
 			d.plant.SetAmbient(d.now, q.v)
-		} else {
+		case q.ch == plant.ChSensorOffset:
+			d.plant.SetSensorOffset(q.v)
+		case d.sess != nil:
 			d.sess.Set(q.ch, q.v)
 		}
 		d.inputs[q.ch] = q.v
@@ -535,10 +631,18 @@ func (d *Driver) enqueue(q queued) {
 
 // advanceTo grants time up to target, never across a queued input, and
 // applies the inputs due at target. It returns the number of output
-// changes, or the halted error.
-func (d *Driver) advanceTo(target int64) (int, error) {
+// changes, or the halted error. Between two grants it gives up when ctx (the
+// request) or the instance ends: nobody waits for the rest then.
+func (d *Driver) advanceTo(ctx context.Context, target int64) (int, error) {
 	n := 0
 	for {
+		if d.runCtx.Err() != nil {
+			return n, errStopping()
+		}
+		if err := ctx.Err(); err != nil {
+			d.publishTime(0)
+			return n, err
+		}
 		if d.halted {
 			return n, errHalted(d.Status().LastEnd)
 		}
@@ -562,18 +666,21 @@ func (d *Driver) advanceTo(target int64) (int, error) {
 // tick is one real-time pacing step: grant up to the wall-clock target,
 // at most one tick of wall time long, and yield to waiting requests.
 func (d *Driver) tick() {
-	if d.halted {
+	if d.halted || d.paused {
 		return
 	}
 	clk := d.cfg.Clock
 	start := clk.Now()
-	target := d.simStart + int64(d.cfg.Speed*float64((start-d.wallStart).Microseconds()))
+	target := d.target(start)
 	if lag := target - d.now; lag > MaxLag.Microseconds() {
 		excess := lag - MaxLag.Microseconds()
 		d.simStart -= excess
 		d.skipped += excess
 		target -= excess
-		d.cfg.Log.Warn("real time lags; target moved", "skipped_us", excess)
+		if d.lagLogged == 0 || start-d.lagLogged >= lagLogEvery {
+			d.lagLogged = start
+			d.cfg.Log.Warn("the backend is slower than the speed asked for; sim time runs at its pace", "behind_us", d.skipped)
+		}
 	}
 	for d.now < target && len(d.reqs) == 0 && clk.Now()-start < Tick {
 		d.applyDue()
@@ -587,6 +694,16 @@ func (d *Driver) tick() {
 	}
 	d.applyDue()
 	d.publishTime(max(0, target-d.now))
+	d.update(func(_ *control.Status, rec *recorder) {
+		if rec != nil {
+			rec.pace(start, d.now)
+		}
+	})
+}
+
+// target is the sim time that belongs to the wall time.
+func (d *Driver) target(wall time.Duration) int64 {
+	return d.simStart + int64(d.speed*float64((wall-d.wallStart).Microseconds()))
 }
 
 // ---------------------------------------------------------------- requests
@@ -610,6 +727,9 @@ func (d *Driver) Set(ctx context.Context, r control.SetRequest) (control.SetResu
 			return
 		}
 		for _, v := range r.Values {
+			if v.Ch == "button" && v.V == 0 {
+				d.holder = 0
+			}
 			d.enqueue(queued{t: d.now, ch: v.Ch, v: v.V})
 		}
 		d.applyDue()
@@ -622,16 +742,16 @@ func (d *Driver) Set(ctx context.Context, r control.SetRequest) (control.SetResu
 	return res, rerr
 }
 
-// checkMode refuses vbat and temp while the plant drives them, and ambient
-// without a plant (wrong_mode), before any value is applied.
+// checkMode refuses vbat and temp while the plant drives them, and ambient and
+// sensor_offset without a plant (wrong_mode), before any value is applied.
 func (d *Driver) checkMode(values []control.Value) error {
 	for _, v := range values {
 		switch {
 		case d.plant != nil && (v.Ch == plant.ChVBat || v.Ch == plant.ChTemp):
 			return apperr.Failed("wrong_mode", fmt.Sprintf("%s is driven by the plant; set ambient instead, or start the instance with --plant none", v.Ch),
 				map[string]any{"ch": v.Ch})
-		case d.plant == nil && v.Ch == plant.ChAmbient:
-			return apperr.Failed("wrong_mode", "ambient needs the plant; this instance runs without one (--plant none or a target without a light model)",
+		case d.plant == nil && (v.Ch == plant.ChAmbient || v.Ch == plant.ChSensorOffset):
+			return apperr.Failed("wrong_mode", v.Ch+" needs the plant; this instance runs without one (--plant none or a target without a light model)",
 				map[string]any{"ch": v.Ch})
 		}
 	}
@@ -643,14 +763,14 @@ func (d *Driver) Step(ctx context.Context, r control.StepRequest) (control.StepR
 	var res control.StepResult
 	var rerr error
 	err := d.call(ctx, func() {
-		if !d.cfg.Manual {
-			rerr = apperr.Failed("wrong_mode", "step works in manual mode only; this instance runs in real time (up --manual)", nil)
+		if !d.cfg.Manual && !d.paused {
+			rerr = apperr.Failed("wrong_mode", "step works in manual mode (up --manual) or while paused (asil pause); this instance runs in real time", nil)
 			return
 		}
 		if rerr = d.refuse(); rerr != nil {
 			return
 		}
-		n, err := d.advanceTo(d.now + r.Us)
+		n, err := d.advanceTo(ctx, d.now+r.Us)
 		res, rerr = control.StepResult{T: d.now, OutChanges: n}, err
 	})
 	if err != nil {
@@ -673,7 +793,11 @@ func (d *Driver) Press(ctx context.Context, r control.PressRequest) (control.Pre
 		if rerr = d.refuse(); rerr != nil {
 			return
 		}
-		if len(d.presses) > 0 || d.inputs["button"] == 1 {
+		if d.paused {
+			rerr = apperr.Failed("paused", "time stands still, so a press would not end; resume first", nil)
+			return
+		}
+		if d.pressed() {
 			rerr = apperr.Failed("button_busy", "the button is pressed or a press is in progress", nil)
 			return
 		}
@@ -690,7 +814,7 @@ func (d *Driver) Press(ctx context.Context, r control.PressRequest) (control.Pre
 		}
 		d.presses = append(d.presses, p)
 		if d.cfg.Manual {
-			_, _ = d.advanceTo(p.res.LastT) // a halt fails p
+			_, _ = d.advanceTo(ctx, p.res.LastT) // a halt fails p
 		} else {
 			d.applyDue()
 		}
@@ -704,6 +828,8 @@ func (d *Driver) Press(ctx context.Context, r control.PressRequest) (control.Pre
 	select {
 	case err := <-p.done:
 		return p.res, err
+	case <-ctx.Done(): // the rest of the press goes on without its caller
+		return control.PressResult{}, ctx.Err()
 	case <-d.done:
 		return control.PressResult{}, errStopping()
 	}

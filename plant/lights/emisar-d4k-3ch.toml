@@ -2,9 +2,11 @@
 # 4 LEDs, three linear channels (LEDs 1 and 2, LED 3, LED 4).
 # Schema: plant/README.md.
 schema = 1
+name = "Emisar D4K (3 channels)"
 target = "hank/emisar-d4k-3ch"
 driver = "linear-pwm"
 source = "hw/hank/emisar-d4k-3ch/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); currents: estimate after budgetlightforum.com/t/220557"
+lumens_basis = "maker's value for the D3AA with the same LED; current and LED type are assumptions"
 
 # The duty is the delta-sigma level, 15 bits (DSM_TOP = 255 << 7). Enable
 # pins: hwdef.h. Full current: estimate, about 2 A per LED (forum post on the
@@ -38,6 +40,8 @@ enable = { ch = "reg.porta", bit = 0, level = 1 }
 [led]
 model = "nichia-519a"
 series = 1
+# main2 feeds two, led3 and led4 one each.
+count = 4
 
 # Estimates, no source: a compact aluminium light, assumed at about 100 g
 # without the cell and 0.9 J/(g K), split into head and driver side as in the
@@ -59,3 +63,14 @@ form_factors = ["21700", "18650"]
 r = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 5 }
 g = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 4 }
 b = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 3 }
+
+# AUX1_LED in hwdef.h.
+[aux1]
+place = "button"
+pin = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 2 }
+
+# Sourced (ui/anduril/load-save-config-fsm.h): simple_ui_active is byte 11 of the settings, which begin after the
+# marker at 0. Blank: SIMPLE_UI_ACTIVE, 1 in ui/anduril/ramp-mode.h and not changed for this light.
+[simple_ui]
+eeprom = 12
+default = true

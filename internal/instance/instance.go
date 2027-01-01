@@ -138,6 +138,8 @@ type Identity struct {
 	Schema  int    `json:"schema"`
 	Target  string `json:"target"`
 	Created string `json:"created"`
+	// WebPort is the port of the page, once the instance has had one.
+	WebPort int `json:"web_port,omitempty"`
 }
 
 // ReadIdentity loads identity.json. exists is false when the file is absent
@@ -159,13 +161,70 @@ func ReadIdentity(p Paths) (id Identity, exists bool, err error) {
 	return id, true, nil
 }
 
-// WriteIdentity writes identity.json for target, stamped now.
+// WriteIdentity writes identity.json for target, stamped now. A web port the instance
+// already has stays.
 func WriteIdentity(p Paths, target string) (Identity, error) {
-	id := Identity{Schema: 1, Target: target, Created: clock.WallStamp()}
-	if err := writeJSON(p.IdentityJSON(), id, 0o700); err != nil {
-		return Identity{}, apperr.Infra("identity_failed", "cannot write identity.json", map[string]any{"path": p.IdentityJSON(), "error": err.Error()})
+	id := Identity{Schema: 1, Target: target, Created: clock.WallStamp(), WebPort: storedWebPort(p.IdentityJSON())}
+	if err := saveIdentity(p, id); err != nil {
+		return Identity{}, err
 	}
 	return id, nil
+}
+
+// EEPROMFor is the EEPROM file of target. The target of identity.json has eeprom.bin; each other
+// light that the instance was switched to (asil light) has a file of its own next to it.
+func EEPROMFor(p Paths, target string) (string, error) {
+	id, exists, err := ReadIdentity(p)
+	if err != nil {
+		return "", err
+	}
+	if !exists || id.Target == target {
+		return p.EEPROM(), nil
+	}
+	return sideEEPROM(p, target), nil
+}
+
+func sideEEPROM(p Paths, target string) string {
+	return filepath.Join(p.StateDir, "eeprom-"+strings.ReplaceAll(target, "/", "_")+".bin")
+}
+
+// FreshEEPROM makes the next start of target begin with a blank EEPROM, and keeps those of all other
+// lights. With rebind the instance belongs to target from then on, and the light it belonged to keeps
+// its EEPROM in a file of its own. An identity.json that is missing or unusable is written anew.
+func FreshEEPROM(p Paths, target string, rebind bool) error {
+	fail := func(err error, path string) error {
+		return apperr.Infra("identity_failed", "cannot erase the EEPROM", map[string]any{"path": path, "error": err.Error()})
+	}
+	erase := func(path string) error {
+		if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fail(err, path)
+		}
+		return nil
+	}
+	id, exists, err := ReadIdentity(p)
+	known := exists && err == nil
+	if err := erase(sideEEPROM(p, target)); err != nil {
+		return err
+	}
+	if known && id.Target != target {
+		if !rebind {
+			return nil
+		}
+		if err := os.Rename(p.EEPROM(), sideEEPROM(p, id.Target)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fail(err, p.EEPROM())
+		}
+	} else if err := erase(p.EEPROM()); err != nil {
+		return err
+	}
+	_, err = WriteIdentity(p, target)
+	return err
+}
+
+func saveIdentity(p Paths, id Identity) error {
+	if err := writeJSON(p.IdentityJSON(), id, 0o700); err != nil {
+		return apperr.Infra("identity_failed", "cannot write identity.json", map[string]any{"path": p.IdentityJSON(), "error": err.Error()})
+	}
+	return nil
 }
 
 // writeJSON writes v to path through a temp file and rename, mode 0600, and
@@ -218,6 +277,8 @@ type RunFile struct {
 	Speed    float64 `json:"speed"`
 	// Plant is the resolved plant; nil without one.
 	Plant *plant.Summary `json:"plant,omitempty"`
+	// Web is where the page is; nil without --web.
+	Web *WebInfo `json:"web,omitempty"`
 }
 
 // WriteRunFile writes run.json atomically (tmp + rename, 0600).
@@ -339,6 +400,8 @@ type Spec struct {
 	// Manual selects manual time; otherwise real time at Speed.
 	Manual bool    `json:"manual"`
 	Speed  float64 `json:"speed"`
+	// Paused starts with the time standing still: the light was changed during a pause.
+	Paused bool `json:"paused,omitempty"`
 	// VBat and Temp are the boot inputs.
 	VBat float64 `json:"vbat"`
 	Temp float64 `json:"temp"`
@@ -348,9 +411,15 @@ type Spec struct {
 	EEPROM string `json:"eeprom"`
 	// Args are extra firmware arguments (tests).
 	Args []string `json:"args,omitempty"`
+	// SimpleUI locates the firmware's UI setting in the EEPROM; nil when it is not known (--fw).
+	SimpleUI *plant.SimpleUI `json:"simple_ui,omitempty"`
 	// Plant is the resolved plant (models and start state); nil runs
 	// without one, with VBat and Temp fixed.
 	Plant *plant.Config `json:"plant,omitempty"`
+	// Repo is the checkout whose models and recordings the instance may load while it runs.
+	Repo string `json:"repo,omitempty"`
+	// Web, when set, serves the page.
+	Web *WebSpec `json:"web,omitempty"`
 }
 
 // WriteSpec writes spec.json into the run dir.

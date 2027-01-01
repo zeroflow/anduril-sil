@@ -8,11 +8,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
+	"net/http"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/alecthomas/kong"
+
+	"github.com/zeroflow/anduril-sil/internal/control"
 	"github.com/zeroflow/anduril-sil/internal/fwtest"
 )
 
@@ -148,6 +153,19 @@ func TestContract(t *testing.T) {
 		{"battery_incompatible", []string{"up", "a", "--battery", "samsung-50s"}},
 		{"no_light_model", []string{"up", "a", "--target", "fake", "--plant", "on"}},
 		{"value_out_of_range", []string{"set", "ambient=70"}},
+		{"value_out_of_range", []string{"cell", "--soc", "1.5"}},
+		{"invalid_argument", []string{"tailcap", "ajar"}},
+		{"invalid_argument", []string{"speed", "0"}},
+		{"invalid_argument", []string{"history", "--window", "2h"}},
+		{"invalid_argument", []string{"history", "--window", "60"}},
+		{"invalid_argument", []string{"history", "--points", "1"}},
+		{"invalid_argument", []string{"recording"}},
+		{"invalid_argument", []string{"up", "a", "--web-port", "9000"}},
+		{"invalid_argument", []string{"up", "a", "--listen", "0.0.0.0"}},
+		{"invalid_argument", []string{"up", "a", "--web", "--listen", "here"}},
+		{"invalid_argument", []string{"up", "a", "--web", "--allow-host", "a_b"}},
+		{"invalid_argument", []string{"up", "a", "--web", "--ui-dir", "/nonexistent"}},
+		{"invalid_argument", []string{"up", "a", "--web", "--web-port", "80", "--target", "fake", "--fw", fwtest.FakeFW(t)}},
 	} {
 		v := one(t, 1, c.args...)
 		if errCode(v) != c.code {
@@ -322,7 +340,7 @@ func ndjson(t *testing.T, s string) []map[string]any {
 
 // asil check: --out is required (nothing is built), a target without a
 // manifest is no_suite, --only must name a scenario or replay, and help
-// lists the eleven commands.
+// lists the commands.
 func TestCheckFlags(t *testing.T) {
 	isolate(t)
 	if v := one(t, 1, "check"); errCode(v) != "invalid_argument" {
@@ -337,7 +355,8 @@ func TestCheckFlags(t *testing.T) {
 		}
 	}
 	_, errs, code := run(t, "--help")
-	for _, c := range []string{"up", "down", "status", "list", "set", "press", "step", "watch", "run", "check", "compare"} {
+	for _, c := range []string{"up", "down", "status", "list", "set", "press", "step", "watch", "run", "check", "compare",
+		"tailcap", "cell", "pause", "resume", "speed", "live", "history", "catalog", "recording"} {
 		if code != 0 || !strings.Contains(errs, "\n  "+c) {
 			t.Errorf("help does not list %s:\n%s", c, errs)
 		}
@@ -350,5 +369,117 @@ func TestCheckFlags(t *testing.T) {
 		if code != 0 || !strings.Contains(errs, f) {
 			t.Errorf("check --help lacks %s:\n%s", f, errs)
 		}
+	}
+}
+
+// Every operation has its command: the CLI column of its row parses and names it.
+func TestEveryOperationHasACommand(t *testing.T) {
+	for _, op := range control.Operations {
+		var c CLI
+		parser, err := kong.New(&c, kong.Name("asil"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, err := parser.Parse(strings.Fields(op.CLI))
+		if err != nil {
+			t.Errorf("%s: asil %s: %v", op.Name, op.CLI, err)
+			continue
+		}
+		if got := strings.Fields(ctx.Command())[0]; got != op.Name {
+			t.Errorf("operation %s has the command %s", op.Name, got)
+		}
+	}
+}
+
+// The page's commands against an instance with --web and without a plant.
+func TestPageCommands(t *testing.T) {
+	isolate(t)
+	fw := fwtest.FakeFW(t)
+	up := one(t, 0, "--quiet", "up", "a", "--target", "fake", "--fw", fw, "--web")
+	t.Cleanup(func() { run(t, "down", "a") })
+	web, _ := up["web"].(map[string]any)
+	url, _ := web["url"].(string)
+	if !strings.HasPrefix(url, "http://127.0.0.1:") || web["listen"] != "127.0.0.1" {
+		t.Fatalf("up: %v", up)
+	}
+	st := one(t, 0, "status")
+	if w, _ := st["web"].(map[string]any); w["url"] != url {
+		t.Errorf("status: %v", st["web"])
+	}
+	res, err := http.Get(url)
+	if err != nil {
+		t.Fatal(err)
+	}
+	page, _ := io.ReadAll(res.Body)
+	_ = res.Body.Close()
+	if res.StatusCode != 200 || !strings.Contains(string(page), "<html") {
+		t.Errorf("page: %d %s", res.StatusCode, page)
+	}
+
+	if v := one(t, 0, "pause"); v["paused"] != true {
+		t.Errorf("pause: %v", v)
+	}
+	if v := one(t, 1, "press", "1C"); errCode(v) != "paused" {
+		t.Errorf("press while paused: %v", v)
+	}
+	one(t, 0, "step", "100ms")
+	if v := one(t, 0, "speed", "5"); v["speed"] != float64(5) || v["paused"] != true {
+		t.Errorf("speed: %v", v)
+	}
+	if v := one(t, 0, "resume"); v["paused"] != false {
+		t.Errorf("resume: %v", v)
+	}
+	one(t, 0, "press", "2C")
+	live := one(t, 0, "live")
+	clicks, _ := live["clicks"].([]any)
+	if len(clicks) != 1 || clicks[0].(map[string]any)["seq"] != "2C" {
+		t.Errorf("clicks: %v", live["clicks"])
+	}
+	if live["cell"] != nil || live["aux"] != nil || live["tailcap"] != "closed" {
+		t.Errorf("live without a plant: %v", live)
+	}
+	hist := one(t, 0, "history", "--window", "10s", "--points", "50")
+	if rows, _ := hist["samples"].([]any); len(rows) == 0 || len(rows) > 50 {
+		t.Errorf("history: %d rows", len(rows))
+	}
+	if v := one(t, 0, "tailcap", "open"); v["tailcap"] != "open" {
+		t.Errorf("tailcap: %v", v)
+	}
+	if st := one(t, 0, "status"); st["phase"] != "off" || st["tailcap"] != "open" {
+		t.Errorf("status: %v", st)
+	}
+	one(t, 0, "tailcap", "closed")
+	if v := one(t, 1, "cell"); errCode(v) != "wrong_mode" {
+		t.Errorf("cell without a plant: %v", v)
+	}
+	cat := one(t, 0, "catalog")
+	if lights, _ := cat["lights"].([]any); len(lights) != 7 || cat["light"] != nil {
+		t.Errorf("catalog: %v", cat)
+	}
+	if v := one(t, 1, "recording", "d1v2-turbo-run3"); errCode(v) != "unknown_recording" {
+		t.Errorf("recording without a light: %v", v)
+	}
+	// the port belongs to the instance, whatever holds it
+	one(t, 0, "down", "a")
+	port := strings.Trim(strings.TrimPrefix(url, "http://127.0.0.1:"), "/")
+	ln, err := net.Listen("tcp", "127.0.0.1:"+port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v := one(t, 2, "up", "a", "--target", "fake", "--fw", fw, "--web"); errCode(v) != "port_in_use" {
+		t.Errorf("up on a taken port: %v", v)
+	}
+	_ = ln.Close()
+	up = one(t, 0, "up", "a", "--target", "fake", "--fw", fw, "--web", "--fresh-eeprom")
+	if w, _ := up["web"].(map[string]any); w["url"] != url {
+		t.Errorf("the port moved: %v", up)
+	}
+	one(t, 0, "down", "a")
+	up = one(t, 0, "up", "a", "--target", "fake", "--fw", fw)
+	if _, there := up["web"]; there {
+		t.Errorf("a page without --web: %v", up)
+	}
+	if v := one(t, 1, "live"); errCode(v) != "wrong_mode" {
+		t.Errorf("live without --web: %v", v)
 	}
 }

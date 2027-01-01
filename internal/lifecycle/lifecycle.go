@@ -6,7 +6,7 @@
 //
 // Copied in outline from esphome-sil internal/lifecycle at commit 5e52905
 // (up/down skeleton, self-exec, readiness poll, forced stop), without the
-// Docker build, fans, the web listener and seeds.
+// Docker build, fans and seeds.
 package lifecycle
 
 import (
@@ -31,8 +31,8 @@ const (
 	DefaultVBat       = 3.7
 	DefaultTemp       = 25
 	DefaultWallLimitS = 10
-	MinSpeed          = 0.01
-	MaxSpeed          = 1000.0
+	MinSpeed          = control.MinSpeed
+	MaxSpeed          = control.MaxSpeed
 )
 
 // Readiness and stop budgets (design D2).
@@ -68,13 +68,21 @@ type UpOptions struct {
 	VBat *float64
 	Temp *float64
 	// Battery, SOC and Ambient choose the plant's cell and start state.
-	Battery     string
-	SOC         *float64
-	Ambient     *float64
-	FreshEEPROM bool
-	WallLimitS  int
+	Battery string
+	SOC     *float64
+	Ambient *float64
+	// SensorOffset is the error of the light's temperature sensor (C); nil is an exact one.
+	SensorOffset *float64
+	FreshEEPROM  bool
+	WallLimitS   int
 	// Args are extra firmware arguments (tests).
 	Args []string
+	// Web serves the page (web.go); the others need it.
+	Web        bool
+	Listen     string
+	WebPort    int
+	AllowHosts []string
+	UIDir      string
 }
 
 // UpResult is what `asil up` prints.
@@ -89,6 +97,8 @@ type UpResult struct {
 	Speed   float64 `json:"speed"`
 	// Plant is the plant the instance runs with; null without one.
 	Plant *plant.Summary `json:"plant"`
+	// Web is where the page is; absent without --web.
+	Web *instance.WebInfo `json:"web,omitempty"`
 }
 
 // ServeCommand builds the supervisor process for an instance; tests replace
@@ -134,6 +144,9 @@ func (o *UpOptions) validate() error {
 			}
 		}
 	}
+	if err := o.checkWeb(); err != nil {
+		return err
+	}
 	return o.choice().CheckRanges()
 }
 
@@ -146,6 +159,8 @@ func (o *UpOptions) plantFlags() string {
 		return "soc"
 	case o.Ambient != nil:
 		return "ambient"
+	case o.SensorOffset != nil:
+		return "sensor-offset"
 	}
 	return ""
 }
@@ -163,7 +178,7 @@ func (o *UpOptions) fixedFlags() string {
 
 func (o *UpOptions) errFixed() error {
 	f := o.fixedFlags()
-	return apperr.Failed("invalid_argument", "--"+f+" is driven by the plant; use --battery, --soc and --ambient, or --plant none",
+	return apperr.Failed("invalid_argument", "--"+f+" is driven by the plant; use --battery, --soc, --ambient and --sensor-offset, or --plant none",
 		map[string]any{"flag": f})
 }
 
@@ -174,6 +189,9 @@ func (o *UpOptions) choice() plant.Choice {
 	}
 	if o.Ambient != nil {
 		ch.Ambient = *o.Ambient
+	}
+	if o.SensorOffset != nil {
+		ch.SensorOffset = *o.SensorOffset
 	}
 	return ch
 }
@@ -248,7 +266,15 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 		return UpResult{}, apperr.Failed("already_running", "instance "+p.Name+" is already running",
 			map[string]any{"instance": p.Name, "pid": rf.PID})
 	}
-	if err := bindEEPROM(p, o.Target, o.FreshEEPROM); err != nil {
+	if err := bindEEPROM(p, o.Target, o.FreshEEPROM, o.Web); err != nil {
+		return UpResult{}, err
+	}
+	eeprom, err := instance.EEPROMFor(p, o.Target)
+	if err != nil {
+		return UpResult{}, err
+	}
+	web, err := o.webSpec(p)
+	if err != nil {
 		return UpResult{}, err
 	}
 	if err := instance.ResetRunDir(p); err != nil {
@@ -260,7 +286,13 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 	}
 	vbat, temp := o.fixed()
 	spec := instance.Spec{Schema: 1, Instance: p.Name, Firmware: fw, Target: o.Target, Backend: backend, Manual: o.Manual, Speed: o.Speed,
-		VBat: vbat, Temp: temp, WallLimitS: o.WallLimitS, EEPROM: p.EEPROM(), Args: o.Args, Plant: pc}
+		VBat: vbat, Temp: temp, WallLimitS: o.WallLimitS, EEPROM: eeprom, Args: o.Args, Plant: pc, Web: web}
+	if o.FW == "" && pc != nil {
+		spec.SimpleUI = pc.Light.SimpleUI
+	}
+	if repo, err := RepoRoot(); err == nil {
+		spec.Repo = repo // without one there is no plant either
+	}
 	if err := instance.WriteSpec(p, spec); err != nil {
 		return UpResult{}, err
 	}
@@ -279,17 +311,21 @@ func Up(ctx context.Context, o UpOptions) (UpResult, error) {
 		sum := pc.Summary()
 		res.Plant = &sum
 	}
+	if web != nil {
+		res.Web = &web.WebInfo
+	}
 	return res, nil
 }
 
 // bindEEPROM checks identity.json against target (target_mismatch) and
-// starts an erased EEPROM on first use or with --fresh-eeprom.
-func bindEEPROM(p instance.Paths, target string, fresh bool) error {
+// starts an erased EEPROM on first use or with --fresh-eeprom, which leaves those of other lights
+// alone. With perTarget another target is no mistake: an instance with a page can be switched between lights and has one EEPROM for each.
+func bindEEPROM(p instance.Paths, target string, fresh, perTarget bool) error {
 	id, exists, err := instance.ReadIdentity(p)
 	if err != nil && !fresh {
 		return err
 	}
-	if exists && err == nil && id.Target == target && !fresh {
+	if exists && err == nil && (id.Target == target || perTarget) && !fresh {
 		return nil
 	}
 	if exists && err == nil && id.Target != target && !fresh {
@@ -297,11 +333,7 @@ func bindEEPROM(p instance.Paths, target string, fresh bool) error {
 			fmt.Sprintf("instance %s holds an EEPROM of %s; use --target %s, or --fresh-eeprom to start %s with an erased EEPROM", p.Name, id.Target, id.Target, target),
 			map[string]any{"instance": p.Name, "stored": id.Target, "target": target})
 	}
-	if err := os.Remove(p.EEPROM()); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return apperr.Infra("identity_failed", "cannot erase the EEPROM", map[string]any{"path": p.EEPROM(), "error": err.Error()})
-	}
-	_, err = instance.WriteIdentity(p, target)
-	return err
+	return instance.FreshEEPROM(p, target, !perTarget)
 }
 
 type serveProc struct {

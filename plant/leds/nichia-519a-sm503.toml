@@ -6,8 +6,9 @@ source = "koef3, budgetlightforum.com/t/223258, 2024-03-14: sm503 on a copper bo
 # Forward voltage read by eye, about 0.01 V. The source has it at 25 C board temperature.
 i_a = [0.0, 0.001, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 3.0]
 vf_v = [2.35, 2.45, 2.70, 2.78, 2.83, 2.87, 2.91, 2.945, 2.98, 3.005, 3.03, 3.055, 3.08, 3.10, 3.125, 3.165]
-# The source's flux times 0.85 for the optic (estimate): 616 lm at 2 A become 524. Its text
-# gives 5 % more than its chart (698 against 666 lm at 2.2 A), so only the shape is good.
+# The source's flux times 0.85 for the optic (estimate): 616 lm at 2 A become 524. The chart was
+# read 5 % low: it shows 646 lm at 2 A and 699 at 2.2 A, as the source's text says (698). Optic, glass and bezel
+# let out about 0.80, not 0.85, so the two errors cancel: 524 is 646 times 0.81.
 flux_lm = [0.0, 0.3, 69.0, 127.0, 188.0, 240.0, 294.0, 342.0, 394.0, 438.0, 485.0, 524.0, 566.0, 605.0, 645.0, 719.0]
 # Measured on one light before its first step-down: 0.07 to 0.11 % per C of the head, at 1.1
 # and 2 A. The source's luminance falls faster, about 13 % up to 85 C.

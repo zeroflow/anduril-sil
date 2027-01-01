@@ -190,7 +190,25 @@ func TestDriverPlantSetModes(t *testing.T) {
 		t.Errorf("10 min at 40 C ambient: driver %g, temp input %g", st.Plant.TDriver, st.Inputs["temp"])
 	}
 
+	// the sensor's error moves what the firmware is told, and nothing else
+	if _, ok := h.d.Status().Inputs["sensor_offset"]; ok {
+		t.Error("an exact sensor shows an offset")
+	}
+	warm := h.d.Status().Plant.TDriver
+	if _, err := h.d.Set(ctx, control.SetRequest{Values: []control.Value{{Ch: "sensor_offset", V: -8.1}}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.d.Step(ctx, control.StepRequest{Us: 10 * ms}); err != nil {
+		t.Fatal(err)
+	}
+	if st := h.d.Status(); st.Inputs["sensor_offset"] != -8.1 || st.Inputs["temp"] > st.Plant.TDriver-8 || st.Inputs["temp"] < st.Plant.TDriver-8.2 || st.Plant.TDriver < warm-0.1 {
+		t.Errorf("sensor_offset=-8.1: inputs %v, driver %g", st.Inputs, st.Plant.TDriver)
+	}
+
 	plain := start(t, DriverConfig{Instance: "b", Manual: true})
+	if _, err := plain.d.Set(ctx, control.SetRequest{Values: []control.Value{{Ch: "sensor_offset", V: 1}}}); code(err) != "wrong_mode" {
+		t.Errorf("set sensor_offset without plant = %v", err)
+	}
 	if _, err := plain.d.Set(ctx, control.SetRequest{Values: []control.Value{{Ch: "ambient", V: 30}}}); code(err) != "wrong_mode" {
 		t.Errorf("set ambient without plant = %v", err)
 	}

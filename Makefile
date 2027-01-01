@@ -12,7 +12,7 @@ E2E_GOLDEN = Goldens$$|Compare$$
 PART ?= 1/1
 E2E_REPORT ?= build/e2e-report.json
 
-.PHONY: asil fw fw-ubsan test-c test e2e e2e-golden e2e-rest check-avr
+.PHONY: asil fw fw-ubsan test-c test e2e e2e-golden e2e-rest uitest check-avr
 
 # the asil command line
 asil:
@@ -33,6 +33,12 @@ test-c:
 test:
 	go vet ./...
 	go test -count=1 $$(go list ./... | grep -v /e2e)
+
+# the web page in a headless Chrome. The tests skip themselves without a browser; here that is an error
+uitest:
+	@chrome="$${ASIL_CHROME:-$$(command -v google-chrome || command -v chromium || command -v chromium-browser)}"; \
+	"$$chrome" --version || { echo "make uitest: no Chrome; install google-chrome or set ASIL_CHROME" >&2; exit 1; }; \
+	ASIL_CHROME="$$chrome" go test -count=1 -tags uitest ./uitest
 
 # end-to-end scenarios against the real firmware
 # -timeout: on a slow CI runner the set takes longer than go test's default of 10 minutes

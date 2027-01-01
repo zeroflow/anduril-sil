@@ -1,9 +1,11 @@
 # Emisar D4S (Anduril model 0131): one 26650 cell, 4 LEDs in parallel, fed by
 # three 7135 regulators and, for the upper levels, by a FET. Schema: plant/README.md.
 schema = 1
+name = "Emisar D4S"
 target = "hank/emisar-d4s"
 driver = "linear-pwm"
 source = "hw/hank/emisar-d4s/anduril.h, hw/hank/emisar-d4/hwdef.h (fork commit in anduril.lock); three 7135 and a FET: budgetlightforum.com/t/52204"
+lumens_basis = "the LED is a stand-in; turbo 2500 to 4800 lm by LED and cell"
 
 # Both channels feed all four LEDs. The driver has no enable pins: a channel
 # is off while its pin (PB0, PB1) is no output. 350 mA is a 7135's nominal current.
@@ -46,3 +48,15 @@ k_driver_ambient_w_per_k = 0.18
 [battery]
 default = "samsung-50s"
 form_factors = ["26650", "21700", "18650"]
+
+# AUX1_LED in hwdef.h: the aux LEDs under the optic, one colour. The attiny85 has no pull-up
+# register; the output bit of an input is its pull-up.
+[aux1]
+place = "front"
+pin = { ch = "reg.ddrb", out = "reg.portb", pull = "reg.portb", bit = 4 }
+
+# Sourced (ui/anduril/load-save-config-fsm.h): simple_ui_active is byte 11 of the settings, which begin after the
+# marker at 0. Blank: SIMPLE_UI_ACTIVE, 1 in ui/anduril/ramp-mode.h and not changed for this light.
+[simple_ui]
+eeprom = 12
+default = true

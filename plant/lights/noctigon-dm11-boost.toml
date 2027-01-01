@@ -1,12 +1,14 @@
 # Boost driver with 4 LEDs in series (Anduril model 0273, hank/noctigon-dm11/boost), one
 # 18650 cell. The target runs in more than one host; this model is for a small one, 75 g
-# without the cell.
+# without the cell. Its body, heat stores and load are those of a D4v2, not of a DM11.
 # Schema: plant/README.md. Each value is marked: sourced, measured, fitted or estimate.
 # [thermal] is fitted to three recordings of one light, docs/hardware-checks/dm11b.md.
 schema = 1
+name = "Emisar D4v2 (boost)"
 target = "hank/noctigon-dm11/boost"
 driver = "dac-ranges"
 source = "pins and levels: hw/hank/noctigon-dm11/boost/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); LEDs and current: budgetlightforum.com/t/57210, posts 4717, 4874 and 5286; heat: fitted, docs/hardware-checks/dm11b.md; the rest is estimated, see the comments"
+lumens_basis = "LED bench test of koef3 (BLF), less the optic; turbo 1850 to 2250 lm is plausible"
 
 # The PWM is the DAC. Timer 1 makes a 15-bit PWM (8 bits, dithered to 15), which a filter
 # turns into the op-amp's input. pwm.main is the level that the interrupt dithers to, so it
@@ -65,9 +67,25 @@ k_head_body_w_per_k = 0.30
 default = "sony-vtc6"
 form_factors = ["18650"]
 
-# Sourced (hwdef.h): passive aux RGB LEDs, wired and driven as on the D4K. The
-# button LED (PA2) is not part of the model.
+# Sourced (hwdef.h): passive aux RGB LEDs, wired and driven as on the D4K.
 [aux]
 r = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 5 }
 g = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 4 }
 b = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 3 }
+
+# AUX1_LED in hwdef.h, "some variants".
+[aux1]
+place = "button"
+pin = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 2 }
+
+# Sourced (ui/anduril/load-save-config-fsm.h): simple_ui_active is byte 11 of the settings, which begin after the
+# marker at 0. Blank: SIMPLE_UI_ACTIVE, 1 in ui/anduril/ramp-mode.h and not changed for this light.
+[simple_ui]
+eeprom = 12
+default = true
+
+# Fitted to the recordings. It belongs to the one light they were taken from, not to the type, so the
+# simulation does not use it unless asked to (asil up --sensor-offset).
+[measured]
+sensor_offset = -6.5
+source = "docs/hardware-checks/dm11b.md"
