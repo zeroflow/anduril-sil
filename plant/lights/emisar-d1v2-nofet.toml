@@ -8,6 +8,12 @@ name = "Emisar D1 (linear)"
 target = "hank/emisar-d1v2/nofet"
 driver = "linear-pwm"
 source = "pins and duties: hw/hank/noctigon-kr4/hwdef.h, nofet/hwdef.c, nofet/anduril.h (fork commit in anduril.lock); LED: Luminus PDS-003134 and budgetlightforum.com/t/67043; current: budgetlightforum.com/t/57210 post 3957 and t/69864 post 10; current, resistance and heat: fitted to recordings of 2026-12-31; see the comments"
+# Estimate, for the reported lumens only: turbo 1900 lm instead of 1761. The LED model takes 8 % off its source, which puts
+# the LED below the minimum of its flux bin; koef3 (budgetlightforum.com/t/220791) confirms the published values.
+# Spread: 1700 to 2050 lm. Nearest light: 1971 lm, a DM11 with this LED (1lumen.com/review/noctigon-dm11).
+# No measurement of a D1 with this LED was found.
+output_factor = 1.08
+lumens_basis = "LED bench tests and reviews of similar lights; turbo 1700 to 2050 lm is plausible"
 
 # Sourced (hwdef.h): the PWM of timer 1 (PB3), filtered, is the reference of a linear regulator,
 # so the LED carries the mean current steadily. The period (ICR1) is 255 to 16383 by level.

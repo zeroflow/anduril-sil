@@ -192,6 +192,10 @@ func (p *Plant) integrate(t int64) {
 // rounded inputs and debug values that changed (all with force).
 func (p *Plant) values(force bool) (inputs, debug []Value) {
 	op := operate(p.cfg, &p.st, p.regs)
+	lumens := op.lumens
+	if f := p.cfg.Light.OutputFactor; f != nil {
+		lumens *= *f // after the heat has used op.lumens
+	}
 	pick := func(ch string, v float64) (Value, bool) {
 		r := Round(ch, v)
 		if old, ok := p.sent[ch]; ok && old == r && !force {
@@ -207,7 +211,7 @@ func (p *Plant) values(force bool) (inputs, debug []Value) {
 		inputs = append(inputs, v)
 	}
 	dbg := map[string]float64{
-		ChILedCmd: op.iCmd * 1000, ChILed: op.iLed * 1000, ChLumens: op.lumens, ChPVBat: op.vbat,
+		ChILedCmd: op.iCmd * 1000, ChILed: op.iLed * 1000, ChLumens: lumens, ChPVBat: op.vbat,
 		ChIBat: op.iBat * 1000, ChSOC: p.st.soc, ChTHead: p.st.tHead, ChTDriver: p.st.tDriver,
 	}
 	for _, ch := range DebugChannels {

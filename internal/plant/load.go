@@ -440,6 +440,9 @@ func validateLight(file string, m *Light) error {
 	if p := m.LED.Parallel; p != nil && *p < 1 {
 		c.fail("led.parallel", "must be at least 1, got %d", *p)
 	}
+	if f := m.OutputFactor; f != nil && !(*f >= 0.5 && *f <= 2) {
+		c.fail("output_factor", "must be 0.5 to 2, got %g", *f)
+	}
 	if s := m.Measured; s != nil {
 		c.str("measured.source", s.Source)
 		if !finite(s.SensorOffset) || math.Abs(s.SensorOffset) > MaxSensorOffset {

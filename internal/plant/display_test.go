@@ -3,6 +3,7 @@
 package plant
 
 import (
+	"math"
 	"reflect"
 	"strings"
 	"testing"
@@ -174,6 +175,108 @@ func TestSimpleUIActive(t *testing.T) {
 	} {
 		if got := ui.Active(c.eeprom); got != c.want {
 			t.Errorf("% x: %v", c.eeprom, got)
+		}
+	}
+}
+
+// Every light says what its lumens rest on, three correct them, and the 0273 is shown as the D4v2
+// that it is in.
+func TestLumensBasis(t *testing.T) {
+	lights, err := Library{Root: fwtest.RepoRoot(t)}.Lights()
+	if err != nil {
+		t.Fatal(err)
+	}
+	factors := map[string]float64{"emisar-d1v2-nofet": 1.08, "x4-stellar": 1.20, "emisar-d4v2": 0.92}
+	for _, l := range lights {
+		if l.LumensBasis == "" {
+			t.Errorf("%s: no lumens_basis", l.ID)
+		}
+		want, has := factors[l.ID]
+		if (l.OutputFactor != nil) != has || (has && *l.OutputFactor != want) {
+			t.Errorf("%s: output_factor %v, want %g", l.ID, l.OutputFactor, want)
+		}
+		if l.ID == "noctigon-dm11-boost" && l.Name != "Emisar D4v2 (boost)" {
+			t.Errorf("the 0273 is called %q", l.Name)
+		}
+	}
+}
+
+// The output factor scales the reported lumens and nothing else: every input of the firmware and
+// every other debug value is the same with and without it, through heating up and cooling down.
+func TestOutputFactor(t *testing.T) {
+	for target, level := range map[string]map[string]float64{
+		"hank/emisar-d1v2/nofet": {"reg.portb": 1, "reg.icr1": 255, "reg.ocr1a": 255},
+		"hank/emisar-d4v2":       {"reg.icr1": 255, "reg.ocr1a": 255, "reg.ocr1b": 255, "reg.ddrb": 1 << 3, "reg.ddra": 1 << 6},
+		x4Target:                 x4Regs(150, 255, "V25"),
+	} {
+		t.Run(target, func(t *testing.T) {
+			cfg, found, err := Library{Root: fwtest.RepoRoot(t)}.Resolve(target, Choice{SOC: 1, Ambient: 25, SensorOffset: -3})
+			if err != nil || !found {
+				t.Fatal(found, err)
+			}
+			if cfg.Light.OutputFactor == nil {
+				t.Fatal("no output factor")
+			}
+			f := *cfg.Light.OutputFactor
+			plain := *cfg
+			plain.Light.OutputFactor = nil
+			with, without := New(cfg), New(&plain)
+			lit := 0
+			compare := func(at int64, a, b []Value) {
+				t.Helper()
+				va, vb := map[string]float64{}, map[string]float64{}
+				for _, v := range a {
+					va[v.Ch] = v.V
+				}
+				for _, v := range b {
+					vb[v.Ch] = v.V
+				}
+				delete(va, ChLumens)
+				delete(vb, ChLumens)
+				if !reflect.DeepEqual(va, vb) {
+					t.Fatalf("at %d: %v with the factor, %v without", at, va, vb)
+				}
+			}
+			i1, d1 := with.Boot()
+			i2, d2 := without.Boot()
+			compare(0, i1, i2)
+			compare(0, d1, d2)
+			for at := int64(TickUs); at <= 120_000_000; at += TickUs {
+				for ch, v := range level {
+					switch at {
+					case TickUs:
+						with.Observe(at-1, ch, v)
+						without.Observe(at-1, ch, v)
+					case 90_000_000: // off
+						with.Observe(at-1, ch, 0)
+						without.Observe(at-1, ch, 0)
+					}
+				}
+				i1, d1 = with.Step(at)
+				i2, d2 = without.Step(at)
+				compare(at, i1, i2)
+				compare(at, d1, d2)
+				a, b := with.Debug()[ChLumens], without.Debug()[ChLumens]
+				if math.Abs(a-f*b) > 0.11 {
+					t.Fatalf("at %d: %g lm, want %g times %g", at, a, f, b)
+				}
+				if b > 0 {
+					lit++
+				}
+			}
+			if lit < 8000 || with.Debug()[ChTHead] < 30 {
+				t.Errorf("lit for %d ticks, head %g C: the light did not run", lit, with.Debug()[ChTHead])
+			}
+		})
+	}
+}
+
+func TestOutputFactorRange(t *testing.T) {
+	for v, ok := range map[string]bool{"0.5": true, "2": true, "0.4": false, "2.1": false, "nan": false} {
+		light := strings.Replace(testLight, "schema = 1\n", "schema = 1\noutput_factor = "+v+"\n", 1)
+		_, _, err := testRepo(t, map[string]string{"plant/lights/test-light.toml": light}).Light("test/light")
+		if ok != (err == nil) || (!ok && (code(err) != "invalid_model" || !strings.Contains(err.Error(), "output_factor"))) {
+			t.Errorf("output_factor = %s: %v", v, err)
 		}
 	}
 }

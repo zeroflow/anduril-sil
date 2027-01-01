@@ -185,6 +185,11 @@ type Light struct {
 	Aux1 *Aux1 `toml:"aux1" json:"aux1,omitempty"`
 	// Clamp, when present, is the pin that forces the LED output to zero.
 	Clamp *Clamp `toml:"clamp" json:"clamp,omitempty"`
+	// OutputFactor, when present, corrects the reported lumens of this light: optic, flux bin and
+	// the scale of the sources differ per light. Nothing else uses it, above all not the heat.
+	OutputFactor *float64 `toml:"output_factor" json:"output_factor,omitempty"`
+	// LumensBasis says in a few words what the absolute light rests on. For display only.
+	LumensBasis string `toml:"lumens_basis" json:"lumens_basis,omitempty"`
 	// Measured, when present, is what the recordings say about the one light they were taken from.
 	// The simulation does not use it: it is for people who want to compare with that light.
 	Measured *Measured `toml:"measured" json:"measured,omitempty"`

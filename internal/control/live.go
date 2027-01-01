@@ -360,7 +360,16 @@ type CatalogLight struct {
 	Aux1     *CatalogPlace    `json:"aux1"`
 	// FreshUI is the UI that the firmware starts with on a blank EEPROM.
 	FreshUI  *string          `json:"fresh_ui"`
+	Lumens   CatalogLumens    `json:"lumens"`
 	Measured *CatalogMeasured `json:"measured"`
+}
+
+// CatalogLumens says what the absolute light of the model rests on. The recordings know it in
+// percent only, so it is an estimate for every light; Basis is for people, nil when the light
+// model does not say.
+type CatalogLumens struct {
+	Estimate bool    `json:"estimate"`
+	Basis    *string `json:"basis"`
 }
 
 // CatalogMeasured is what the recordings say about the one light they were taken from.

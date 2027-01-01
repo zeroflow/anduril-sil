@@ -230,12 +230,16 @@ func (s *supervisor) Catalog(context.Context) (control.Catalog, error) {
 }
 
 func describe(l *plant.Light) *control.CatalogLight {
-	out := &control.CatalogLight{ID: l.ID, Name: l.Name, Target: l.Target, LED: control.CatalogLED{Model: l.LED.Model, Count: l.LEDCount()}}
+	out := &control.CatalogLight{ID: l.ID, Name: l.Name, Target: l.Target, Lumens: control.CatalogLumens{Estimate: true},
+		LED: control.CatalogLED{Model: l.LED.Model, Count: l.LEDCount()}}
 	for _, ch := range l.Channels {
 		out.Channels = append(out.Channels, control.CatalogChannel{Name: ch.Name, LEDs: ch.LEDs})
 	}
 	if len(out.Channels) == 0 {
 		out.Channels = []control.CatalogChannel{{Name: plant.MainChannel, LEDs: l.LEDCount()}}
+	}
+	if b := l.LumensBasis; b != "" {
+		out.Lumens.Basis = &b
 	}
 	if l.SimpleUI != nil {
 		out.FreshUI = control.UIName(l.SimpleUI.Default)

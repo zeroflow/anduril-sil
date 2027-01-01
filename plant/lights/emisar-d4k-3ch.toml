@@ -6,6 +6,7 @@ name = "Emisar D4K (3 channels)"
 target = "hank/emisar-d4k-3ch"
 driver = "linear-pwm"
 source = "hw/hank/emisar-d4k-3ch/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); currents: estimate after budgetlightforum.com/t/220557"
+lumens_basis = "maker's value for the D3AA with the same LED; current and LED type are assumptions"
 
 # The duty is the delta-sigma level, 15 bits (DSM_TOP = 255 << 7). Enable
 # pins: hwdef.h. Full current: estimate, about 2 A per LED (forum post on the

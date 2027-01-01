@@ -5,6 +5,7 @@ name = "Emisar D4S"
 target = "hank/emisar-d4s"
 driver = "linear-pwm"
 source = "hw/hank/emisar-d4s/anduril.h, hw/hank/emisar-d4/hwdef.h (fork commit in anduril.lock); three 7135 and a FET: budgetlightforum.com/t/52204"
+lumens_basis = "the LED is a stand-in; turbo 2500 to 4800 lm by LED and cell"
 
 # Both channels feed all four LEDs. The driver has no enable pins: a channel
 # is off while its pin (PB0, PB1) is no output. 350 mA is a 7135's nominal current.

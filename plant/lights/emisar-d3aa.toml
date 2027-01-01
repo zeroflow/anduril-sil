@@ -5,6 +5,7 @@ name = "Emisar D3AA"
 target = "hank/emisar-d3aa"
 driver = "dac-ranges"
 source = "hw/hank/emisar-d3aa/anduril.h, hwdef.h, hwdef.c (fork commit in anduril.lock); thefreeman, Emisar D3AA driver technical information, budgetlightforum.com/t/223513; MP3432 datasheet Rev 1.0 2019-03-05; reviews: 1lumen.com/review/emisar-d3aa, zeroair.org 2025-02-21 and 2025-03-14"
+lumens_basis = "maker's value, confirmed by a review; turbo 1380 to 1600 lm is plausible"
 
 # DAC0.DATA holds a 10-bit value left-aligned by 6 bits; VREF.DAC0REF
 # selects 1.024 V (V10 = 0x00) or 2.5 V (V25 = 0x03), REFSEL is bits 0..2

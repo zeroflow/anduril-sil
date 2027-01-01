@@ -11,8 +11,8 @@ D3AA (`hank/emisar-d3aa`, avr32dd20), the FireflyLite X4 Stellar
 3-channel driver (`hank/emisar-d4k-3ch`, attiny1634, model 0151), the Emisar
 D4S (`hank/emisar-d4s`, attiny85, model 0131), the Emisar D4v2 with the
 FET+1 driver (`hank/emisar-d4v2`, attiny1634, model 0113; not its other drivers),
-the boost driver "0273" (`hank/noctigon-dm11/boost`, attiny1634, model 0273), which
-is in more than one light, and the Emisar D1 with the linear driver
+the same light with the boost driver "0273" (`hank/noctigon-dm11/boost`, attiny1634, model 0273; other
+lights have this driver too and need another model), and the Emisar D1 with the linear driver
 (`hank/emisar-d1v2/nofet`, attiny1634, model 0125; not its other drivers).
 The D4K, the D4S, the D4v2, the 0273 and the D1 have no host build: their real AVR image runs in the emulator yasimavr, or in a
 second one, simavr (`--backend simavr`). The D3AA
@@ -711,7 +711,7 @@ an hour at rest. Calibrate its sensor only after all runs.
 lists bench predictions to compare with a real X4 Stellar, and
 [`docs/hardware-checks/d4v2.md`](docs/hardware-checks/d4v2.md) those for a real D4v2,
 with how to identify and back up the light first, the measurements of one light, and what they verify.
-[`docs/hardware-checks/dm11b.md`](docs/hardware-checks/dm11b.md) has the same for a light with
+[`docs/hardware-checks/dm11b.md`](docs/hardware-checks/dm11b.md) has the same for a D4v2 with
 the boost driver 0273: the prediction before the measurements, why it missed, the fit, and a
 prediction for one more run.
 [`docs/hardware-checks/d1v2.md`](docs/hardware-checks/d1v2.md) has the measurements to make on a D1

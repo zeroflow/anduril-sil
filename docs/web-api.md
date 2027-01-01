@@ -222,7 +222,7 @@ What there is to choose from. It does not change while the instance runs, except
     "channels": [{"name": "linear", "leds": 1}],
     "aux": {"place": "button"}, "aux1": {"place": "button"},
     "fresh_ui": "simple",
-    "lumens": {"estimate": true, "basis": "LED bench test of djozz (BLF), less 8 % for its sphere and 15 % for the optic"},
+    "lumens": {"estimate": true, "basis": "LED bench tests and reviews of similar lights; turbo 1700 to 2050 lm is plausible"},
     "measured": {"sensor_offset_c": -8.1, "source": "docs/hardware-checks/d1v2.md"}
   },
   "cells": [
@@ -250,7 +250,7 @@ What there is to choose from. It does not change while the instance runs, except
   for every light of the bench. null: not known.
 - `lumens`: what the absolute light rests on. `estimate` is true for every light: the recordings know the light in
   percent only. So never show a value in lm as measured: label it, for example "EST" beside the unit, and show
-  `basis` as its explanation (a short text, or null). Percent of a start value does not depend on it.
+  `basis` as its explanation (a short text with the plausible range where one is known, or null). Percent of a start value does not depend on it.
 - `measured` is null, or what the recordings say about the one real light they were taken from, with the document
   that says so. `sensor_offset_c`: its temperature sensor reads that much wrong. Offer "ideal" (0) and "as the
   measured light"; to compare with a recording, take the latter, or the firmware steps down at another moment.
