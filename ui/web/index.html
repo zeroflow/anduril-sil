@@ -28,6 +28,7 @@
   <section id="light-panel" aria-label="Cross-section of the light">
     <svg id="section" role="img" aria-label="Cross-section of the light with the values at its parts"></svg>
   </section>
+  <div id="notice" role="status" hidden><span id="notice-text"></span><button id="notice-ok" type="button">OK</button></div>
   <section id="scope-panel" aria-label="Scope">
     <div class="bar">
       <span class="group"><span class="label">Display</span><span class="keys"><button id="disp-run" type="button">RUN</button><button id="disp-stop" type="button">STOP</button></span></span>
@@ -78,5 +79,10 @@
     </div>
   </section>
 </footer>
+<dialog id="switch" aria-labelledby="switch-title">
+  <h2 id="switch-title"></h2>
+  <p id="switch-text"></p>
+  <div class="answers"><button id="switch-no" type="button" autofocus>CANCEL</button><button id="switch-yes" type="button">CHANGE LIGHT</button></div>
+</dialog>
 </body>
 </html>

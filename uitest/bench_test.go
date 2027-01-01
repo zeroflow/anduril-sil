@@ -42,13 +42,17 @@ type bench struct {
 	mute    bool
 	busy    bool
 	nulls   bool
+
+	target   string
+	switchTo map[string]any // switching
+	switchEr map[string]any // switch_error
 }
 
 var columns = []string{"t", "lumens", "head_c", "driver_c", "cell_v", "cell_a", "led_a", "level", "button"}
 
 func startBench(t *testing.T) *bench {
 	t.Helper()
-	b := &bench{t: t, session: "s1", now: 4_000_000, closed: true, cell: "sony-vtc6", soc: 0.9, peak: 1600, conns: map[*websocket.Conn]bool{}}
+	b := &bench{t: t, session: "s1", now: 4_000_000, closed: true, target: "hank/emisar-d1v2/nofet", cell: "sony-vtc6", soc: 0.9, peak: 1600, conns: map[*websocket.Conn]bool{}}
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(ui.FS()))
 	mux.HandleFunc("GET /ws", b.stream)
@@ -90,7 +94,7 @@ func (b *bench) row(t int64) []any {
 func (b *bench) state() map[string]any {
 	r := b.row(b.now)
 	st := map[string]any{
-		"session": b.session, "instance": "t", "target": "hank/emisar-d1v2/nofet", "backend": "host", "commit": "",
+		"session": b.session, "instance": "t", "target": b.target, "switching": b.switchTo, "switch_error": b.switchEr, "backend": "host", "commit": "",
 		"t": b.now, "phase": "ready", "mode": "realtime", "paused": false, "speed": 1, "rate": 1.0, "lag_us": 0, "skipped_us": 0,
 		"boots": 1, "last_end": nil, "tailcap": "closed",
 		"button":   map[string]any{"down": b.down, "since_t": 0},
@@ -193,6 +197,19 @@ func (b *bench) drop(refuse bool) {
 	}
 }
 
+// goOn ends the present light as the bench does for a change: a stopped with restart, then nobody answers.
+func (b *bench) goOn(target string) {
+	b.mu.Lock()
+	b.refuse = true
+	msg, _ := json.Marshal(map[string]any{"k": "stopped", "restart": target})
+	for c := range b.conns {
+		_ = c.Write(context.Background(), websocket.MessageText, msg)
+	}
+	b.mu.Unlock()
+	time.Sleep(50 * time.Millisecond)
+	b.drop(true)
+}
+
 func (b *bench) set(f func()) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -220,8 +237,12 @@ func answer(w http.ResponseWriter, status int, v any) {
 func (b *bench) catalog(w http.ResponseWriter, _ *http.Request) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	id, name := "emisar-d1v2-nofet", "Emisar D1 (linear)"
+	if b.target == "hank/emisar-d4v2" {
+		id, name = "emisar-d4v2", "Emisar D4v2 (FET+1)"
+	}
 	answer(w, 200, map[string]any{
-		"light": map[string]any{"id": "emisar-d1v2-nofet", "name": "Emisar D1 (linear)", "target": "hank/emisar-d1v2/nofet",
+		"light": map[string]any{"id": id, "name": name, "target": b.target,
 			"led": map[string]any{"model": "luminus-sft40-6500k", "count": 1}, "channels": []any{}, "aux": map[string]any{"place": "button"}, "aux1": nil},
 		"cells": []any{map[string]any{"id": "sony-vtc6", "form_factor": "18650", "capacity_ah": 3.0, "full_v": 4.2, "default": true}, map[string]any{"id": "other-18650", "form_factor": "18650", "capacity_ah": 2.0, "full_v": 4.2, "default": false}},
 		"lights": []any{map[string]any{"id": "emisar-d1v2-nofet", "name": "Emisar D1 (linear)", "target": "hank/emisar-d1v2/nofet", "running": []any{map[string]any{"instance": "t", "url": b.url()}}, "command": ""},
@@ -255,12 +276,15 @@ func (b *bench) post(w http.ResponseWriter, r *http.Request) {
 	op := r.PathValue("op")
 	b.posts = append(b.posts, op+" "+string(raw))
 	var body struct {
+		Target  string   `json:"target"`
 		Battery string   `json:"battery"`
 		Soc     *float64 `json:"soc"`
 		Closed  bool     `json:"closed"`
 	}
 	_ = json.Unmarshal(raw, &body)
 	switch op {
+	case "light":
+		b.switchTo, b.switchEr = map[string]any{"target": body.Target, "phase": "building"}, nil
 	case "cell":
 		b.cell, b.soc = body.Battery, *body.Soc
 	case "tailcap":

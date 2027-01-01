@@ -12,8 +12,10 @@ const OPS = {
   pause: ["POST", "api/v1/pause"],
   resume: ["POST", "api/v1/resume"],
   speed: ["POST", "api/v1/speed"],
+  light: ["POST", "api/v1/light"],
 };
 const SILENCE_MS = 3000;
+const RESTART_MS = 60000;
 const RETRY_MS = [250, 500, 1000, 2000];
 
 export class ApiError extends Error {
@@ -28,6 +30,7 @@ export class Client {
   open(handlers) {
     this.h = handlers;
     this.tries = 0;
+    this.backBy = 0;
     this.nextId = 1;
     this.waiting = new Map();
     this.connect();
@@ -62,7 +65,9 @@ export class Client {
     }
     this.waiting.clear();
     this.h.link("lost");
-    setTimeout(() => this.connect(), RETRY_MS[Math.min(this.tries++, RETRY_MS.length - 1)]);
+    // A bench that said it comes back with another light is back in about a second: no growing pauses then.
+    const wait = performance.now() < this.backBy ? RETRY_MS[0] : RETRY_MS[Math.min(this.tries++, RETRY_MS.length - 1)];
+    setTimeout(() => this.connect(), wait);
   }
 
   message(m) {
@@ -73,6 +78,11 @@ export class Client {
       this.h.snapshot(m);
     } else if (m.k === "live") {
       this.h.live(m);
+    } else if (m.k === "stopped") {
+      if (m.restart) {
+        this.backBy = performance.now() + RESTART_MS;
+      }
+      this.h.stopped(m);
     } else if (m.k === "ack" || m.k === "error") {
       const w = this.waiting.get(m.id);
       const err = m.k === "error" ? new ApiError(m.error.code, m.error.message) : null;
