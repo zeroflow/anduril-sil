@@ -11,6 +11,7 @@ const TIMES = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300];
 const HOUR_OF_SAMPLES = 180000;
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
 const NARROW = "'Roboto Condensed', Bahnschrift, 'Avenir Next Condensed', 'Arial Narrow', 'Liberation Sans Narrow', sans-serif";
+const LEAST_FULL = 1000; // lm
 const PAD = { left: 38, right: 12, top: 24, lane: 20, bottom: 22 };
 
 // A channel: field of the ring, unit, steps of its scale, the value at its mark (ref), and the place of
@@ -84,9 +85,10 @@ export class Scope {
     }
   }
 
-  // hundred is the light in lm that counts as 100 %.
+  // hundred is the light in lm that counts as 100 %: one set by hand or by a REF trace, else the highest so
+  // far, but at least LEAST_FULL. So moonlight on a fresh instance is no 100 %, and its trace is there.
   get hundred() {
-    return this.full ? this.full.lm : this.peak;
+    return this.full ? this.full.lm : Math.max(LEAST_FULL, this.peak || 0);
   }
 
   // read is a channel's value of the ring at index i, in the channel's unit.
@@ -98,7 +100,7 @@ export class Scope {
     if (v === 0) {
       return 0;
     }
-    return known(this.hundred) && this.hundred > 0 ? (v / this.hundred) * 100 : null;
+    return (v / this.hundred) * 100;
   }
 
   // --- settings ---

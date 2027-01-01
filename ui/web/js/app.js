@@ -38,7 +38,9 @@ section.onboot = (el) => press.attach(el);
 // --- messages ---
 
 let messageTimer;
+let said = 0; // counts the messages
 function say(text, error = false) {
+  said++;
   $("message").textContent = text;
   $("message").classList.toggle("error", error);
   clearTimeout(messageTimer);
@@ -51,10 +53,14 @@ function fail(err) {
   say(err.message, true);
 }
 
+// run sends an operation. Its success clears the message of before, but never one that came meanwhile.
 function run(name, args) {
+  const before = said;
   return source.op(name, args).then(
     (r) => {
-      say("");
+      if (said === before) {
+        say("");
+      }
       return r;
     },
     (err) => {
@@ -72,6 +78,12 @@ function sample(row) {
   return { t: o.t / 1e6, lumens: o.lumens, head: o.head_c, driver: o.driver_c, vcell: o.cell_v, icell: o.cell_a, iled: o.led_a, level: o.level, btn: o.button };
 }
 
+// take makes the newest state the one that everything shows, the scope included.
+function take(st) {
+  state = st;
+  scope.peak = st.light && known(st.light.lumens_peak) ? st.light.lumens_peak : null;
+}
+
 function addRows(rows) {
   for (const row of rows) {
     const s = sample(row);
@@ -82,7 +94,7 @@ function addRows(rows) {
 }
 
 async function onSnapshot(m) {
-  state = m.state;
+  take(m.state);
   columns = m.columns;
   const mine = [];
   waiting = mine;
@@ -116,7 +128,7 @@ async function onSnapshot(m) {
 }
 
 function onLive(m) {
-  state = m.state;
+  take(m.state);
   if (waiting) {
     waiting.push(m.samples);
   } else {
@@ -127,6 +139,8 @@ function onLive(m) {
 
 function onLink(s) {
   link = s;
+  scope.stale = s !== "live";
+  scope.touch();
   press.enable(s === "live");
   render();
 }
@@ -179,7 +193,13 @@ function firmwareText(st) {
     return { starting: "STARTING", off: "NO POWER", halted: "HALTED", stopping: "STOPPING" }[st.phase] || st.phase;
   }
   const f = st.firmware || {};
-  return (f.state ? f.state.replace(/_state$/, "").replace(/_/g, " ") : DASH) + (known(f.level) && f.level > 0 ? ", level " + f.level : "");
+  const name = f.state ? f.state.replace(/_state$/, "").replace(/_/g, " ") : DASH;
+  // Anduril lights up in its off state too: while 1H or 2H is held from off, and as it fades out after. "Off"
+  // beside a level would read as a contradiction, so the level stands alone then.
+  if (known(f.level) && f.level > 0) {
+    return name === "off" ? "level " + f.level : name + ", level " + f.level;
+  }
+  return name;
 }
 
 function paint() {
@@ -187,8 +207,6 @@ function paint() {
   document.body.classList.toggle("stale", !live);
   text("link", { connecting: "CONNECTING", live: demo ? "DEMO DATA" : "LIVE", lost: "NO LINK" }[link]);
   $("link").classList.toggle("bad", link !== "live");
-  scope.stale = !live;
-  scope.touch();
   $("nolink").hidden = live;
   if (!live) {
     text("nolink", state ? "No link to the bench. The last values are from " + clockTime(state.t / 1e6) + "." : "Connecting to the bench.");
@@ -229,11 +247,6 @@ function paint() {
   pressed($("tail-closed"), live && st.tailcap === "closed");
   paintClicks(st.clicks || []);
   (st.marks || []).forEach((m) => scope.addMark(m));
-  const hundred = st.light && known(st.light.lumens_peak) ? st.light.lumens_peak : null;
-  if (hundred !== scope.peak) {
-    scope.peak = hundred;
-    scope.touch();
-  }
   follow(st);
   section.show({ state: st, catalog, stale: !live });
 }
@@ -335,7 +348,7 @@ function renderScope() {
   const light = (live && st.light) || {};
   const heat = (live && st.heat) || {};
   const cell = (live && st.cell) || {};
-  const pct = known(light.lumens) ? (light.lumens === 0 ? 0 : scope.hundred ? (light.lumens / scope.hundred) * 100 : null) : null;
+  const pct = known(light.lumens) ? (light.lumens === 0 ? 0 : (light.lumens / scope.hundred) * 100) : null;
   const values = {
     ch1: percent(pct) + " %", ch2: fixed(heat.head_c, 1) + " \u00b0C", ch3: fixed(cell.volts_v, 3) + " V",
     ch4: fixed(cell.i_a, 2) + " A",
@@ -351,7 +364,8 @@ function renderScope() {
     }
   }
   const lm = scope.hundred;
-  $("hundred").textContent = "100 % = " + (known(lm) ? fixed(lm, lm < 10 ? 2 : 0) + " lm" : DASH) + (scope.full ? (scope.full.ref ? ", 1 s after the start" : ", set") : ", highest so far");
+  const why = scope.full ? (scope.full.ref ? ", 1 s after the start" : ", set") : lm === scope.peak ? ", highest so far" : " until it is brighter";
+  $("hundred").textContent = "100 % = " + fixed(lm, lm < 10 ? 2 : 0) + " lm" + why;
   pressed($("hundred"), scope.full !== null);
   $("hundred").disabled = scope.full === null && !(light.lumens > 0);
   $("timediv").textContent = timeText(scope.time);

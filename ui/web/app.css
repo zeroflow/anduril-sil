@@ -109,7 +109,7 @@ main { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: minmax(
 /* the drawing */
 #section text { fill: var(--text); font-family: var(--plain); font-size: 14px; }
 #section .cap { fill: var(--dim); font-family: var(--narrow); font-stretch: 75%; font-size: 13px; letter-spacing: .03em; }
-#section .sub { fill: var(--dim); font-size: 12px; }
+#section .sub { fill: var(--dim); font-family: var(--narrow); font-stretch: 75%; font-size: 13px; }
 #section .val { font-size: 20px; }
 #section .line { fill: none; stroke: #aab0b7; stroke-width: 1; }
 #section .thin { fill: none; stroke: #69717a; stroke-width: 1; }

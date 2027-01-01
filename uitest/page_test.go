@@ -14,7 +14,7 @@ import (
 	"time"
 )
 
-const live = `document.querySelector("#link").textContent === "LIVE" && asil.catalog && asil.scope.ring.length > 50`
+const live = `document.querySelector("#link").textContent === "LIVE" && asil.catalog && asil.scope.ring.length > 50 && !document.querySelector("#light").disabled`
 
 func open(t *testing.T) (*bench, *page) {
 	t.Helper()
@@ -236,6 +236,15 @@ func TestSetHundredPercent(t *testing.T) {
 	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "100 %" && document.querySelector("#hundred").textContent === "100 % = 800 lm, set"`)
 	p.click("#hundred")
 	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "50.0 %"`)
+	p.clean()
+}
+
+func TestLowLightOnAFreshInstance(t *testing.T) {
+	b := startBench(t)
+	b.peak = nil
+	p := openPage(t, b.url())
+	p.wait(live)
+	p.wait(`document.querySelector(".ch1 .ch-top output").textContent === "80.0 %" && document.querySelector("#hundred").textContent === "100 % = 1000 lm until it is brighter"`)
 	p.clean()
 }
 
