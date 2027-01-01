@@ -145,7 +145,7 @@ func TestWebLightSwitch(t *testing.T) {
 	up := Up(t, "a", "--web", "--speed", "4")
 	url := up["web"].(obj)["url"].(string)
 	clk := clock.NewReal()
-	ctx, cancel := clock.WithTimeout(context.Background(), clk, 3*time.Minute)
+	ctx, cancel := clock.WithTimeout(context.Background(), clk, time.Minute)
 	defer cancel()
 	request := func(method, path, body string) (obj, error) {
 		req, err := http.NewRequestWithContext(ctx, method, url+path, strings.NewReader(body))
@@ -185,17 +185,32 @@ func TestWebLightSwitch(t *testing.T) {
 	}
 	const d3aa, d4k = "hank/emisar-d3aa", "hank/emisar-d4k-3ch"
 	l := ready(d3aa, "")
-	aux := func(l obj) any {
-		return l["aux"].(obj)["r"].(string) + l["aux"].(obj)["g"].(string) + l["aux"].(obj)["b"].(string)
+	// the aux LEDs go through the colours; the mode shows in how bright they are
+	aux := func(l obj) bool {
+		a := l["aux"].(obj)
+		return a["r"] == "high" || a["g"] == "high" || a["b"] == "high"
 	}
-	press("7C") // the next aux mode, saved
-	var changed obj
-	for changed == nil || changed["firmware"].(obj)["sleep"].(float64) == 0 {
-		changed, _ = request("GET", "api/v1/live", "")
-		if clk.Sleep(ctx, 50*time.Millisecond) != nil {
-			t.Fatal("the light did not go to sleep")
+	// waitFor polls the state
+	waitFor := func(what string, ok func(l obj) bool) {
+		t.Helper()
+		for {
+			l, err := request("GET", "api/v1/live", "")
+			if err == nil && ok(l) {
+				return
+			}
+			if clk.Sleep(ctx, 20*time.Millisecond) != nil {
+				t.Fatalf("%s: last %v, %v", what, l, err)
+			}
 		}
 	}
+	asleep := func(l obj) bool { return l["firmware"].(obj)["sleep"] != 0.0 }
+	set := func(l obj) bool { return asleep(l) && aux(l) } // before it sleeps they show the voltage
+	waitFor("the light goes to sleep", asleep)
+	if l, _ := request("GET", "api/v1/live", ""); aux(l) {
+		t.Fatal("the aux LEDs are bright before the change")
+	}
+	press("7C") // the next aux mode, saved
+	waitFor("bright aux LEDs", set)
 	session := l["session"].(string)
 	for _, target := range []string{d4k, d3aa} {
 		if v, err := request("POST", "api/v1/light", `{"target":"`+target+`"}`); err == nil && v["error"] != nil {
@@ -203,18 +218,12 @@ func TestWebLightSwitch(t *testing.T) {
 		}
 		l = ready(target, session)
 		session = l["session"].(string)
-		press("1C")
-		press("1C")
-	}
-	for l["firmware"].(obj)["sleep"].(float64) == 0 {
-		if clk.Sleep(ctx, 50*time.Millisecond) != nil {
-			t.Fatal("the light did not go to sleep again")
+		if target == d4k {
+			press("1C") // it is a light one can use
+			waitFor("the other light turns on", func(l obj) bool { return l["light"].(obj)["lumens"] != 0.0 })
 		}
-		l, _ = request("GET", "api/v1/live", "")
 	}
-	if aux(l) != aux(changed) {
-		t.Errorf("aux %v after the way back, %v before: the EEPROM was not kept", aux(l), aux(changed))
-	}
+	waitFor("the aux LEDs as they were set", set)
 	if v, _ := request("POST", "api/v1/light", `{"target":"hank/none"}`); v["error"].(obj)["code"] != "no_light_model" {
 		t.Errorf("an unknown light: %v", v)
 	}
