@@ -39,7 +39,7 @@ Three parts:
   far, reports its output changes with their sim times, and answers `done`.
   The contract is [`protocol/PROTOCOL.md`](protocol/PROTOCOL.md).
 - **Go side.** `internal/bus` (codec and lockstep session), the plant
-  (`internal/plant`, models in [`plant/`](plant/README.md)), the `asil`
+  (`internal/plant`, its physics in C++ and called through cgo, models in [`plant/`](plant/README.md)), the `asil`
   command line (`cmd/asil`), and the e2e tests in `e2e/`.
 
 Background: [`docs/initial-idea.md`](docs/initial-idea.md). The changes that
@@ -51,8 +51,9 @@ P10 the D4v2, P11 the boost driver 0273, P12 the D1).
 
 ## Prerequisites
 
-- Linux x86-64 with gcc 14 (TSan instrumentation and UBSan), Python 3 and
-  Go 1.27.
+- Linux x86-64 with gcc 14 (TSan instrumentation and UBSan) and g++ (Debian/Ubuntu: `build-essential`),
+  Python 3 and Go 1.27. `asil` itself needs g++ to build, because the plant is C++. Without it, or with
+  `CGO_ENABLED=0`, the build stops with an error that says so.
 - The Anduril fork checkout at `~/anduril-fork` (or set `ANDURIL_DIR`) with
   the commit from `anduril.lock`, and the gitignored DFPs in
   `arch/dfp/avrdd/` (D3AA) and `arch/dfp/attiny1616/` (X4 Stellar); copy
@@ -820,4 +821,6 @@ that a change in it is noticed. They are not requirements:
 Copyright (C) 2026 Thomas A.
 
 GPL-3.0-or-later, the same license as Anduril; see [LICENSE](LICENSE). The
-patches in `suite/patches/` are changes to Anduril and carry its copyright.
+patches in `suite/patches/` are changes to Anduril and carry its copyright. The
+exponential function in `internal/plant/exp.hpp` follows the one of Go's library
+and carries its notice (BSD).

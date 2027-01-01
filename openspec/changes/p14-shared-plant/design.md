@@ -66,6 +66,8 @@ the spike measured in the browser, is one of the two slowest, so the 11x on a ph
 
 ### D1: The plant runs inside `asil`, through cgo
 
+Decided by the owner on 2027-01-01: building `asil` may need a C++ compiler.
+
 | | cgo, in `asil` | in the emulator process |
 |---|---|---|
 | Programs to change | one | three: yasimavr (C++), simavr (C), the host build (C, in the Anduril fork, with its own pin) |
@@ -139,6 +141,8 @@ interface; no expected value changes.
 
 ### D7: The comparison is for equality, not for a tolerance
 
+Decided by the owner on 2027-01-01: exact for every light, no tolerance and no list of known deviations.
+
 Every suite scenario of every light; reference is `asil run` with yasimavr. All evidence so far is exact equality, and
 a tolerance would hide the first small error. If a light differs and the cause is not a mistake, stop and ask.
 
@@ -147,8 +151,8 @@ What it does not cover: the page's worker, and anything the emulator itself gets
 ### D8: A CI job of its own
 
 `browser` needs the job `yasimavr`, and no other job needs `browser`. So a broken Emscripten cannot hold up a
-firmware change, but a pull request shows the failure. The Emscripten image is pinned by digest. **Proposed, not yet
-confirmed by the owner.**
+firmware change, but a pull request shows the failure. The Emscripten image is pinned by digest. Decided by the owner
+on 2027-01-01.
 
 ### D9: If step 1 fails
 

@@ -11,6 +11,12 @@ that are estimates say so in a comment. Unknown keys are errors
 
 Adding a cell or an LED is one new file: no code change, no rebuild.
 
+The physics behind the models are in one place, `internal/plant/physics.hpp`: C++, so that `asil` and a browser
+can use the same. Go reads and checks the files here and hands a model over as a list of numbers
+(`internal/plant/words.go`). The results do not depend on the machine, to the last bit, which
+`internal/plant/testdata/checks` holds for every light; what a new physical effect needs is a field in
+`model.go`, its check in `load.go`, and its number in `words.go` and `plant.cpp`.
+
 ## lights/ID.toml
 
 A light model belongs to the target that its `target` names; a target
