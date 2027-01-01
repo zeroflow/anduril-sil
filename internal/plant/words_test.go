@@ -104,7 +104,7 @@ func TestWordsAreComplete(t *testing.T) {
 	// c_body and k_head_body count together only, which the loader checks
 	for f, m := range missed {
 		if m {
-			t.Errorf("no light notices a change of %s: add it to words.go and physics.cpp, or to notPhysics", f)
+			t.Errorf("no light notices a change of %s: add it to words.go and plant.cpp, or to notPhysics", f)
 		}
 	}
 	if len(missed) < 40 {

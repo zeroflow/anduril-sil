@@ -164,4 +164,7 @@ func TestCommandedSnapshot(t *testing.T) {
 	if i := Commanded(&d, off); i != 0 {
 		t.Errorf("boost off: %g A, want 0", i)
 	}
+	if i := Commanded(&Light{}, on); i != 0 {
+		t.Errorf("a light without a driver: %g A, want 0", i)
+	}
 }

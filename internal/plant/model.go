@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//go:build cgo
+
 // Package plant is the physical model of a light that closes the loop with
 // the simulated firmware (change p2-plant-d3aa): the driver turns register
 // outputs into an LED current, the LED gives light and heat, a boost
@@ -9,7 +11,7 @@
 // inputs.
 //
 // The models are data: TOML files under plant/ in the repo (model.go and
-// load.go). The plant itself (plant.go, physics.go) is a pure function of
+// load.go). The plant itself (plant.go, and physics.hpp in C++) is a pure function of
 // its state, the output changes of one tick and the tick length.
 package plant
 
@@ -22,17 +24,14 @@ import (
 // Schema is the schema value of every model file of this version.
 const Schema = 1
 
+// maxChannels is how many channels a light can have (max_channels in physics.hpp).
+const maxChannels = 8
+
 // Pin is a condition on one bit of an output channel.
 type Pin struct {
 	Ch    string `toml:"ch" json:"ch"`
 	Bit   uint   `toml:"bit" json:"bit"`
 	Level int    `toml:"level" json:"level"`
-}
-
-// holds reports whether the bit of v is at the pin's level.
-func (p Pin) holds(v float64) bool {
-	on := uint64(v)&(1<<p.Bit) != 0
-	return on == (p.Level == 1)
 }
 
 // DAC is the DAC part of a dac-ranges driver: the data register (a
@@ -347,9 +346,10 @@ func ChannelCurrents(l *Light, regs map[string]float64) map[string]float64 {
 	if l.Driver != DriverLinearPWM {
 		return map[string]float64{MainChannel: Commanded(l, regs)}
 	}
+	each, _ := commanded(l, regs)
 	out := make(map[string]float64, len(l.Channels))
 	for i := range l.Channels {
-		out[l.Channels[i].Name] = l.Channels[i].commanded(regs)
+		out[l.Channels[i].Name] = each[i]
 	}
 	return out
 }
@@ -403,15 +403,10 @@ type Battery struct {
 
 // OCV is the open-circuit voltage at state of charge soc (clamped to the
 // curve's ends).
-func (b *Battery) OCV(soc float64) float64 { return interp(b.SOC, b.OCVV, soc, false) }
+func (b *Battery) OCV(soc float64) float64 { v, _ := b.at(soc); return v }
 
 // Ri is the internal resistance at state of charge soc.
-func (b *Battery) Ri(soc float64) float64 {
-	if b.RiOhm != nil {
-		return *b.RiOhm
-	}
-	return interp(b.SOC, b.RiOhmSOC, soc, false)
-}
+func (b *Battery) Ri(soc float64) float64 { _, r := b.at(soc); return r }
 
 // Config is a resolved plant: the light, its LED and the chosen battery,
 // with the start state. It is self-contained (spec.json carries it), so a
@@ -424,32 +419,4 @@ type Config struct {
 	Ambient float64 `json:"ambient"`
 	// SensorOffset is the error of the MCU's temperature sensor in this very light, C.
 	SensorOffset float64 `json:"sensor_offset,omitempty"`
-}
-
-// interp is piecewise-linear interpolation of ys over the increasing axis
-// xs. Outside the axis it holds the end values, or with extrapolate it
-// continues the end segments.
-func interp(xs, ys []float64, x float64, extrapolate bool) float64 {
-	n := len(xs)
-	if n == 1 {
-		return ys[0]
-	}
-	i := 1
-	switch {
-	case x <= xs[0]:
-		if !extrapolate {
-			return ys[0]
-		}
-	case x >= xs[n-1]:
-		if !extrapolate {
-			return ys[n-1]
-		}
-		i = n - 1
-	default:
-		for xs[i] < x {
-			i++
-		}
-	}
-	x0, x1, y0, y1 := xs[i-1], xs[i], ys[i-1], ys[i]
-	return y0 + (y1-y0)*(x-x0)/(x1-x0)
 }

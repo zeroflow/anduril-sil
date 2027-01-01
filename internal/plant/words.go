@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//go:build cgo
+
 package plant
 
 import (
@@ -8,8 +10,8 @@ import (
 	"strconv"
 )
 
-// A resolved model goes to the plant's C++ code (physics.cpp), here and in the browser, as two flat
-// lists of numbers: the light with its LED, and the cell, which can be swapped. physics.cpp reads them
+// A resolved model goes to the plant's C++ code, here and in the browser, as two flat
+// lists of numbers: the light with its LED, and the cell, which can be swapped. plant.cpp reads them
 // in the same order. Registers are numbered as in Light.Outputs.
 
 // wordsVersion is the first number of each list. It changes with the order or the meaning of the others.
@@ -61,7 +63,7 @@ func driverWords(l *Light, regs []string) words {
 	var refs words
 	for _, k := range slices.Sorted(maps.Keys(d.VrefV)) {
 		// only a key in plain decimal is ever met
-		if n, err := strconv.ParseUint(k, 10, 16); err == nil && strconv.FormatUint(n, 10) == k {
+		if n, err := strconv.ParseUint(k, 10, 53); err == nil && strconv.FormatUint(n, 10) == k {
 			refs.add(float64(n), d.VrefV[k])
 		}
 	}
@@ -119,3 +121,13 @@ func orElse(p *float64, v float64) float64 {
 	}
 	return *p
 }
+
+// Numbers is the light with its LED as the C++ code takes it, for the browser core.
+func (l *Light) Numbers(m *LED) []float64 { return lightWords(l, m, l.Outputs()) }
+
+// Numbers is the cell as the C++ code takes it, for the browser core.
+func (b *Battery) Numbers() []float64 { return cellWords(b) }
+
+// ValueChannels are the channels of the plant's values as plant.h numbers them; the first ones are
+// inputs of the firmware.
+func ValueChannels() (chs []string, inputs int) { return valueChannels[:], nInputs }

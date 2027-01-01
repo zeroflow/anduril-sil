@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//go:build cgo
+
 package plant
 
 import (
@@ -377,6 +379,9 @@ func (c *checker) linearPWM(m *Light) {
 	}
 	if len(m.Channels) == 0 {
 		c.fail("channels", "missing")
+	}
+	if len(m.Channels) > maxChannels {
+		c.fail("channels", "at most %d, got %d", maxChannels, len(m.Channels))
 	}
 	switched := false
 	for i, ch := range m.Channels {
