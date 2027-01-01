@@ -67,7 +67,7 @@ func TestShippedRecordings(t *testing.T) {
 		}
 	}
 	// the page must offer every recording there is, and no prediction
-	all, _ := filepath.Glob(filepath.Join(root, dir, "data", "*-2026-*.csv"))
+	all, _ := filepath.Glob(filepath.Join(root, dir, "data", "*-20[0-9][0-9]-*.csv"))
 	if files != len(all) {
 		t.Errorf("%d recordings listed, %d files", files, len(all))
 	}
