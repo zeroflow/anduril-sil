@@ -150,7 +150,7 @@ func (b *bench) stream(w http.ResponseWriter, r *http.Request) {
 	_ = ws.Write(ctx, websocket.MessageText, snap)
 	go func() {
 		for ctx.Err() == nil {
-			time.Sleep(50 * time.Millisecond)
+			pause(50 * time.Millisecond)
 			b.mu.Lock()
 			if b.mute {
 				b.mu.Unlock()
@@ -210,7 +210,7 @@ func (b *bench) goOn(target string) {
 		_ = c.Write(context.Background(), websocket.MessageText, msg)
 	}
 	b.mu.Unlock()
-	time.Sleep(50 * time.Millisecond)
+	pause(50 * time.Millisecond)
 	b.drop(true)
 }
 

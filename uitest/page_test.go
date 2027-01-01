@@ -27,7 +27,7 @@ func open(t *testing.T) (*bench, *page) {
 func wantEdges(t *testing.T, b *bench, want ...bool) {
 	t.Helper()
 	eventually(t, "the edges at the bench", func() bool { return len(b.sent()) >= len(want) })
-	time.Sleep(100 * time.Millisecond) // nothing more may come
+	pause(100 * time.Millisecond) // nothing more may come
 	if got := b.sent(); !reflect.DeepEqual(got, want) {
 		t.Fatalf("edges = %v, want %v", got, want)
 	}
@@ -226,16 +226,16 @@ func TestChangeLight(t *testing.T) {
 			t.Errorf("an announced restart is called an error: %q", s)
 		}
 	}
-	time.Sleep(3 * time.Second) // longer than the growing pauses take to grow
+	pause(3 * time.Second) // longer than the growing pauses take to grow
 	b.set(func() {
 		b.session, b.now, b.target, b.switchTo = "s2", 2_500_000, "hank/emisar-d4v2", nil
 	})
 	b.drop(false)
-	back := time.Now()
+	back := clk.Now()
 	for _, q := range []*page{p, other} {
 		q.wait(live + ` && asil.state.session === "s2" && asil.catalog.light.id === "emisar-d4v2" && document.querySelector("#light").value === "hank/emisar-d4v2" && document.querySelector("#notice").hidden`)
 	}
-	if d := time.Since(back); d > 1500*time.Millisecond {
+	if d := clk.Now() - back; d > 1500*time.Millisecond {
 		t.Errorf("found again after %v", d)
 	}
 	if p.eval(`asil.scope.ring.head.includes(999) || asil.scope.ref !== null || document.querySelector("#ref-pick").value !== ""`) == true {
