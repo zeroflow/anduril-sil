@@ -327,7 +327,7 @@ A second `press` during one in progress fails with `button_busy`.
 **Instance files.** Per instance, `$XDG_STATE_HOME/asil/NAME/` (default
 `~/.local/state/asil/NAME/`) keeps what survives `down`: `eeprom.bin` and
 `identity.json` (the target the EEPROM belongs to; `up` with another target
-fails with `target_mismatch` unless `--fresh-eeprom`). With `--web` or after `asil light` each further
+fails with `target_mismatch` unless `--fresh-eeprom`). With `--web` each further
 target has an `eeprom-TARGET.bin` of its own instead.
 `$XDG_RUNTIME_DIR/asil/NAME/` (default `/tmp/asil-$UID/NAME/`) holds the
 running instance: `api.sock` (the supervisor's HTTP API, mode 0600),
