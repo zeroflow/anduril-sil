@@ -287,7 +287,7 @@ function paint() {
 
 // paintUI names the UI that is on, and what the sequence keys mean in it.
 function paintUI(ui) {
-  text("ui", ui ? ", " + ui + " UI" : "");
+  text("ui", ui ? ui + " UI" : "");
   const simple = ui === "simple";
   text("seq-note", simple ? "simple UI: no turbo. 10H from off changes to the advanced UI." : "meaning when the light is off");
   SEQUENCES.forEach(([, advanced, other], i) => {
@@ -517,6 +517,19 @@ function useRef(ref) {
   if (scope.full === null) {
     say(ref.name + ": the light has not reached that level yet, so the start is at the left. Press ALIGN after the next switch-on.");
   }
+}
+
+// --- handheld layout ---
+
+// On a narrow screen the softkeys choose what shares the screen with the light and its button; app.css does
+// the rest, and ignores the choice on a desk.
+for (const key of $("softkeys").children) {
+  key.addEventListener("click", () => {
+    document.body.dataset.view = key.dataset.view;
+    for (const k of $("softkeys").children) {
+      pressed(k, k === key);
+    }
+  });
 }
 
 // --- keys ---

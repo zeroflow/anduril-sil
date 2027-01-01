@@ -3,20 +3,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#23262a">
 <title>asil</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
 <script type="module" src="js/app.js"></script>
 </head>
-<body class="stale">
+<body class="stale" data-view="light">
 <header id="header">
-  <div class="cell"><label class="label" for="light">Light</label><select id="light" disabled></select></div>
+  <div class="cell cell-light"><label class="label" for="light">Light</label><select id="light" disabled></select></div>
   <div class="cell cell-time"><span class="label">Sim time</span><output id="simtime" class="big">--:--:--.-</output></div>
-  <div class="cell"><span class="label">Simulation</span>
+  <div class="cell cell-sim"><span class="label">Simulation</span>
     <span class="keys"><button id="sim-run" type="button" disabled>RUN</button><button id="sim-stop" type="button" disabled>STOP</button></span></div>
-  <div class="cell"><span class="label">Speed</span><span class="keys" id="speeds"></span></div>
+  <div class="cell cell-speed"><span class="label">Speed</span><span class="keys" id="speeds"></span></div>
   <div class="cell cell-actual"><span class="label">Reached</span><output id="actual">--</output></div>
   <div class="cell cell-backend"><span class="label">Emulator</span><output id="backend">--</output></div>
   <div class="cell cell-firmware"><span class="label">Firmware<span id="ui"></span></span><output id="firmware">&ndash;</output></div>
@@ -48,6 +49,13 @@
     <div id="channels"></div>
   </section>
 </main>
+<nav id="softkeys" aria-label="What the screen shows">
+  <button type="button" data-view="light" aria-pressed="true">LIGHT</button>
+  <button type="button" data-view="scope" aria-pressed="false">SCOPE</button>
+  <button type="button" data-view="keys" aria-pressed="false">CLICKS</button>
+  <button type="button" data-view="cell" aria-pressed="false">CELL</button>
+  <button type="button" data-view="sim" aria-pressed="false">SIM</button>
+</nav>
 <footer id="strip">
   <section class="group-press">
     <button id="press" type="button" disabled><span>PRESS</span><small>hold: mouse or space bar</small></button>

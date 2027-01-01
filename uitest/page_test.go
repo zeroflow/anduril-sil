@@ -262,9 +262,9 @@ func TestChangeLightFails(t *testing.T) {
 
 func TestSimpleUIAndPace(t *testing.T) {
 	b, p := open(t)
-	p.wait(`document.querySelector("#ui").textContent === ", advanced UI" && document.querySelector("#sequences button:nth-child(8)").textContent === "2Hturbo, held"`)
+	p.wait(`document.querySelector("#ui").textContent === "advanced UI" && document.querySelector("#sequences button:nth-child(8)").textContent === "2Hturbo, held"`)
 	b.set(func() { b.ui, b.speed, b.rate = "simple", 20, 14.2 })
-	p.wait(`document.querySelector("#ui").textContent === ", simple UI" && document.querySelector("#seq-note").textContent.includes("no turbo") && !document.querySelector("#sequences").textContent.includes("turbo")`)
+	p.wait(`document.querySelector("#ui").textContent === "simple UI" && document.querySelector("#seq-note").textContent.includes("no turbo") && !document.querySelector("#sequences").textContent.includes("turbo")`)
 	p.wait(`document.querySelector("#actual").textContent === "x14.2 of x20"`)
 	b.set(func() { b.ui = nil })
 	p.wait(`document.querySelector("#ui").textContent === ""`)

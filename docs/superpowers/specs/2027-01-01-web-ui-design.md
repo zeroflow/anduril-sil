@@ -13,10 +13,12 @@ and battery on a scope. Today that takes `asil press`, `asil set` and `asil watc
 - Everything can be operated: button (real press and hold), cell, tailcap, ambient temperature, time.
 - A scope one can read values from, with a recording of a real light laid under it.
 - It looks and behaves like a lab instrument, related to the page of esphome-sil and to Tektronix scopes.
+- Usable on a phone: the light, its reaction and the button on one screen, the rest behind softkeys, as on a handheld scope
+  (added on 2027-01-01 by the maintainer).
 
 ## Non-goals (for now)
 
-EEPROM editor, several lights at once, phone layout, trace viewer for CI files, WASM build, login.
+EEPROM editor, several lights at once, trace viewer for CI files, WASM build, login.
 
 ## Anti-goals
 
