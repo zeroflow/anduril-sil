@@ -111,12 +111,33 @@ This is a model of a light nobody measured. Known weak points:
 - Whether the LED fits under the optic is not checked, and the light lost in the optic depends on the LED.
 - Behind a FET the voltage of the LED sets the current. Samples differ by about 0.2 V at high current, which is 1 to 2 A.
 - The bench allows more current than `rated_a` and shows it (`light.leds` in the state). It simulates no damage.
+- Above the end of its table an LED goes on in a straight line, so it never gets darker, as a real one does soon after.
+  The W1 in the Emisar D1 is the one case among the lights and LEDs here: 6.9 A at turbo, tested to 5.6 A.
 - The full-power current of the Emisar D4S is a fixed estimate, so there it does not follow the LED.
 
 One LED type per light is what is built. The state and the catalogue already list LEDs per channel; a light with
 different LEDs on its channels, and boost drivers with several channels, are a later change.
 
-**Missing:** NTG35. Neither its datasheet nor a test with numbers was found, so there is no file.
+The LEDs for every light, from datasheets and tests:
+
+| File | LED | Datasheet to | Test to | Rated |
+|---|---|---|---|---|
+| `nichia-519a-5000k-r9080` | Nichia 519A, 5000 K | 2.4 A | 7.6 A | 2.2 A |
+| `luminus-sst20-6500k` | Luminus SST-20, 6500 K | 3 A | 6.8 A | 3 A |
+| `luminus-sft25r-6500k` | Luminus SFT-25R, 6500 K | 7.5 A | 8.2 A | 5 A |
+| `luminus-sft40-n5` | Luminus SFT-40, 6500 K | 8 A | 14.2 A | 8 A |
+| `osram-cslnm1` | ams OSRAM CSLNM1.TG ("W1") | 3.3 A | 5.6 A | 3 A |
+| `ffl351a-3700k` | Fireflies FFL351A, 3700 K | none known | 8.4 A | not known |
+| `cree-xhp70-3-hi-6v` | Cree XHP70.3 HI, 5000 K, wired for 6 V | 7.2 A | 19.8 A | 7.2 A |
+
+The Cree needs 6 V, and no light here has a place for it: each refuses it. It is there for a later light.
+
+The charts of the SFT-25R and the W1 were read twice, by following the curve and by eye. The two differ by at most 9 mV and
+1 % (SFT-25R) and by 5 mV and 1 % (W1). What was read meets the tables in the datasheets within 2 %, but for the SFT-40
+at 0.7 A, where its own chart and table differ by 3.5 %.
+
+**Missing:** NTG35. Neither its datasheet nor a test with numbers was found, so there is no file. It is to be researched
+later.
 
 The recordings measured the light in percent only, so absolute lumens are an estimate for every light.
 

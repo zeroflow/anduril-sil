@@ -1,0 +1,39 @@
+# Luminus SST-20-WxS, 6500 K, 70 CRI. Schema: plant/README.md.
+# Charts on page 7 of the datasheet, read from the lines in the PDF. Flux: the middle of bin L4 (585 to 620 lm).
+# lm_per_w, the usual value for this colour and CRI, is an estimate.
+schema = 1
+name = "Luminus SST-20 6500K"
+type = "SST-20"
+voltage_v = 3
+rated_a = 3.0
+source = "Datasheet to 3 A, bin L4; above that the shape of a test"
+lm_per_w = 320.0
+flux_drop_per_k = 0.0021
+
+[datasheet]
+document = "Luminus SST-20-WxS, PDS-002946"
+revision = "Rev 12"
+url = "https://download.luminus.com/datasheets/Luminus_SST-20-WxS_Datasheet.pdf"
+conditions = "Tj 85 C"
+bin = "L4"
+tj_c = 85.0
+rth_k_per_w = 1.6
+i_a = [0.1, 0.2, 0.35, 0.5, 0.7, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0]
+vf_v = [2.5951, 2.6312, 2.6813, 2.7279, 2.7844, 2.8617, 2.9179, 2.9712, 3.0688, 3.1646, 3.2667]
+flux = [0.0912, 0.1705, 0.2845, 0.3927, 0.5298, 0.7211, 0.8642, 1.0015, 1.2478, 1.4669, 1.6742]
+flux_lm = 602.5
+temp_c = [25.0, 40.0, 60.0, 85.0, 100.0, 120.0]
+vf_shift_v = [0.0922, 0.067, 0.0346, -0.0013, -0.0194, -0.0384]
+flux_share = [1.1445, 1.1117, 1.0643, 0.9995, 0.9579, 0.8987]
+
+[test]
+document = "maukka, test of one SST-20-WCS-A120-L2651"
+url = "https://budgetlightforum.com/t/52520"
+date = "2018-08-03"
+conditions = "heatsink, integrating sphere; stopped on purpose"
+bin = "L2, VK"
+destroyed = false
+# The light as in luminus-sst20-70cri.toml, which has it times one factor; only the shape is used.
+i_a = [2.4, 3.0, 3.6, 4.0, 4.4, 5.0, 5.6, 6.0, 6.4, 6.8]
+vf_v = [3.23, 3.33, 3.42, 3.48, 3.53, 3.61, 3.7, 3.75, 3.82, 3.9]
+flux_lm = [823.0, 960.0, 1082.0, 1148.0, 1209.0, 1288.0, 1347.0, 1379.0, 1397.0, 1404.0]

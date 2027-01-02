@@ -1,0 +1,39 @@
+# ams OSRAM KW CSLNM1.TG, sold as W1. Schema: plant/README.md.
+# Charts on pages 9 and 10 of the datasheet, read twice: from the lines in the PDF (used here), and by eye.
+# The readings differ by at most 5 mV and 1 %.
+# Flux: the middle of the groups 5N to 8N (280 to 450 lm); the tested sample has 350.
+# lm_per_w, the usual value for this colour and CRI, is an estimate.
+schema = 1
+name = "ams OSRAM W1 (CSLNM1.TG)"
+type = "W1"
+voltage_v = 3
+rated_a = 3.0
+source = "Datasheet to 3.3 A, middle of its flux groups; above that the shape of a test"
+lm_per_w = 320.0
+flux_drop_per_k = 0.0012
+
+[datasheet]
+document = "ams OSRAM KW CSLNM1.TG"
+revision = "v1.8, 2025-07-25"
+url = "https://look.ams-osram.com/m/57ff2d5cec104d4e/original/KW-CSLNM1-TG.pdf"
+conditions = "Tj 25 C"
+bin = "middle of 5N to 8N"
+tj_c = 25.0
+rth_k_per_w = 4.1
+i_a = [0.04, 0.1, 0.2, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0, 2.5, 3.0, 3.3]
+vf_v = [2.6526, 2.7059, 2.7617, 2.8246, 2.8743, 2.9302, 3.0009, 3.0995, 3.1851, 3.2601, 3.3343, 3.3718]
+flux = [0.0589, 0.135, 0.2523, 0.4119, 0.5624, 0.7459, 1.0012, 1.4045, 1.7696, 2.1033, 2.4163, 2.5848]
+flux_lm = 365.0
+temp_c = [25.0, 40.0, 60.0, 85.0, 100.0, 120.0]
+vf_shift_v = [0.0, -0.0284, -0.0624, -0.1002, -0.119, -0.1431]
+flux_share = [0.9998, 0.9913, 0.9693, 0.9281, 0.892, 0.8336]
+
+[test]
+document = "koef3, test of one KW CSLNM1.TG"
+url = "https://budgetlightforum.com/t/72144"
+date = "2023-01-01"
+conditions = "LED on a copper board at 25 C solder point, integrating sphere"
+# Read from the chart to the peak; the last point is in the text.
+i_a = [3.0, 3.3, 3.6, 4.0, 4.4, 4.8, 5.2, 5.6]
+vf_v = [3.382, 3.429, 3.47, 3.521, 3.572, 3.622, 3.671, 3.71]
+flux_lm = [795.0, 844.2, 886.3, 938.1, 976.8, 1006.9, 1025.7, 1032.0]

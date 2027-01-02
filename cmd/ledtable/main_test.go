@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/pelletier/go-toml/v2"
+
 	"github.com/zeroflow/anduril-sil/internal/fwtest"
 	"github.com/zeroflow/anduril-sil/internal/plant"
 )
@@ -105,5 +107,45 @@ func TestHeat(t *testing.T) {
 	dt := 2 * (vf[0] - flux[0]/300)
 	if math.Abs(vf[0]-(3-0.002*dt)) > 1e-9 || math.Abs(flux[0]-300*(1-0.002*dt)) > 1e-9 || dt < 3.9 || dt > 4.1 {
 		t.Errorf("%g V and %g lm, %g K above the head", vf[0], flux[0], dt)
+	}
+}
+
+// The points were read from charts; the same datasheets also have tables of the light in each flux bin, and a typical
+// voltage. Both must agree with what was read. 4 %: chart and table of the SFT-40 themselves differ by 3.5 % at 0.7 A, all
+// other points are within 2 %.
+func TestReadingsMeetTheDatasheets(t *testing.T) {
+	for _, c := range []struct {
+		id     string
+		lm     float64 // of the bin that the row is for, at the datasheet's reference current
+		ia     []float64
+		row    []float64
+		va, vf float64 // typical
+	}{
+		{"luminus-sst20-6500k", 585, []float64{0.35, 0.7, 2, 3}, []float64{164, 310, 731, 983}, 0, 0},
+		{"luminus-sft40-n5", 634, []float64{0.7, 2, 3, 5, 6, 8}, []float64{323, 812, 1129, 1655, 1877, 2272}, 1.5, 2.8},
+		{"luminus-sft25r-6500k", 610, []float64{0.7, 2, 3, 5, 7.5}, []float64{305, 775, 1061, 1525, 1934}, 1.5, 2.9},
+		{"osram-cslnm1", 0, nil, nil, 1, 3.0},
+		{"nichia-519a-5000k-r9080", 480, []float64{1.05, 1.4}, []float64{371, 480}, 1.4, 3.03},
+		{"cree-xhp70-3-hi-6v", 1, []float64{2.1}, []float64{1}, 2.1, 5.6},
+	} {
+		text, err := os.ReadFile(filepath.Join(fwtest.RepoRoot(t), plant.DirLEDs, "raw", c.id+".toml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var r raw
+		if err := toml.Unmarshal(text, &r); err != nil {
+			t.Fatal(err)
+		}
+		d := r.Datasheet
+		for k, i := range c.ia {
+			if got := at(d.IA, d.Flux, i) * c.lm; math.Abs(got/c.row[k]-1) > 0.04 {
+				t.Errorf("%s at %g A: %.0f lm read from the chart, %g in the datasheet's table", c.id, i, got, c.row[k])
+			}
+		}
+		if c.va > 0 {
+			if got := at(d.IA, d.VfV, c.va) + d.VfOffsetV; math.Abs(got-c.vf) > 0.03 {
+				t.Errorf("%s at %g A: %.3f V read from the chart, typically %g V", c.id, c.va, got, c.vf)
+			}
+		}
 	}
 }

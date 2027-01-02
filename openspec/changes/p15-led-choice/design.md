@@ -241,7 +241,7 @@ is measured.
   tested to about 5.6 A. Real LEDs may die there. -> Mark in state and page; the bench does not simulate damage.
 - [Samples differ] About 0.2 V between datasheet and samples of the SFT-40 changed the D1's step-down by 40 s. -> Every
   combination other than the own LED is called an estimate.
-- [Charts read by eye] SFT-25R and W1 could not be traced by program. -> Read twice, check against the tables in the datasheet, keep the raw points.
+- [Curves read from charts] -> Followed by program; SFT-25R and W1 also read by eye (at most 9 mV and 1 % apart), all checked against the tables in the datasheets, raw points kept.
 - [Silent change of a default] -> The number lists of all seven lights are compared bit by bit with those before the change, and all plant traces too.
 - [Data for the page grows] One list per light and LED, about 40 in all. -> Measure; if above 100 kB, share the light part.
 

@@ -1,0 +1,40 @@
+# Luminus SFT-40-WxS, 6500 K, 70 CRI. Schema: plant/README.md.
+# Charts on page 7 of the datasheet, read by following the curve in the embedded images. The voltage chart shows the change
+# against 1.5 A only, so the level rests on the typical 2.8 V. Flux: the middle of bin N5 (634 to 673 lm).
+# Two tested samples have about 0.2 V less at 8 A than this typical LED.
+# lm_per_w, the usual value for this colour and CRI, is an estimate.
+schema = 1
+name = "Luminus SFT-40 6500K"
+type = "SFT-40"
+voltage_v = 3
+rated_a = 8.0
+source = "Datasheet to 8 A, bin N5; above that the shape of a test"
+lm_per_w = 320.0
+flux_drop_per_k = 0.0019
+
+[datasheet]
+document = "Luminus SFT-40-WxS, PDS-003134"
+revision = "Rev 05"
+url = "https://download.luminus.com/datasheets/Luminus_SFT-40-WxS_Datasheet.pdf"
+conditions = "Tj 85 C"
+bin = "N5, typical voltage"
+tj_c = 85.0
+rth_k_per_w = 0.7
+i_a = [0.1, 0.2, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+vf_v = [-0.2292, -0.2131, -0.1893, -0.1633, -0.1305, -0.0805, 0.0, 0.0771, 0.1515, 0.2235, 0.3603, 0.4859, 0.6015, 0.7065, 0.8003]
+vf_offset_v = 2.8
+flux = [0.0861, 0.1494, 0.2542, 0.3568, 0.4916, 0.6843, 0.9886, 1.2731, 1.5346, 1.776, 2.218, 2.6049, 2.9495, 3.2646, 3.5593]
+flux_lm = 653.5
+temp_c = [25.0, 40.0, 60.0, 85.0, 100.0, 120.0]
+vf_shift_v = [0.0858, 0.0597, 0.0302, 0.0003, -0.015, -0.0338]
+flux_share = [1.1308, 1.1017, 1.0591, 1.0, 0.9614, 0.9057]
+
+[test]
+document = "koef3, test of one SFT-40 6500K"
+url = "https://budgetlightforum.com/t/220791"
+date = "2023-10-24"
+conditions = "LED on a copper board at 25 C solder point, integrating sphere"
+# Read from the chart to the peak.
+i_a = [7.0, 8.0, 9.0, 10.0, 13.0, 14.0, 14.2]
+vf_v = [3.387, 3.471, 3.55, 3.63, 3.873, 3.957, 3.974]
+flux_lm = [2316.7, 2520.2, 2703.3, 2859.5, 3163.4, 3202.9, 3207.0]

@@ -1,0 +1,33 @@
+# Computed from raw/luminus-sft25r-6500k.toml by `go run ./cmd/ledtable`: change that file, not this one.
+# One LED, bare, with the head at 25 C. The points at 0 and 1 mA are estimates.
+schema = 1
+name = "Luminus SFT-25R 6500K"
+type = "SFT-25R"
+voltage_v = 3
+flux_at = "led"
+rated_a = 5
+source = "Datasheet to 7.5 A, bin F8; above that the shape of a test"
+i_a = [0.0, 0.001, 0.1, 0.2, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.0, 7.5, 7.8, 8.0, 8.2]
+vf_v = [2.35, 2.45, 2.724, 2.745, 2.778, 2.81, 2.85, 2.909, 2.999, 3.079, 3.152, 3.219, 3.338, 3.446, 3.551, 3.66, 3.723, 3.756, 3.779, 3.8]
+flux_lm = [0.0, 0.7, 66.5, 114.9, 188.2, 260.2, 354.5, 488.9, 699.7, 887.5, 1062.7, 1222.4, 1498.6, 1731.2, 1926.7, 2098.1, 2181.0, 2210.7, 2223.4, 2231.2]
+flux_drop_per_k = 0.0019
+lm_per_w = 320
+
+[[sources]]
+kind = "datasheet"
+document = "Luminus SFT-25R-WES-A, PDS-003372"
+revision = "Rev 02"
+url = "https://download.luminus.com/datasheets/Luminus_SFT-25R-WES-A_3535_Datasheet.pdf"
+from_a = 0
+to_a = 7.5
+conditions = "Tj 85 C; 7.5 A is allowed up to Tj 130 C"
+bin = "F8, typical voltage"
+
+[[sources]]
+kind = "test"
+document = "koef3, test of one SFT-25R from before its release"
+url = "https://budgetlightforum.com/t/225143"
+date = "2024-08-10"
+from_a = 7.5
+to_a = 8.2
+conditions = "LED on a copper board at 25 C solder point, integrating sphere"

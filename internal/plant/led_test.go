@@ -90,7 +90,7 @@ func TestLEDFits(t *testing.T) {
 			}
 			types[m.Type] = true
 		}
-		if len(choice) < 1 || choice[0].ID != l.LED.Model {
+		if len(choice) < 6 || choice[0].ID != l.LED.Model {
 			t.Errorf("%s offers %d LEDs, %+v", l.ID, len(choice), types)
 		}
 		// one of the same type is there when it is the chosen one
@@ -112,6 +112,26 @@ func TestLEDFits(t *testing.T) {
 		if err := l.FitsLED(&six); err == nil || apperr.AsError(err).Message != want {
 			t.Errorf("%s: %v\nwant %s", target, err, want)
 		}
+	}
+}
+
+// The one 6 V LED is there for a light to come; every light here says why it does not take it.
+func TestSixVoltLEDIsRefused(t *testing.T) {
+	lib := Library{Root: fwtest.RepoRoot(t)}
+	lights, err := lib.Lights()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range lights {
+		ch := full()
+		ch.LED = "cree-xhp70-3-hi-6v"
+		if _, _, err := lib.Resolve(l.Target, ch); code(err) != "led_incompatible" || !strings.Contains(err.Error(), "is a 6 V LED") {
+			t.Errorf("%s: %v", l.ID, err)
+		}
+	}
+	m, err := lib.LED("ffl351a-3700k")
+	if err != nil || m.RatedA != nil || m.DatasheetToA() != 0 {
+		t.Errorf("the FFL351A has no datasheet: rated %v, datasheet to %g A, %v", m.RatedA, m.DatasheetToA(), err)
 	}
 }
 

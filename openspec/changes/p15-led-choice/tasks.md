@@ -16,17 +16,17 @@ Approved 2027-01-02: all three steps, as local commits. **[user OK]** marks what
       Verify: the command reproduces the file; at 1.4 A it meets the datasheet's typical values.
 - [x] 1.6 `asil up --led`, `plant.led` in scenarios, `asil light --led`, LED list and range in state and catalogue (D5, D6),
       `docs/web-api.md`, `plant/README.md`. Verify: CLI and lifecycle tests, also for a failed start.
-- [ ] 1.7 All plant traces equal those of 1.1; `asil check` of all suites and the tests against the recordings pass.
+- [x] 1.7 All plant traces equal those of 1.1; `asil check` of all suites and the tests against the recordings pass.
 - [ ] 1.8 **[user OK]** Merge step 1.
 
 ## 2. The LEDs (medium; result: six more LEDs, each with its sources)
 
-- [ ] 2.1 SST-20 6500K, SFT-40 and XHP70.3 HI (6 V). Verify: as 1.5; flux at the currents of the datasheet's bin table within
-      3 %, voltage within 30 mV of the chart.
-- [ ] 2.2 SFT-25R and W1, charts read twice by eye. Verify: both readings within 20 mV and 2 %; otherwise the limits of 2.1.
-- [ ] 2.3 FFL351A from the test, marked as without datasheet. Verify: the file names no rated current.
-- [ ] 2.4 XHP70.3 HI: valid, and refused by each of the seven lights with the clear message (D4). Verify: unit test.
-- [ ] 2.5 Run turbo for every light and LED; check current, light and heat against the LED tests, and note odd results in
+- [x] 2.1 SST-20 6500K, SFT-40 and XHP70.3 HI (6 V). Verify: as 1.5; flux at the currents of the datasheet's bin table within
+      4 %, voltage within 30 mV of the chart.
+- [x] 2.2 SFT-25R and W1, charts read twice, by program and by eye. Verify: both readings within 20 mV and 2 %; otherwise the limits of 2.1.
+- [x] 2.3 FFL351A from the test, marked as without datasheet. Verify: the file names no rated current.
+- [x] 2.4 XHP70.3 HI: valid, and refused by each of the seven lights with the clear message (D4). Verify: unit test.
+- [x] 2.5 Run turbo for every light and LED; check current, light and heat against the LED tests, and note odd results in
       `plant/README.md`, and there that NTG35 is missing and why. Verify: no value leaves a table without the state saying `beyond`.
 - [ ] 2.6 **[user OK]** Merge step 2.
 

@@ -1,0 +1,34 @@
+# Computed from raw/cree-xhp70-3-hi-6v.toml by `go run ./cmd/ledtable`: change that file, not this one.
+# One LED, bare, with the head at 25 C. The points at 0 and 1 mA are estimates.
+schema = 1
+name = "Cree XHP70.3 HI 5000K (6 V)"
+type = "XHP70.3 HI"
+voltage_v = 6
+flux_at = "led"
+rated_a = 7.2
+source = "Datasheet to 7.2 A, group N4; above that the shape of a test"
+i_a = [0.0, 0.001, 0.2, 0.4, 0.7, 1.0, 1.5, 2.0, 2.1, 2.5, 3.0, 4.0, 5.0, 6.0, 7.0, 7.2, 8.0, 9.0, 11.0, 12.0, 13.0, 14.0, 15.0, 16.0, 17.0, 18.0, 19.0, 19.8]
+vf_v = [4.7, 4.9, 5.318, 5.4, 5.479, 5.551, 5.644, 5.731, 5.747, 5.811, 5.883, 5.998, 6.13, 6.23, 6.33, 6.353, 6.424, 6.507, 6.652, 6.72, 6.787, 6.851, 6.911, 6.97, 7.027, 7.083, 7.139, 7.181]
+flux_lm = [0.0, 1.1, 214.9, 417.7, 719.9, 1003.6, 1448.3, 1869.3, 1950.8, 2262.1, 2633.2, 3320.1, 3943.3, 4490.4, 4989.4, 5079.9, 5512.0, 5987.9, 6829.0, 7204.8, 7533.8, 7834.7, 8088.0, 8297.2, 8470.4, 8604.3, 8686.1, 8722.8]
+flux_drop_per_k = 0.0016
+lm_per_w = 320
+
+[[sources]]
+kind = "datasheet"
+document = "Cree LED XLamp XHP70.3, CLD-DS266"
+revision = "Rev 11A"
+url = "https://downloads.cree-led.com/files/ds/x/XLamp-XHP70.3.pdf"
+from_a = 0
+to_a = 7.2
+conditions = "Tj 85 C"
+bin = "N4"
+
+[[sources]]
+kind = "test"
+document = "koef3, test of one XHP70.3 HI 4000 K N4"
+url = "https://budgetlightforum.com/t/223546"
+date = "2024-04-01"
+from_a = 7.2
+to_a = 19.8
+conditions = "LED on a copper board at 25 C solder point, integrating sphere"
+destroyed = false
