@@ -41,16 +41,19 @@ uitest:
 	ASIL_CHROME="$$chrome" go test -count=1 -tags uitest ./uitest
 
 # emulator and plant as WebAssembly (browser/): one module per chip and the data of the lights, in
-# build/browser/site. Needs Docker, for the pinned Emscripten
+# build/browser/site, and with them the page in build/browser/page. Needs Docker, for the pinned Emscripten
 browser:
 	browser/build.sh
+	browser/page.sh
 
 # is the browser core equal to asil? The plant's recorded states, and every suite scenario of every light
-# with the same firmware. Needs Node
+# with the same firmware. Then the operations of the page, and the page itself in a headless Chrome. Needs Node and Chrome
 browser-check: asil browser
 	node --test browser/*.test.mjs
 	node build/browser/replay.cjs internal/plant/testdata/checks/*.txt
 	node browser/compare.mjs
+	node browser/operations.mjs
+	ASIL_BROWSER_PAGE=$(CURDIR)/build/browser/page go test -count=1 -tags uitest -run TestBrowser -v ./uitest
 
 # end-to-end scenarios against the real firmware
 # -timeout: on a slow CI runner the set takes longer than go test's default of 10 minutes

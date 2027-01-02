@@ -1,0 +1,319 @@
+//go:build uitest
+
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+package uitest
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+)
+
+// The tests of the page that runs the light itself (browser/page.sh). They take it from $ASIL_BROWSER_PAGE and skip
+// themselves without it. The official firmware is the one that compare.mjs has built, in a catalogue of the same
+// form as the web flasher's; the real one is out of reach, as Chrome gets no name but 127.0.0.1 resolved.
+type browserPage struct {
+	url    string
+	images map[string]string // .hex by model number
+
+	mu       sync.Mutex
+	requests []string
+}
+
+type browserLight struct {
+	Target string `json:"target"`
+	Model  string `json:"model_number"`
+	MCU    string `json:"mcu"`
+}
+
+func startBrowserPage(t *testing.T) *browserPage {
+	t.Helper()
+	dir := os.Getenv("ASIL_BROWSER_PAGE")
+	if dir == "" {
+		t.Skip("no ASIL_BROWSER_PAGE; make browser-check sets it")
+	}
+	root := filepath.Join(dir, "..", "..", "..")
+	lock, err := os.ReadFile(filepath.Join(root, "anduril.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	commit := string(regexp.MustCompile(`(?m)^commit\s*=\s*(\S+)`).FindSubmatch(lock)[1])
+	raw, err := os.ReadFile(filepath.Join(dir, "data.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var data struct {
+		Lights []browserLight `json:"lights"`
+	}
+	if err := json.Unmarshal(raw, &data); err != nil {
+		t.Fatal(err)
+	}
+	b := &browserPage{images: map[string]string{}}
+	entries := []map[string]string{}
+	for _, l := range data.Lights {
+		image, err := os.ReadFile(filepath.Join(root, "build", commit, l.Target, "avr.bin"))
+		if err != nil {
+			image, err = os.ReadFile(filepath.Join(root, "build", commit, l.Target+"@avr", "avr.bin"))
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		text := intelHex(image)
+		sum := sha256.Sum256([]byte(text))
+		b.images[l.Model] = text
+		if l.Model == "0113" {
+			for _, other := range []string{"0996", "0997", "0998"} {
+				b.images[other] = intelHex(bytes.Replace(image, []byte(l.Model+"."), []byte(other+"."), 1))
+			}
+		}
+		entries = append(entries, map[string]string{"file": l.Model + ".hex", "modelNumber": l.Model, "mcu": l.MCU, "sha256": hex.EncodeToString(sum[:])})
+	}
+	// models that are not among the lights here: one with a chip of theirs, one with another chip
+	entries = append(entries, map[string]string{"modelNumber": "0996", "mcu": "attiny85"}, map[string]string{"modelNumber": "0997", "mcu": "attiny3216"})
+	mux := http.NewServeMux()
+	mux.Handle("/", http.FileServer(http.Dir(dir)))
+	mux.HandleFunc("/catalogue/releases.json", func(w http.ResponseWriter, _ *http.Request) {
+		answer(w, 200, map[string]any{"releases": []any{map[string]any{"tag": "r-test", "manifest": "releases/r-test/manifest.json"}}})
+	})
+	mux.HandleFunc("/catalogue/releases/r-test/manifest.json", func(w http.ResponseWriter, _ *http.Request) { answer(w, 200, map[string]any{"entries": entries}) })
+	mux.HandleFunc("/catalogue/releases/r-test/hex/{file}", func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(b.images[strings.TrimSuffix(r.PathValue("file"), ".hex")]))
+	})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b.mu.Lock()
+		b.requests = append(b.requests, r.Method+" "+r.URL.Path)
+		b.mu.Unlock()
+		mux.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	b.url = srv.URL + "/?catalogue=catalogue/"
+	return b
+}
+
+func intelHex(image []byte) string {
+	var s bytes.Buffer
+	for at := 0; at < len(image); at += 16 {
+		part := image[at:min(at+16, len(image))]
+		rec := append([]byte{byte(len(part)), byte(at >> 8), byte(at), 0}, part...)
+		sum := byte(0)
+		for _, c := range rec {
+			sum += c
+		}
+		fmt.Fprintf(&s, ":%X%02X\r\n", rec, -sum)
+	}
+	return s.String() + ":00000001FF\r\n"
+}
+
+const browserLive = `window.asil && document.querySelector("#link").textContent === "LIVE" && asil.catalog && !document.querySelector("#press").disabled`
+
+// give puts a file into the dialog, as the file chooser does.
+func (p *page) give(name, text string) {
+	p.t.Helper()
+	p.eval(fmt.Sprintf(`(() => { const d = new DataTransfer(), i = document.querySelector("#fw-file"); d.items.add(new File([%q], %q)); i.files = d.files; i.dispatchEvent(new Event("change")); })()`, text, name))
+}
+
+func (p *page) sequence(seq string) {
+	p.t.Helper()
+	n := p.eval(`asil.state.clicks.at(-1)?.n ?? 0`).(float64)
+	p.eval(fmt.Sprintf(`[...document.querySelectorAll("#sequences button")].find((b) => b.firstChild.data === %q).click()`, seq))
+	p.wait(fmt.Sprintf(`asil.state.clicks.at(-1)?.n > %v && !asil.state.clicks.at(-1).open && !asil.state.button.down`, n))
+	pause(600 * time.Millisecond) // like a person: what follows sooner belongs to the same sequence for the firmware
+}
+
+// Every light with its firmware from the catalogue, on a desk and on a phone, up to turbo. The lumens are those
+// of the same sequence in asil; the levels of the D4K and the 0273 come from the PWM registers here.
+func TestBrowserLights(t *testing.T) {
+	b := startBrowserPage(t)
+	for _, l := range []struct {
+		model  string
+		lumens float64
+	}{{"0125", 1901}, {"0113", 3959}, {"0273", 2093}, {"0151", 2052}, {"0131", 3417}, {"0161", 1539}, {"0461", 2495}} {
+		for _, form := range []string{"desk", "phone"} {
+			t.Run(l.model+"-"+form, func(t *testing.T) {
+				p := openPage(t, b.url+"&light="+l.model)
+				p.wait(browserLive)
+				if form == "phone" {
+					p.phone(390, 844)
+				}
+				x, y := p.center("#press")
+				if form == "phone" {
+					p.touch("touchStart", x, y)
+					pause(80 * time.Millisecond)
+					p.touch("touchEnd")
+				} else {
+					p.mouse("mousePressed", x, y)
+					pause(80 * time.Millisecond)
+					p.mouse("mouseReleased", x, y)
+				}
+				p.wait(`asil.state.clicks.length === 1 && !asil.state.clicks[0].open && asil.state.light.lumens > 1`) // the first press counts
+				if got := p.eval(`asil.state.clicks[0].seq`); got != "1C" {
+					t.Errorf("the first click is %v", got)
+				}
+				p.sequence("1C")
+				p.wait(`asil.state.light.lumens === 0`)
+				p.sequence("10H") // advanced UI
+				p.wait(`asil.state.light.lumens === 0`)
+				p.sequence("2C")
+				p.sequence("2C")
+				p.wait(fmt.Sprintf(`asil.state.light.lumens_peak > %v`, l.lumens*0.98))
+				if got := p.eval(`asil.state.light.lumens_peak`).(float64); got > l.lumens*1.02 {
+					t.Errorf("turbo has %v lm, want about %v", got, l.lumens)
+				}
+				if got := p.text("#backend") + p.text("#firmware"); got != "r-testlevel, state unknown" {
+					t.Errorf("image and firmware = %q", got)
+				}
+				if form == "phone" && p.eval(`(() => {
+					const c = (s) => { const r = document.querySelector(s).getBoundingClientRect(); return (r.top + r.bottom) / 2; };
+					return !document.querySelector("#firmware").checkVisibility() && Math.abs(c("#simtime") - c("#header")) < 3;
+				})()`) != true {
+					t.Error("the time is not in the middle of the header")
+				}
+				p.clean()
+			})
+		}
+	}
+}
+
+func TestBrowserHoldRamps(t *testing.T) {
+	b := startBrowserPage(t)
+	p := openPage(t, b.url)
+	p.wait(browserLive)
+	p.phone(390, 844)
+	x, y := p.center("#press")
+	p.touch("touchStart", x, y)
+	p.wait(`asil.state.button.down && asil.state.clicks.at(-1).seq === "1H"`)
+	pause(1500 * time.Millisecond)
+	p.touch("touchEnd")
+	p.wait(`!asil.state.button.down && asil.state.light.lumens > 1`)
+	if p.eval(`getSelection().toString() === "" && scrollY === 0 && visualViewport.scale === 1`) != true {
+		t.Error("the hold selected text, scrolled or zoomed")
+	}
+	p.clean()
+}
+
+func TestBrowserChangeLight(t *testing.T) {
+	b := startBrowserPage(t)
+	p := openPage(t, b.url)
+	p.wait(browserLive)
+	p.click("#sim-stop")
+	p.wait(`asil.state.paused`)
+	p.eval(`(() => { const l = document.querySelector("#light"); l.value = "hank/emisar-d4s"; l.dispatchEvent(new Event("change")); })()`)
+	p.click("#switch-yes")
+	p.wait(`asil.state.target === "hank/emisar-d4s" && asil.catalog?.light.target === asil.state.target`)
+	if p.eval(`asil.state.paused && location.search.includes("light=0131")`) != true {
+		t.Error("the pause or the address did not follow")
+	}
+	at := p.eval(`asil.state.t`)
+	pause(300 * time.Millisecond)
+	if p.eval(`asil.state.t`) != at {
+		t.Error("time goes on")
+	}
+	p.click("#sim-run")
+	p.wait(fmt.Sprintf(`asil.state.t > %v`, at))
+	p.clean()
+}
+
+func TestBrowserOwnFile(t *testing.T) {
+	b := startBrowserPage(t)
+	p := openPage(t, b.url)
+	p.wait(browserLive)
+	p.click("#fw-key")
+	good := b.images["0113"]
+	for _, f := range [][3]string{
+		{"text.hex", "hello", "not an Intel HEX file"},
+		{"cut.hex", good[:4000], "not an Intel HEX record"},
+		{"noend.hex", strings.Replace(good, ":00000001FF\r\n", "", 1), "cut off"},
+		{"bit.hex", good[:60] + string(good[60]^1) + good[61:], "checksum is wrong"},
+	} {
+		p.give(f[0], f[1])
+		p.wait(fmt.Sprintf(`document.querySelector("#fw-error").textContent.includes(%q)`, f[2]))
+		if p.eval(`document.querySelector("#fw-run").checkVisibility()`) != false {
+			t.Errorf("%s can be run", f[0])
+		}
+	}
+	// for a chip that is not emulated; for a chip that the chosen light does not have
+	p.give("chip.hex", b.images["0997"])
+	p.wait(`document.querySelector("#fw-error").textContent.includes("model 0997 with the chip attiny3216, which is not emulated")`)
+	p.give("t85.hex", b.images["0996"])
+	p.wait(`document.querySelector("#fw-about").textContent.includes("model 0996")`)
+	p.click("#fw-run")
+	p.wait(`document.querySelector("#fw-error").textContent.includes("for the chip attiny85. This light has the chip attiny1634")`)
+	// too large for its light
+	p.give("large.hex", intelHex(append([]byte("\x000131.2026-12-11\x00"), make([]byte, 9000)...)))
+	p.wait(`document.querySelector("#fw-error").textContent.includes("8 KB of flash")`)
+
+	// A file without a model number that is no program: it ends on trial.
+	p.give("noise.hex", intelHex(bytes.Repeat([]byte{0xff, 0xcf}, 4000)))
+	p.wait(`document.querySelector("#fw-about").textContent.includes("no Anduril model number")`)
+	t0 := p.eval(`asil.state.t`)
+	p.click("#fw-run")
+	p.wait(`document.querySelector("#fw-error").textContent.includes("does not run on the attiny1634")`)
+	p.wait(fmt.Sprintf(`asil.state.target === "hank/emisar-d1v2/nofet" && asil.state.t > %v`, t0))
+
+	// Another light of these: the page offers the change, and the file runs.
+	p.give("mine.hex", good)
+	p.wait(`document.querySelector("#fw-run").textContent === "RUN ON EMISAR D4V2 (FET+1)"`)
+	p.click("#fw-run")
+	p.wait(`asil.state.target === "hank/emisar-d4v2" && asil.state.backend === "mine.hex" && !document.querySelector("#fw").open && ` + browserLive)
+	p.sequence("1C")
+	p.wait(`asil.state.light.lumens > 1`)
+	if p.eval(`asil.state.firmware.level === null && asil.state.firmware.state === null`) != true {
+		t.Error("level or state is shown")
+	}
+
+	// An unknown model: somebody has to say which light it is for.
+	p.click("#fw-key")
+	p.give("unknown.hex", b.images["0998"])
+	p.wait(`document.querySelector("#fw-about").textContent.includes("model 0998") && !document.querySelector("#fw-light").disabled`)
+	p.click("#fw-run")
+	p.wait(`asil.state.backend === "unknown.hex" && asil.state.target === "hank/emisar-d4v2" && !document.querySelector("#fw").open`)
+	p.sequence("1C")
+	p.wait(`asil.state.light.lumens > 1`)
+	b.mu.Lock()
+	for _, r := range b.requests {
+		if !strings.HasPrefix(r, "GET ") || strings.Contains(r, "mine") {
+			t.Errorf("request %s", r)
+		}
+	}
+	b.mu.Unlock()
+	p.clean()
+}
+
+func TestBrowserWithoutCatalogue(t *testing.T) {
+	b := startBrowserPage(t)
+	p := openPage(t, strings.Split(b.url, "?")[0])
+	p.wait(`document.querySelector("#fw")?.open && document.querySelector("#fw-error").textContent.includes("zeroflow.github.io does not answer")`)
+	p.click("#fw-official")
+	p.wait(`document.querySelector("#fw-error").textContent.includes("does not answer") && !document.querySelector("#fw-official").disabled`)
+	p.give("mine.hex", b.images["0151"])
+	p.wait(`document.querySelector("#fw-run").checkVisibility()`)
+	p.click("#fw-run")
+	p.wait(`asil.state?.target === "hank/emisar-d4k-3ch" && ` + browserLive)
+
+	// Another light cannot be loaded: the present one goes on.
+	p.eval(`asil.source.op("light", { body: { target: "hank/emisar-d4s" } }).catch(() => {})`)
+	p.wait(`document.querySelector("#notice-text").textContent.includes("Changing to Emisar D4S failed: The official firmware cannot be loaded")`)
+	p.sequence("1C")
+	p.wait(`asil.state.target === "hank/emisar-d4k-3ch" && asil.state.light.lumens > 1`)
+	p.clean("ERR_NAME_NOT_RESOLVED")
+}
+
+func TestBrowserPhoneLayout(t *testing.T) {
+	b := startBrowserPage(t)
+	p := openPage(t, b.url) // the D1 has two lamps at its button
+	p.wait(browserLive)
+	p.layouts()
+	p.clean()
+}

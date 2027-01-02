@@ -1,0 +1,18 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+   What the page in the browser has beyond app.css: the key and the dialog for the firmware. */
+.cell-backend { width: 150px; }
+#fw-key { min-width: 0; text-align: left; }
+#fw-key output { display: block; overflow: hidden; text-overflow: ellipsis; font-size: 14px; line-height: inherit; }
+#fw { width: min(460px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; }
+#fw select { display: block; width: 100%; margin: 2px 0 10px; }
+#fw p { overflow-wrap: anywhere; }
+#fw .answers { flex-wrap: wrap; margin-bottom: 10px; }
+#fw-error { color: var(--error); }
+#fw .note { font-size: 13px; color: var(--dim); }
+#fw a { color: inherit; }
+/* No symbols, no level and state: on a phone the line goes, and the time has the height to itself. */
+.blind .cell-firmware output { color: var(--dim); font-size: 14px; }
+@media (max-width: 1239.98px) {
+  .blind .cell-firmware { display: none; }
+  .blind .cell-time { grid-row: 1 / 3; padding-top: 0; }
+}
