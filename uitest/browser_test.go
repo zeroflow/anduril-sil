@@ -129,7 +129,15 @@ func (p *page) sequence(seq string) {
 	n := p.eval(`asil.state.clicks.at(-1)?.n ?? 0`).(float64)
 	p.eval(fmt.Sprintf(`[...document.querySelectorAll("#sequences button")].find((b) => b.firstChild.data === %q).click()`, seq))
 	p.wait(fmt.Sprintf(`asil.state.clicks.at(-1)?.n > %v && !asil.state.clicks.at(-1).open && !asil.state.button.down`, n))
-	pause(600 * time.Millisecond) // like a person: what follows sooner belongs to the same sequence for the firmware
+	p.rest()
+}
+
+// rest lets time pass after a sequence, as a person does: what follows sooner belongs to the same sequence for the
+// firmware. That is up to 10 ms after the page shows the sequence as over, and sim time counts: on a busy machine it
+// lags behind the wall clock.
+func (p *page) rest() {
+	p.t.Helper()
+	p.wait(`asil.state.t > asil.state.clicks.at(-1).end_t + 900e3`)
 }
 
 // Every light with its firmware from the catalogue, on a desk and on a phone, up to turbo. The lumens are those
@@ -162,6 +170,7 @@ func TestBrowserLights(t *testing.T) {
 				if got := p.eval(`asil.state.clicks[0].seq`); got != "1C" {
 					t.Errorf("the first click is %v", got)
 				}
+				p.rest()
 				p.sequence("1C")
 				p.wait(`asil.state.light.lumens === 0`)
 				p.sequence("10H") // advanced UI
