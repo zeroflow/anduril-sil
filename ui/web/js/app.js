@@ -13,6 +13,8 @@ const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const demo = params.has("demo");
 const source = demo ? new Demo(params) : new Client();
+// A source that is no bench has other words for these.
+const words = { connecting: "Connecting to the bench.", lost: "No link to the bench.", loading: "Building firmware for", unknown: null, ...source.words };
 
 // Sequences with what they do from off in the advanced UI and, where it differs, in the simple one
 // (docs/anduril-manual.md of Anduril).
@@ -250,7 +252,7 @@ function paint() {
     text("link", "STARTING");
     text("nolink", "Starting " + lightName(next) + ".");
   } else if (!live) {
-    text("nolink", state ? "No link to the bench. The last values are from " + clockTime(state.t / 1e6) + "." : "Connecting to the bench.");
+    text("nolink", state ? words.lost + " The last values are from " + clockTime(state.t / 1e6) + "." : words.connecting);
   }
   const st = state;
   for (const id of ["light", "press", "cell-type", "cell-soc", "swap", "tail-open", "tail-closed", "ambient", "ambient-set"]) {
@@ -285,7 +287,11 @@ function paint() {
   text("backend", demo ? "none" : st.backend || DASH);
   paintUI(st.firmware ? st.firmware.ui : null);
   paintSensor(live, st.heat);
-  text("firmware", live ? firmwareText(st) : DASH);
+  // A source that can never know state and level says so instead of a dash.
+  const f = st.firmware || {};
+  const blind = words.unknown !== null && st.phase === "ready" && !known(f.level) && !f.state;
+  document.body.classList.toggle("blind", blind);
+  text("firmware", !live ? DASH : blind ? words.unknown : firmwareText(st));
   const down = live && st.button && st.button.down;
   pressed($("press"), down);
   pressed($("tail-open"), live && st.tailcap === "open");
@@ -343,7 +349,7 @@ function paintNotice(live, next) {
   const key = err ? JSON.stringify(err) + state.session : null;
   let s = "";
   if (sw) {
-    s = sw.phase === "building" ? "Building firmware for " + lightName(sw.target) + ". The present light goes on until it is ready." : "Starting " + lightName(sw.target) + ".";
+    s = sw.phase === "building" ? words.loading + " " + lightName(sw.target) + ". The present light goes on until it is ready." : "Starting " + lightName(sw.target) + ".";
   } else if (err && key !== read) {
     const why = lastLine(err.detail || (refusal && refusal.message === err.message ? refusal.detail : null));
     s = "Changing to " + lightName(err.target) + " failed: " + err.message + (why ? ": " + why : "");

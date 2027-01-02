@@ -116,6 +116,13 @@ func TestPhoneHoldEnds(t *testing.T) {
 func TestPhoneLayout(t *testing.T) {
 	_, p := open(t)
 	p.eval(`asil.scope.setCursors(true)`)
+	p.layouts()
+	p.clean()
+}
+
+// layouts goes through all sizes and softkeys: nothing is cut, covered or too small, and the page does not scroll.
+func (p *page) layouts() {
+	p.t.Helper()
 	for _, size := range phones {
 		p.phone(size[0], size[1])
 		for _, view := range []string{"light", "scope", "keys", "cell", "sim"} {
@@ -163,6 +170,12 @@ func TestPhoneLayout(t *testing.T) {
 					const a = rects[i][1], b = rects[j][1];
 					if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 6) out.push("drawing: " + rects[i][0] + " on " + rects[j][0]);
 				}
+				const below = (e) => [...document.querySelectorAll("#section .cap")].map((c) => c.getBoundingClientRect()).filter((c) => c.top > e.top && Math.min(c.right, e.right) > Math.max(c.left, e.left));
+				for (const e of document.querySelectorAll("#section .sub")) {
+					const r = e.getBoundingClientRect(), gap = Math.min(...below(r).map((c) => c.top - r.bottom));
+					if (seen(e) && e.textContent && gap < 4) out.push("drawing: " + e.textContent + " is only " + gap.toFixed(1) + " above the next heading");
+					if (e.hasAttribute("textLength")) out.push("drawing: " + e.textContent + " is squeezed");
+				}
 				const press = document.querySelector("#press"), r = press.getBoundingClientRect();
 				if (!inside(r) || r.height < 64) out.push("PRESS " + r.height + " high");
 				if (!press.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2))) out.push("PRESS is covered");
@@ -172,11 +185,10 @@ func TestPhoneLayout(t *testing.T) {
 				return out;
 			})()`).([]any)
 			for _, s := range problems {
-				t.Errorf("%dx%d, %s: %v", size[0], size[1], view, s)
+				p.t.Errorf("%dx%d, %s: %v", size[0], size[1], view, s)
 			}
 		}
 	}
-	p.clean()
 }
 
 func TestPhoneCursors(t *testing.T) {
