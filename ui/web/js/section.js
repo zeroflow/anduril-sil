@@ -469,10 +469,14 @@ export class Section {
     }
     let ry = Math.max(at(ySide), narrow ? (withFront ? y1st + front + 72 : 34) : 26 + front + 92);
     this.callout("button", "BUTTON", "right", ry, bt.top - 0.6, bt.y + rc * 0.5, more ? 2 : 1);
+    // Without a narrow font, as on most phones, the longest words do not fit in their columns. A colour then stands
+    // without "aux" or "LED" before it, for all colours of this layout alike, and two other texts are shorter.
+    setText(p.buttonSub, (more ? "aux " : "LED ") + "magenta high");
+    this.brief = narrow && p.buttonSub.getComputedTextLength() > this.col + 4;
     ry = narrow ? ry + gap + more : Math.max(at(yCell + 18), ry + gap);
     this.callout("vcell", "CELL", "right", ry, cr - 0.4, yCell + 12);
     ry += gap;
-    this.callout("icell", "CELL CURRENT", "right", ry, cr - 0.4, Math.min(yCell + cell.l * 0.62, yCell + 12 + gap / this.s), 0);
+    this.callout("icell", this.brief ? "CURRENT" : "CELL CURRENT", "right", ry, cr - 0.4, Math.min(yCell + cell.l * 0.62, yCell + 12 + gap / this.s), 0);
     if (!narrow) {
       ry = Math.max(at(yCell + cell.l * 0.86), ry + 50);
       this.callout("tail", "TAILCAP", "right", Math.min(ry, h - 26), capR - 1.5, yCap + 5);
@@ -614,8 +618,9 @@ export class Section {
     setText(p.tDriverSub, "sensor " + fixed(heat.sensor_c, 1) + " \u00b0C");
     setText(p.button, pressed === null ? DASH : pressed ? "PRESSED" : "RELEASED");
     const two = button.length === 2;
-    const [aux, led] = two ? [lampText("aux ", [button[0]]), lampText("LED ", [button[1]])] : [];
-    setText(p.buttonSub, !two ? lampText("LED ", button) : p.buttonSub1 ? aux : aux + ", " + led);
+    const named = (what, lamp) => lampText(this.brief && lamp && lamp.text.includes(" ") ? "" : what, [lamp]);
+    const [aux, led] = two ? [named("aux ", button[0]), named("LED ", button[1])] : [];
+    setText(p.buttonSub, button.length === 1 ? named("LED ", button[0]) : !two ? lampText("LED ", button) : p.buttonSub1 ? aux : aux + ", " + led);
     if (p.buttonSub1) {
       setText(p.buttonSub1, led);
     }
@@ -626,7 +631,7 @@ export class Section {
     setText(p.soc, fixed(known(cell.soc) ? cell.soc * 100 : null, 1) + " %");
     setText(p.tail, open ? "OPEN" : st.tailcap === "closed" ? "CLOSED" : DASH);
     setText(p.tailSub, open ? "no power" : "");
-    setText(p.frontText, lampText("aux ", front));
+    setText(p.frontText, front.length === 1 ? named("aux ", front[0]) : front.length || !this.brief ? lampText("aux ", front) : "no aux");
   }
 }
 

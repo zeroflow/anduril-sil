@@ -439,7 +439,7 @@ python3 -m http.server -d build/browser/page 8000
   `image.mjs` reads files and catalogue, and `page/client.js` takes the place of `ui/web/js/client.js`.
 - **Address.** `?light=0151` opens a light by its model number. `?catalogue=PATH` takes another catalogue, on the same
   server.
-- **Tested** in Chrome, also with the sizes and touch events of phones. Not tested: Safari, Firefox.
+- **Tested** in Chrome, also with the sizes and touch events of phones. The page was tried on a real Android phone: buttons, hold and layout work. Not tested: Safari and Firefox.
 
 ## Scenario files and debug channels
 

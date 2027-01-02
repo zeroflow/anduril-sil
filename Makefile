@@ -34,11 +34,14 @@ test:
 	go vet ./...
 	go test -count=1 $$(go list ./... | grep -v /e2e)
 
-# the web page in a headless Chrome. The tests skip themselves without a browser; here that is an error
+# the browser tests skip themselves without a Chrome; here that is an error
+FIND_CHROME = chrome="$${ASIL_CHROME:-$$(command -v google-chrome || command -v chromium || command -v chromium-browser)}"; \
+	"$$chrome" --version || { echo "make $@: no Chrome; install google-chrome or set ASIL_CHROME" >&2; exit 1; }; \
+	ASIL_CHROME="$$chrome"
+
+# the web page in a headless Chrome
 uitest:
-	@chrome="$${ASIL_CHROME:-$$(command -v google-chrome || command -v chromium || command -v chromium-browser)}"; \
-	"$$chrome" --version || { echo "make uitest: no Chrome; install google-chrome or set ASIL_CHROME" >&2; exit 1; }; \
-	ASIL_CHROME="$$chrome" go test -count=1 -tags uitest ./uitest
+	@$(FIND_CHROME) go test -count=1 -tags uitest ./uitest
 
 # emulator and plant as WebAssembly (browser/): one module per chip and the data of the lights, in
 # build/browser/site, and with them the page in build/browser/page. Needs Docker, for the pinned Emscripten
@@ -64,7 +67,7 @@ browser-session: asil browser-firmware
 	node browser/operations.mjs
 	node --test browser/*.test.mjs
 browser-page: browser-firmware
-	ASIL_BROWSER_PAGE=$(CURDIR)/build/browser/page go test -count=1 -tags uitest -parallel 4 -run TestBrowser -v ./uitest
+	@$(FIND_CHROME) ASIL_BROWSER_PAGE=$(CURDIR)/build/browser/page go test -count=1 -tags uitest -parallel 4 -run TestBrowser -v ./uitest
 
 # end-to-end scenarios against the real firmware
 # -timeout: on a slow CI runner the set takes longer than go test's default of 10 minutes

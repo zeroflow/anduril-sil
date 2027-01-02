@@ -31,6 +31,7 @@ let session = null;
 let shown = null; // target of that session
 let columns = [];
 let link = "connecting";
+let hundredFit = ""; // what the text of the 100 % key was last fitted for
 let restart = null; // the light that the bench said it goes on with, until it is back
 let waiting = null; // live samples that arrive while the history is on its way
 
@@ -479,7 +480,18 @@ function renderScope() {
   }
   const lm = scope.hundred;
   const why = scope.full ? (scope.full.ref ? ", 1 s after the start" : ", set") : lm === scope.peak ? ", highest so far" : " until it is brighter";
-  $("hundred").textContent = "100 % = " + fixed(lm, lm < 10 ? 2 : 0) + " lm" + (estimated() ? " EST" : "") + why;
+  const hundred = "100 % = " + fixed(lm, lm < 10 ? 2 : 0) + " lm" + (estimated() ? " EST" : "");
+  // Beside the word at the left it gets shorter until it fits.
+  const fit = [hundred, why, scope.drawnWidth, scope.statusEnd].join();
+  if (fit !== hundredFit && scope.drawnWidth) {
+    hundredFit = fit;
+    for (const t of [hundred + why, hundred, hundred.slice("100 % = ".length)]) {
+      text("hundred", t);
+      if ($("hundred").offsetLeft >= scope.statusEnd + 8) {
+        break;
+      }
+    }
+  }
   pressed($("hundred"), scope.full !== null);
   $("hundred").disabled = scope.full === null && !(light.lumens > 0);
   $("timediv").textContent = timeText(scope.time);
@@ -705,6 +717,6 @@ click("notice-ok", () => {
 });
 
 // Tests read these; the page itself does not.
-window.asil = { scope, source, press, get state() { return state; }, get catalog() { return catalog; } };
+window.asil = { scope, section, source, press, get state() { return state; }, get catalog() { return catalog; } };
 
 source.open({ snapshot: onSnapshot, live: onLive, link: onLink, stopped: onStopped, fail });
