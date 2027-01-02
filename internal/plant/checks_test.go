@@ -163,7 +163,7 @@ func TestParallelPlants(t *testing.T) {
 // program cannot have.
 func TestChecksSanitized(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "replay")
-	out, err := exec.Command("g++", "-std=c++20", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined",
+	out, err := exec.Command("g++", "-std=c++20", "-march=x86-64", "-O1", "-g", "-Wall", "-Wextra", "-fsanitize=address,undefined",
 		"-fno-sanitize-recover=all", "-I.", "testdata/replay.cpp", "plant.cpp", "-o", bin).CombinedOutput()
 	if err != nil {
 		t.Fatalf("g++: %v\n%s", err, out)
@@ -177,9 +177,16 @@ func TestChecksSanitized(t *testing.T) {
 
 // plant-model "Fused arithmetic switched on": the build stops and says why.
 func TestFusedArithmeticIsRefused(t *testing.T) {
-	for _, flag := range []string{"-mfma", "-ffast-math"} {
-		out, err := exec.Command("g++", "-std=c++20", "-O2", flag, "-fsyntax-only", "plant.cpp").CombinedOutput()
-		if err == nil || !strings.Contains(string(out), "the plant must be compiled without fused multiply-add and fast math") {
+	check := func(flag string) (string, error) {
+		out, err := exec.Command("g++", "-std=c++20", "-O2", "-march=x86-64", flag, "-fsyntax-only", "plant.cpp").CombinedOutput()
+		return string(out), err
+	}
+	if out, err := check("-Wall"); err != nil { // else the refusals below could have another reason
+		t.Errorf("the flags of core.go: %v\n%s", err, out)
+	}
+	for _, flag := range []string{"-march=x86-64-v3", "-mfma", "-ffast-math"} {
+		out, err := check(flag)
+		if err == nil || !strings.Contains(out, "the plant must be compiled without fused multiply-add and fast math") {
 			t.Errorf("%s: %v\n%s", flag, err, out)
 		}
 	}
