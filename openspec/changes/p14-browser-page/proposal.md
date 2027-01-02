@@ -1,6 +1,6 @@
 # Proposal
 
-**Not approved yet.** This is the plan for the second of the three P14 changes.
+**Approved 2027-01-02.** This is the plan for the second of the three P14 changes.
 
 ## Why
 

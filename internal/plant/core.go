@@ -4,7 +4,11 @@
 
 package plant
 
+// The plainest x86-64 is named because some compilers start from a newer one: the g++ that Ubuntu ships
+// for amd64v3 fuses multiply-adds by default, which exp.hpp refuses.
+
 // #cgo CXXFLAGS: -std=c++20 -O2
+// #cgo amd64 CXXFLAGS: -march=x86-64
 // #cgo LDFLAGS: -static-libstdc++ -static-libgcc
 // #include "plant.h"
 import "C"

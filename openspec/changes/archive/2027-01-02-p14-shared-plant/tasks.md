@@ -16,7 +16,7 @@ are merged separately.
 - [x] 1.8 Repeat 1.1. Verify that all traces, verdicts and reports are byte-identical. If one differs, stop and ask (D9).
 - [x] 1.9 Run unit, e2e and browser tests, among them the recordings of real lights. Note the plant's time per step before and after.
 - [x] 1.10 Update README (prerequisites) and `plant/README.md`.
-- [ ] 1.11 **[user OK]** Push, PR, merge on green CI.
+- [x] 1.11 **[user OK]** Push, PR, merge on green CI. *Approved on 2027-01-02, in one PR with step 2.*
 
 ## 2. Step 2: the browser core (browser-core, sil-ci; medium)
 
@@ -30,10 +30,10 @@ are merged separately.
 - [x] 2.8 Confirmed by the owner on 2027-01-01: no other job needs the browser job (D8).
 - [x] 2.9 Add the CI job. Note its duration; split it by light if it is the longest of the workflow.
 - [x] 2.10 Document build and comparison in the README. Correct "The way to the page" with what was learned.
-- [ ] 2.11 **[user OK]** Push, PR, merge on green CI.
+- [x] 2.11 **[user OK]** Push, PR, merge on green CI.
 
 ## 3. Finish
 
 - [x] 3.1 Run `openspec validate p14-shared-plant --strict`.
 - [x] 3.2 Write the change for step 3, with the short-press requirement and the phone layout from the design, and ask for approval.
-- [ ] 3.3 **[user OK]** Archive this change.
+- [x] 3.3 **[user OK]** Archive this change.
