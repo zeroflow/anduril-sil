@@ -1,0 +1,55 @@
+# Spec Delta
+
+## ADDED Requirements
+
+### Requirement: LED models name their sources and range
+
+An LED model SHALL name its type, its voltage class (3, 6 or 12 V), its sources, whether its light is that of the bare LED
+or that in front of a light, and the highest current that was tested. With a datasheet it SHALL also name the rated current and
+the current up to which the datasheet was used. A part that comes from a third-party test SHALL be marked as such with its
+source, and with whether the test destroyed the LED.
+
+#### Scenario: Datasheet and test
+
+- **WHEN** the model of the 519A is read
+- **THEN** it names the Nichia document up to its highest current, and the test with its URL above that
+
+#### Scenario: No datasheet
+
+- **WHEN** the model of the FFL351A is read
+- **THEN** it names no datasheet and no rated current, and the whole table is marked as a test
+
+#### Scenario: Missing source
+
+- **WHEN** an LED model has a current range without a source
+- **THEN** loading fails and names the range
+
+### Requirement: LED tables follow from their raw points
+
+For every LED model built from a datasheet, the repo SHALL hold the points as read and the command that computes the table from them.
+
+#### Scenario: Table changed by hand
+
+- **WHEN** a value in such a table is changed without its raw points
+- **THEN** a unit test fails and names the LED
+
+### Requirement: LEDs that fit a light
+
+A light SHALL take an LED when the LED's voltage class matches the positions of its board or one of its other boards. A model
+fitted to one light SHALL fit that light only. Every other LED SHALL be refused with `led_incompatible`, and the message
+SHALL name the reason.
+
+#### Scenario: 6 V LED on a linear driver
+
+- **WHEN** the XHP70.3 HI (6 V) is chosen for the Emisar D1 (linear)
+- **THEN** it fails with `led_incompatible`, the message names both voltages, and no firmware starts
+
+#### Scenario: 6 V LED on a 6 V boost driver
+
+- **WHEN** the same LED is chosen for the Stellar X4
+- **THEN** it loads as one LED, with the string voltage of the light's own board
+
+#### Scenario: Unknown LED
+
+- **WHEN** an LED is chosen that does not exist
+- **THEN** it fails with `unknown_model` and names the LEDs that fit the light
