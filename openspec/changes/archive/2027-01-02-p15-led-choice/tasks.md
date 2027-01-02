@@ -17,7 +17,7 @@ Approved 2027-01-02: all three steps, as local commits. **[user OK]** marks what
 - [x] 1.6 `asil up --led`, `plant.led` in scenarios, `asil light --led`, LED list and range in state and catalogue (D5, D6),
       `docs/web-api.md`, `plant/README.md`. Verify: CLI and lifecycle tests, also for a failed start.
 - [x] 1.7 All plant traces equal those of 1.1; `asil check` of all suites and the tests against the recordings pass.
-- [ ] 1.8 **[user OK]** Merge step 1.
+- [x] 1.8 **[user OK]** Merge step 1. All three steps go in one PR, approved 2027-01-02.
 
 ## 2. The LEDs (medium; result: six more LEDs, each with its sources)
 
@@ -28,7 +28,7 @@ Approved 2027-01-02: all three steps, as local commits. **[user OK]** marks what
 - [x] 2.4 XHP70.3 HI: valid, and refused by each of the seven lights with the clear message (D4). Verify: unit test.
 - [x] 2.5 Run turbo for every light and LED; check current, light and heat against the LED tests, and note odd results in
       `plant/README.md`, and there that NTG35 is missing and why. Verify: no value leaves a table without the state saying `beyond`.
-- [ ] 2.6 **[user OK]** Merge step 2.
+- [x] 2.6 **[user OK]** Merge step 2. With 1.8.
 
 ## 3. Both pages (medium; result: LED selector on the bench page and in the browser)
 
@@ -45,9 +45,11 @@ Approved 2027-01-02: all three steps, as local commits. **[user OK]** marks what
       narrow and wide fonts.
 - [x] 3.7 Tiers `measured`, `derived`, `estimated` for each light with each LED (D9), in `asil` and on both pages. Verify: unit test
       of every light with every LED; page tests of the lists at every size with both fonts; no trace changes.
-- [ ] 3.8 **[user OK]** Look at the pages, then merge step 3.
+- [x] 3.8 **[user OK]** Look at the pages, then merge step 3. With 1.8.
+- [ ] 3.9 Trial of the LED choice in iOS Safari, in Firefox and on a real phone. *Not done when this change was archived: open. Tests
+      use Chrome only, also with phone sizes and touch events.*
 
 ## Workflow follow-up
 
-- `p14-browser-page` is archived, so this change can be archived once it is merged.
+- Archived in the PR that merges it, after `p14-browser-page`.
 - Later changes: LED and driver per channel; more lights; the DA1K, prediction first; NTG35 once there is data; deep red and UV.
