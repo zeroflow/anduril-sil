@@ -253,6 +253,9 @@ func TestBrowserOwnFile(t *testing.T) {
 	// too large for its light
 	p.give("large.hex", intelHex(append([]byte("\x000131.2026-12-11\x00"), make([]byte, 9000)...)))
 	p.wait(`document.querySelector("#fw-error").textContent.includes("8 KB of flash")`)
+	if got := p.eval(`document.querySelector("#fw-light").value`); got != "hank/emisar-d1v2/nofet" {
+		t.Errorf("after a refused file the dialog is on %v", got)
+	}
 
 	// A file without a model number that is no program: it ends on trial.
 	p.give("noise.hex", intelHex(bytes.Repeat([]byte{0xff, 0xcf}, 4000)))

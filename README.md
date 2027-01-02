@@ -71,7 +71,7 @@ P10 the D4v2, P11 the boost driver 0273, P12 the D1).
   version and hash, from PyPI. `YASIMAVR_DIR` names a checkout with the
   commit from `yasimavr.lock` instead of the fetch.
 - For `make browser` and `make browser-check`: what the AVR images and yasimavr need, Docker for the pinned
-  Emscripten image (about 3 GB), and Node 22 for the comparison.
+  Emscripten image (about 3 GB), and for the check Node 22 and a Chrome.
 - For `make check-avr`: Docker and the image `anduril-build:latest`
   (avr-gcc 14).
 
@@ -85,8 +85,8 @@ P10 the D4v2, P11 the boost driver 0273, P12 the D1).
 | `make test-c` | The fork's C unit tests (runtime under ASan+UBSan) and the C codec test against `protocol/vectors/frames.tsv`, on the pinned commit. |
 | `make test` | `go vet` and the Go unit tests: codec vectors, the lockstep session and the scenario driver against the fork's fake test firmware. |
 | `make uitest` | The tests of the web page in a headless Chrome (`google-chrome` or `chromium` in the PATH, or `ASIL_CHROME`); fails without one. Needs no firmware. |
-| `make browser` | Build the browser core, emulator and plant as WebAssembly, into `build/browser/site`. |
-| `make browser-check` | The same, and compare it with `asil` for every suite scenario of every light: the traces must be identical. |
+| `make browser` | Build the browser core, emulator and plant as WebAssembly, into `build/browser/site`, and the page that uses it into `build/browser/page`. |
+| `make browser-check` | The same, and compare it with `asil` for every suite scenario of every light: the traces must be identical. Then the operations of the page, and the page in a headless Chrome. |
 | `make e2e` | End-to-end scenarios against the real D3AA, 0461, D4K, D4S, D4v2, 0273 and D1 firmware. |
 | `make e2e-golden`, `make e2e-rest` | The same in two groups: the tests whose names end in `Goldens` or `Compare`, and all others. CI runs both in parts, such as `make e2e-rest PART=1/3`. |
 | `make check-avr` | Build `TARGET` with avr-gcc from the fork's `trunk` branch (upstream) and from the lock commit, and compare the hex files byte for byte. |
@@ -396,7 +396,7 @@ The recordings on offer are listed in `docs/hardware-checks/recordings.toml`.
 ## Browser core
 
 `browser/` is the bench without a server: yasimavr, the run loop of the AVR backend and the plant in one
-WebAssembly module per chip. It is the base for a page that runs a light in the browser; there is no page yet.
+WebAssembly module per chip. The page below runs on it.
 `asil` stays the reference.
 
 - **The same code.** `core.cpp` includes `backend/yasimavr/bus.cpp` and uses `internal/plant`; it replaces only
@@ -404,8 +404,8 @@ WebAssembly module per chip. It is the base for a page that runs a light in the 
   the same patches, and stops at anything it does not know.
 - **Lights are data.** `cmd/browserdata` writes `data.json` with the numbers of all lights and cells. Image and
   symbols are given at run time; without symbols (an own `.hex`) everything works but level, state name and the
-  firmware's readings (`dbg.*`). On the D4K and the 0273 the plant needs the level as well (`pwm.*`), so these two
-  stay dark without symbols.
+  firmware's readings (`dbg.*`). On the D4K and the 0273 the plant needs the level as well (`pwm.*`); without
+  symbols the core counts it from the PWM registers (`[dither]` in the light's model), exact once a level stands.
 - **Use.** `bench.mjs` boots one light and runs it, in Node or in a page; `scenario.mjs` plays a scenario file.
 - **The comparison** (`compare.mjs`) plays each scenario in the core and in `asil run` and compares the traces
   as text. There is no tolerance. A difference names light, scenario and line; both traces are in
@@ -415,6 +415,29 @@ WebAssembly module per chip. It is the base for a page that runs a light in the 
 make browser-check
 node browser/compare.mjs hank/emisar-d4v2       # one light, after make asil browser
 ```
+
+## The page without a bench
+
+`build/browser/page` is the page of `asil up --web` with the light in the browser: static files, for any web server.
+
+```bash
+make browser
+python3 -m http.server -d build/browser/page 8000
+```
+
+- **Firmware.** It starts the newest official release, from the catalogue of the
+  [web flasher](https://zeroflow.github.io/anduril-webflasher/), and checks its SHA-256. The key "Image" in the header
+  (on a phone below SIM) opens the dialog for an own `.hex`. The light is taken from the model number in it. A file that
+  is damaged, is for another chip or does not start is refused, and the light that runs goes on. The file does not
+  leave the browser. Without a network the page says so and takes an own file.
+- **Unknown.** An image does not say where level and state are, so the page shows neither.
+- **Settings** are kept for each light and image while the page is open, not longer.
+- **Parts.** `session.mjs` does what the supervisor does: pace, presses, tailcap, cell, clicks, samples.
+  `operations.mjs` plays one script in it and in `asil` and compares everything. `worker.mjs` runs it beside the page,
+  `image.mjs` reads files and catalogue, and `page/client.js` takes the place of `ui/web/js/client.js`.
+- **Address.** `?light=0151` opens a light by its model number. `?catalogue=PATH` takes another catalogue, on the same
+  server.
+- **Tested** in Chrome, also with the sizes and touch events of phones. Not tested: Safari, Firefox.
 
 ## Scenario files and debug channels
 
@@ -782,7 +805,7 @@ built yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
   `summary.md` becomes the job summary, also when checks fail.
   The two entries on the host build are the job `sil-host` and do not wait.
   The five suites in simavr do not run in CI; `compare` covers the same scenarios.
-- `browser`: `make browser-check`. Waits for `yasimavr`, and no job waits for it: when Emscripten cannot be
+- `browser`: `make browser-check`, with the Chrome of the runner image. Waits for `yasimavr`, and no job waits for it: when Emscripten cannot be
   fetched, the firmware jobs still give their results. The traces of a difference are the artifact `browser-traces`.
 - `compare`: `asil compare` for `fireflies/lume-x1/attiny1616`,
   `hank/emisar-d3aa`, `hank/emisar-d4k-3ch`, `hank/emisar-d4s`, `hank/emisar-d4v2`, `hank/noctigon-dm11/boost`

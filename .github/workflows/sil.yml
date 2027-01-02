@@ -185,7 +185,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           yasimavr: ${{ needs.yasimavr.result }}
-      - name: Build the browser core and compare it with asil
+      - name: Build the browser core, compare it with asil, and test its page
         run: make browser-check
       - name: Keep the traces of a difference
         if: failure()

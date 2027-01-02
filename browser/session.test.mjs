@@ -125,6 +125,25 @@ test("a run in parts gives what one run gives", async () => {
   assert.deepEqual(parts, whole);
 });
 
+test("heat, charge and settings go over to the next boot to the last bit", async () => {
+  const fw = firmware(D4V2), first = await Bench.create(await create("attiny1634"), data, D4V2);
+  first.plant({ soc: 0.7 });
+  first.boot(fw.image, fw.symbols);
+  first.input("button", 1); // 1H from off: it ramps up, and the head gets warm
+  first.run(5e6);
+  first.cut();
+  first.run(7e6);
+  const state = first.save(), eeprom = first.eeprom;
+  const next = await Bench.create(await create("attiny1634"), data, D4V2);
+  next.plant({ soc: 0.2 });
+  next.resume({ state, eeprom, base: 7e6 });
+  next.boot(fw.image, fw.symbols);
+  assert.equal(next.now, 7e6);
+  assert.deepEqual(next.eeprom, eeprom);
+  next.cut();
+  assert.deepEqual(next.save(), state);
+});
+
 // D5: the D4K and the 0273 light up without the level variable, with the same light once a level stands.
 for (const target of [D4K, DM11]) {
   test(`${target} without symbols has the light that it has with them`, async () => {

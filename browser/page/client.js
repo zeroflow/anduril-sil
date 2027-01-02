@@ -237,6 +237,7 @@ class FirmwareDialog {
       if (this.file.light) this.pick.value = this.file.light.target;
     } catch (e) {
       this.say(f.name + ": " + e.message);
+      if (this.c.running) this.pick.value = this.c.running.light.target;
     }
     this.paint();
   }
