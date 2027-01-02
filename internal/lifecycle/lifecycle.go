@@ -69,6 +69,7 @@ type UpOptions struct {
 	Temp *float64
 	// Battery, SOC and Ambient choose the plant's cell and start state.
 	Battery string
+	LED     string // "" for the light's own
 	SOC     *float64
 	Ambient *float64
 	// SensorOffset is the error of the light's temperature sensor (C); nil is an exact one.
@@ -155,6 +156,8 @@ func (o *UpOptions) plantFlags() string {
 	switch {
 	case o.Battery != "":
 		return "battery"
+	case o.LED != "":
+		return "led"
 	case o.SOC != nil:
 		return "soc"
 	case o.Ambient != nil:
@@ -178,12 +181,12 @@ func (o *UpOptions) fixedFlags() string {
 
 func (o *UpOptions) errFixed() error {
 	f := o.fixedFlags()
-	return apperr.Failed("invalid_argument", "--"+f+" is driven by the plant; use --battery, --soc, --ambient and --sensor-offset, or --plant none",
+	return apperr.Failed("invalid_argument", "--"+f+" is driven by the plant; use --battery, --led, --soc, --ambient and --sensor-offset, or --plant none",
 		map[string]any{"flag": f})
 }
 
 func (o *UpOptions) choice() plant.Choice {
-	ch := plant.Choice{Battery: o.Battery, SOC: plant.DefaultSOC, Ambient: plant.DefaultAmbient}
+	ch := plant.Choice{Battery: o.Battery, LED: o.LED, SOC: plant.DefaultSOC, Ambient: plant.DefaultAmbient}
 	if o.SOC != nil {
 		ch.SOC = *o.SOC
 	}

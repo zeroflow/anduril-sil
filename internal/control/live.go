@@ -10,6 +10,7 @@ import (
 
 	"github.com/zeroflow/anduril-sil/internal/apperr"
 	"github.com/zeroflow/anduril-sil/internal/events"
+	"github.com/zeroflow/anduril-sil/internal/plant"
 )
 
 // The types of the operations that came with the web page. docs/web-api.md is their
@@ -74,6 +75,23 @@ type LiveLight struct {
 	ILedA      *float64           `json:"i_led_a"`
 	ILedCmdA   *float64           `json:"i_led_cmd_a"`
 	Channels   map[string]float64 `json:"channels"`
+	// LEDs has one entry per LED type of the light; today there is one.
+	LEDs []LiveLED `json:"leds"`
+}
+
+// LiveLED is what the LEDs of one type carry, against what is known of them.
+type LiveLED struct {
+	Model    string   `json:"model"`
+	Name     string   `json:"name"`
+	Count    int      `json:"count"`
+	Channels []string `json:"channels"`
+	// PerLEDA is the largest mean current of one of them.
+	PerLEDA float64 `json:"per_led_a"`
+	// Range is where it lies: datasheet, tested or beyond.
+	Range string `json:"range"`
+	// OverRated is nil when no rated current is known.
+	RatedA    *float64 `json:"rated_a"`
+	OverRated *bool    `json:"over_rated"`
 }
 
 // LiveHeat are the temperatures.
@@ -302,15 +320,17 @@ type TimeResult struct {
 	Speed  float64 `json:"speed"`
 }
 
-// LightRequest is the body of POST /api/v1/light.
+// LightRequest is the body of POST /api/v1/light: another light, or without Target the
+// same light with another LED.
 type LightRequest struct {
-	Target string `json:"target"`
+	Target string `json:"target,omitempty"`
+	LED    string `json:"led,omitempty"` // without it the light's own
 }
 
-// Validate insists on a target.
+// Validate insists on one of them.
 func (r LightRequest) Validate() error {
-	if r.Target == "" {
-		return apperr.Failed("invalid_argument", `the light needs {"target": "..."}, one of the catalog's lights`, nil)
+	if r.Target == "" && r.LED == "" {
+		return apperr.Failed("invalid_argument", `the light needs {"target": "..."}, one of the catalog's lights, or {"led": "..."}, one of its leds`, nil)
 	}
 	return nil
 }
@@ -318,6 +338,7 @@ func (r LightRequest) Validate() error {
 // Switching is a switch under way; Phase is SwitchBuilding or SwitchStarting.
 type Switching struct {
 	Target string `json:"target"`
+	LED    string `json:"led,omitempty"` // when one was asked for
 	Phase  string `json:"phase"`
 }
 
@@ -330,6 +351,7 @@ const (
 // SwitchError is a switch that failed; the old light is there still, or again.
 type SwitchError struct {
 	Target  string         `json:"target"`
+	LED     string         `json:"led,omitempty"`
 	Code    string         `json:"code"`
 	Message string         `json:"message"`
 	Detail  map[string]any `json:"detail,omitempty"` // as in the error of the request
@@ -344,18 +366,22 @@ type LightResult struct {
 
 // Catalog is what there is to choose from.
 type Catalog struct {
-	Light      *CatalogLight   `json:"light"`
-	Cells      []CatalogCell   `json:"cells"`
-	Lights     []CatalogOther  `json:"lights"`
-	Recordings []RecordingInfo `json:"recordings"`
+	Light *CatalogLight `json:"light"`
+	// LEDs are those that fit the running light, its own one first.
+	LEDs       []CatalogLEDType `json:"leds"`
+	Cells      []CatalogCell    `json:"cells"`
+	Lights     []CatalogOther   `json:"lights"`
+	Recordings []RecordingInfo  `json:"recordings"`
 }
 
 // CatalogLight describes the running light.
 type CatalogLight struct {
-	ID       string           `json:"id"`
-	Name     string           `json:"name"`
-	Target   string           `json:"target"`
-	LED      CatalogLED       `json:"led"`
+	ID     string     `json:"id"`
+	Name   string     `json:"name"`
+	Target string     `json:"target"`
+	LED    CatalogLED `json:"led"`
+	// LEDs has one entry per LED type of the light; today there is one, for all channels.
+	LEDs     []CatalogLEDs    `json:"leds"`
 	Channels []CatalogChannel `json:"channels"`
 	Aux      *CatalogPlace    `json:"aux"`
 	Aux1     *CatalogPlace    `json:"aux1"`
@@ -398,6 +424,27 @@ func UIName(simple bool) *string {
 type CatalogLED struct {
 	Model string `json:"model"`
 	Count int    `json:"count"`
+}
+
+// CatalogLEDs are the LEDs of one type and the channels that feed them.
+type CatalogLEDs struct {
+	Model    string   `json:"model"`
+	Count    int      `json:"count"`
+	Channels []string `json:"channels"`
+}
+
+// CatalogLEDType is an LED that fits the running light.
+type CatalogLEDType struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Type     string  `json:"type"`
+	VoltageV float64 `json:"voltage_v"`
+	// RatedA is nil when no rated current is known; DatasheetToA when the values do not come from a datasheet.
+	RatedA       *float64          `json:"rated_a"`
+	DatasheetToA *float64          `json:"datasheet_to_a"`
+	TestedToA    float64           `json:"tested_to_a"`
+	Sources      []plant.LEDSource `json:"sources"`
+	Default      bool              `json:"default"` // the light's own
 }
 
 // CatalogChannel is a channel of the driver and the number of LEDs it feeds.

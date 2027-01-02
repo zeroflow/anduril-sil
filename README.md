@@ -286,7 +286,7 @@ build/asil run e2e/testdata/d3aa-click.json --trace build/click.ndjson
 
 | Command | What it does |
 |---|---|
-| `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, for `--backend host\|avr\|simavr\|yasimavr`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--fresh-eeprom`, `--wall-limit` (10s); `--plant auto\|on\|none` (below); with the plant `--battery` (the light's default cell), `--soc` (0–1, default 1) and `--ambient` (−40–60 C, default 25); without it `--vbat` (3.7) and `--temp` (25). `--web` serves a page ("Web UI" below), with `--listen`, `--web-port`, `--allow-host` and `--ui-dir`. |
+| `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, for `--backend host\|avr\|simavr\|yasimavr`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--fresh-eeprom`, `--wall-limit` (10s); `--plant auto\|on\|none` (below); with the plant `--battery` (the light's default cell), `--led` (the light's own LED), `--soc` (0–1, default 1) and `--ambient` (−40–60 C, default 25); without it `--vbat` (3.7) and `--temp` (25). `--web` serves a page ("Web UI" below), with `--listen`, `--web-port`, `--allow-host` and `--ui-dir`. |
 | `down [NAME]` | Stop the instance; `stopped:false` when it was not running. |
 | `status [NAME]` | Phase (`starting`, `ready`, `off` with an open tailcap, `halted`, `stopping`), sim time, inputs, last outputs, boots, the last firmware end, real-time lag, and `plant` (light, battery, ambient and the last `plant.*` values; `null` without a plant). `paused`, `tailcap` and `web` are there only when they apply. |
 | `list` | The live instances. |
@@ -375,6 +375,8 @@ lost, the bench lets go of a button the page held, within about 3 s.
 same instance and at the same address; each light keeps its own EEPROM there
 (`--fresh-eeprom` erases only that of the light it starts), and speed, room temperature and a pause stay. The present
 light runs until the other firmware is built, and comes back as it was set, but cold, if that one does not start.
+`asil light --led nichia-519a-5000k-r9080` changes only the LED: the light starts anew and cold, with its settings, cell
+and charge. `asil catalog` names the LEDs that fit (`leds`).
 
 **Lumens are estimates**, for every light: the recordings know the light in percent only. The
 page marks them `EST` and says what they rest on (`lumens_basis` in `plant/lights/`).
@@ -835,9 +837,11 @@ state as `out` events on the `plant.*` channels, only on change:
 Lights, LEDs and cells are TOML files under [`plant/`](plant/README.md),
 read when an instance starts: a new cell is one new file, no rebuild.
 `--battery` takes a file name from `plant/batteries/` that the light
-accepts (`battery_incompatible` otherwise). A scenario file takes the same
-choice as an optional block, `"plant": {"battery": "nimh-aa", "soc": 0.5,
-"ambient": 25}`; it then may not set `vbat` or `temp` but may change
+accepts (`battery_incompatible` otherwise), `--led` one from `plant/leds/`
+(`led_incompatible`). With another LED the light's own corrections from recordings no longer hold: the
+lumens then rest on the LED's datasheet and an estimate for the optic ("Another LED" in [`plant/README.md`](plant/README.md)). A scenario file takes the same
+choice as an optional block, `"plant": {"battery": "nimh-aa", "led": "nichia-519a-5000k-r9080",
+"soc": 0.5, "ambient": 25}`; it then may not set `vbat` or `temp` but may change
 `ambient`, and without it `asil run` behaves as before. `sensor_offset` (C, -10
 to 10, default 0) in the block is for comparisons with one real light: the
 error of its temperature sensor, added to `temp` but not to `plant.t_driver`.

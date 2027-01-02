@@ -45,6 +45,8 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | `[[channels]] rise_share` | | optional, with `switched`: time constant with which the current rises after switching on, as a share of the PWM period, [0, 0.5) |
 | `led.model`, `led.series` | | LED id and the number of LEDs in series |
 | `led.parallel` | | optional: number of equal strings in parallel (default 1); the driver current splits equally |
+| `led.voltage_v` | V | optional: voltage class of the LEDs that the board has places for, 3, 6 or 12; default: that of `led.model`. Other LEDs must have the same |
+| `optic` | | optional, 0.3 to 1, default 0.80: share of the light that gets through optic and glass. Used only with another LED than the light's own, whose table already holds it. 0.80 is an estimate |
 | `thermal.c_head_j_per_k`, `thermal.c_driver_j_per_k` | J/K | heat capacity of the head (LEDs) and of the driver board (MCU temperature sensor) |
 | `thermal.k_head_driver_w_per_k`, `thermal.k_driver_ambient_w_per_k` | W/K | conductances head to driver and driver to ambient; the smallest time constant C/k must be at least 0.1 s |
 | `thermal.c_body_j_per_k`, `thermal.k_head_body_w_per_k` | J/K, W/K | optional, both or neither: a second heat store behind the head (tube and cell), which exchanges heat with the head only |
@@ -73,16 +75,48 @@ current the voltage allows. The voltage drop of the sink itself is not modelled.
 
 ## leds/ID.toml
 
-One LED. `i_a` (A, from 0, increasing), `vf_v` (V) and `flux_lm` (lm) are
-tables over the current, interpolated linearly and extended beyond the
-last point; neither may decrease. `lm_per_w` (lm per optical W) turns
-flux into the optical power that does not heat the head.
+One LED.
 
-`flux_drop_per_k` (1/K, optional) is the share of the flux that is lost per
-kelvin of the head above 25 C; `flux_lm` then holds for a head at 25 C.
-Without it the flux depends on the current alone. The LEDs are hotter than
-the head by an amount that depends on the current: that part of the loss is
-in `flux_lm`.
+| Key | Unit | Meaning |
+|---|---|---|
+| `name`, `type` | | the name to show, and the type, which several files can share (`519A`) |
+| `voltage_v` | V | voltage class of one LED: 3, 6 or 12 |
+| `i_a`, `vf_v`, `flux_lm` | A, V, lm | tables over the current: from 0, increasing; read in straight lines and extended beyond the last point; neither voltage nor flux may decrease |
+| `lm_per_w` | lm/W | lumens per optical watt: gives the optical power, which does not heat the head |
+| `flux_drop_per_k` | 1/K | optional: share of the flux that is lost per kelvin of the head above 25 C; `flux_lm` then holds for a head at 25 C. The LEDs are hotter than the head by an amount that depends on the current: that part of the loss is in `flux_lm`. Without this key the flux depends on the current alone |
+| `flux_at` | | `led`: of the bare LED, for every light; `front`: what leaves one light, with the loss in its optic. Then `only_for` is needed |
+| `only_for` | | the ids of the lights that this file was fitted to; it is refused in others |
+| `rated_a` | A | optional: highest continuous current that the maker allows; missing when nobody states one |
+| `rated_from` | | the document of `rated_a`, when none of the sources is a datasheet |
+| `[[sources]]` | | where the tables come from, in order of current and without a gap up to their end: `kind` (`datasheet`, `test`, `recording`, `estimate`), `document`, `url` (not for recordings and estimates), `from_a`, `to_a`; optional `revision`, `date`, `conditions`, `bin`, and for a test `destroyed` |
+
+Files with `flux_at = "led"` are computed: `go run ./cmd/ledtable` makes them from `leds/raw/ID.toml`, which holds the
+points as they were read from datasheet and test, with the document's own temperature. The command turns them into
+values for a head at 25 C, with the junction warmer by its own heat (`rth_k_per_w`), and joins a test to the last point
+of the datasheet: a constant step in voltage, a factor in light. So one tested sample gives the shape above the
+datasheet, not the level. Tables end where the tested light is brightest. A test of `cmd/ledtable` fails when a file
+does not follow from its points.
+
+The other files belong to lights that were modelled before LEDs could be chosen; most were adjusted to recordings.
+
+### Another LED
+
+`--led`, `plant.led` in a scenario and `asil light --led` put another LED into a light: as many as it has, wired the
+same way. It must have the voltage of the places on the board and must not be fitted to another light; else the answer
+is `led_incompatible`. What belongs to the light stays: driver, resistances, heat, sensor. What was adjusted with the
+light's own LED goes: `output_factor`. The flux of the new LED is multiplied with `optic`.
+
+This is a model of a light nobody measured. Known weak points:
+
+- Whether the LED fits under the optic is not checked, and the light lost in the optic depends on the LED.
+- Behind a FET the voltage of the LED sets the current. Samples differ by about 0.2 V at high current, which is 1 to 2 A.
+- The bench allows more current than `rated_a` and shows it (`light.leds` in the state). It simulates no damage.
+- The full-power current of the Emisar D4S is a fixed estimate, so there it does not follow the LED.
+
+One LED type per light is what is built. The state and the catalogue already list LEDs per channel; a light with
+different LEDs on its channels, and boost drivers with several channels, are a later change.
+
+**Missing:** NTG35. Neither its datasheet nor a test with numbers was found, so there is no file.
 
 The recordings measured the light in percent only, so absolute lumens are an estimate for every light.
 

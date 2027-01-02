@@ -86,10 +86,11 @@ func (e *EnvBlock) Args() []string {
 		"--seed", strconv.FormatUint(uint64(e.Seed), 10)}
 }
 
-// PlantBlock chooses the plant's battery and start state; absent values
+// PlantBlock chooses the plant's battery, LED and start state; absent values
 // take the defaults of asil up.
 type PlantBlock struct {
 	Battery string   `json:"battery"`
+	LED     string   `json:"led"` // "" for the light's own
 	SOC     *float64 `json:"soc"`
 	Ambient *float64 `json:"ambient"`
 	// SensorOffset is the error of the MCU's temperature sensor of one real light, C
@@ -98,7 +99,7 @@ type PlantBlock struct {
 
 // Choice is the block as a plant choice.
 func (b *PlantBlock) Choice() plant.Choice {
-	ch := plant.Choice{Battery: b.Battery, SOC: plant.DefaultSOC, Ambient: plant.DefaultAmbient, SensorOffset: b.SensorOffset}
+	ch := plant.Choice{Battery: b.Battery, LED: b.LED, SOC: plant.DefaultSOC, Ambient: plant.DefaultAmbient, SensorOffset: b.SensorOffset}
 	if b.SOC != nil {
 		ch.SOC = *b.SOC
 	}

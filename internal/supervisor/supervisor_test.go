@@ -292,12 +292,16 @@ func TestWatchStreamCap(t *testing.T) {
 func TestSwitchLight(t *testing.T) {
 	var broken string // a firmware that does not start
 	prepare := make(chan struct{})
-	opt := Options{Switch: func(_ context.Context, p instance.Paths, spec instance.Spec, target string) (instance.Spec, error) {
+	opt := Options{Switch: func(_ context.Context, p instance.Paths, spec instance.Spec, r control.LightRequest) (instance.Spec, error) {
+		target := r.Target
 		<-prepare
 		switch target {
 		case "nobuild":
 			return spec, apperr.Infra("build_failed", "no build", map[string]any{"tail": "cc: why"})
 		case "nostart":
+			spec.Firmware = broken
+		}
+		if r.LED == "nostart" {
 			spec.Firmware = broken
 		}
 		spec.Target = target
@@ -340,14 +344,15 @@ func TestSwitchLight(t *testing.T) {
 		res control.LightResult
 		err error
 	}
-	light := func(target string) chan answer {
+	request := func(r control.LightRequest) chan answer {
 		ch := make(chan answer, 1)
 		go func() {
-			res, err := c.Light(ctx, control.LightRequest{Target: target})
+			res, err := c.Light(ctx, r)
 			ch <- answer{res, err}
 		}()
 		return ch
 	}
+	light := func(target string) chan answer { return request(control.LightRequest{Target: target}) }
 
 	// the build fails: same session, and the error is in the state
 	ans := light("nobuild")
@@ -399,6 +404,21 @@ func TestSwitchLight(t *testing.T) {
 	if l.SwitchError.Target != "nostart" || l.SwitchError.Code != "firmware_start_failed" || runTarget() != "b" {
 		t.Errorf("fallback: %+v, run.json %s", l.SwitchError, runTarget())
 	}
+	// the same with another LED in the same light: the request names no target
+	again := l.Session
+	ans = request(control.LightRequest{LED: "nostart"})
+	l = until("building with an LED", func(l control.Live) bool { return l.Switching != nil })
+	if *l.Switching != (control.Switching{Target: "b", LED: "nostart", Phase: control.SwitchBuilding}) {
+		t.Errorf("while building: %+v", l.Switching)
+	}
+	prepare <- struct{}{}
+	<-ans
+	l = until("the old LED again", func(l control.Live) bool {
+		return l.SwitchError != nil && l.SwitchError.LED != "" && l.Phase == control.PhaseReady && l.Session != again
+	})
+	if l.SwitchError.Target != "b" || l.SwitchError.LED != "nostart" || l.SwitchError.Code != "firmware_start_failed" || runTarget() != "b" {
+		t.Errorf("fallback: %+v, run.json %s", l.SwitchError, runTarget())
+	}
 	// and the instance can still be switched and stopped
 	third := l.Session
 	ans = light("c")
@@ -445,7 +465,8 @@ func TestSwitchKeepsSettings(t *testing.T) {
 	other := testPlant().Battery
 	other.ID = "other-cell"
 	// as `up` would make them: nothing of the running light in it
-	opt := Options{Switch: func(_ context.Context, p instance.Paths, spec instance.Spec, target string) (instance.Spec, error) {
+	opt := Options{Switch: func(_ context.Context, p instance.Paths, spec instance.Spec, r control.LightRequest) (instance.Spec, error) {
+		target := r.Target
 		spec.Target, spec.Firmware, spec.Speed, spec.Paused, spec.Plant = target, good, 1, false, testPlant()
 		if target == "nostart" {
 			spec.Firmware = broken

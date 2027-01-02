@@ -1,5 +1,11 @@
 # Nichia NVSW519A (519A), one LED, at Tj 25 C. Schema: plant/README.md.
 schema = 1
+name = "Nichia 519A (D3AA, D4K, D4S)"
+type = "519A"
+voltage_v = 3
+flux_at = "front"
+rated_a = 2.2
+only_for = ["emisar-d3aa", "emisar-d4k-3ch", "emisar-d4s"]
 source = "Nichia STS-DA1-6102D datasheet, Vf and relative flux graphs (read by eye, about 2-3 % of full scale); flux scaled to the maker's 1540 lm for the D3AA on 14500 (3 LEDs at 2 A, out the front)"
 # Forward current. The datasheet graphs start at about 100 mA; the 1 mA
 # point is an estimate (diode fit of the 105 and 250 mA points).
@@ -12,3 +18,11 @@ flux_lm = [0.0, 0.3, 32.0, 76.0, 148.0, 281.0, 380.0, 513.0, 597.0]
 # Luminous efficacy of radiation of a phosphor-converted white LED, to turn
 # flux into optical power. Estimate (about 280 to 300 lm/W for CRI 80 to 90).
 lm_per_w = 290.0
+
+[[sources]]
+kind = "datasheet"
+document = "Nichia STS-DA1-6102D"
+url = "https://led-ld.nichia.co.jp/api/data/spec/led/NVSW519AT-E(6102D)R70%20R8000%20R9080.pdf"
+from_a = 0
+to_a = 2.4
+conditions = "Tj 25 C, pulsed; light scaled to the D3AA"

@@ -32,6 +32,7 @@ const (
 // status lock.
 type recorder struct {
 	light *plant.Light // nil without a light model
+	led   *plant.LED
 
 	now       int64
 	version   uint64 // counts changes, for the stream
@@ -58,7 +59,9 @@ type recorder struct {
 	markN  int64
 }
 
-func newRecorder(light *plant.Light) *recorder { return &recorder{light: light} }
+func newRecorder(light *plant.Light, led *plant.LED) *recorder {
+	return &recorder{light: light, led: led}
+}
 
 // event folds ev in. st is the status before it.
 func (r *recorder) event(ev events.Event, st *control.Status) {
@@ -314,6 +317,14 @@ func (r *recorder) live(st *control.Status, session string) control.Live {
 	}
 	for name, a := range l.Light.Channels {
 		l.Light.Channels[name] = math.Round(a*1e4) / 1e4
+	}
+	if m := r.led; m != nil {
+		a := 0.0
+		if l.Light.ILedA != nil {
+			a = math.Round(r.light.PerLED(*l.Light.ILedA, l.Light.Channels)*1e4) / 1e4
+		}
+		l.Light.LEDs = []control.LiveLED{{Model: m.ID, Name: m.Name, Count: r.light.LEDCount(), Channels: channelNames(r.light),
+			PerLEDA: a, Range: m.Range(a), RatedA: m.RatedA, OverRated: m.OverRated(a)}}
 	}
 	if r.peak > 0 {
 		p := r.peak

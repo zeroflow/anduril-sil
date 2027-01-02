@@ -280,6 +280,7 @@ type UpCmd struct {
 	Speed        float64  `default:"1" help:"Real-time speed factor (0.01 to 1000)."`
 	Plant        string   `default:"auto" enum:"auto,on,none" help:"Plant: auto (on when the target has a light model), on or none (fixed vbat and temp)."`
 	Battery      string   `help:"Plant: battery model id (default: the light model's)."`
+	LED          string   `name:"led" help:"Plant: LED model id (default: the light's own; asil catalog lists those that fit)."`
 	SOC          *float64 `name:"soc" help:"Plant: state of charge at boot, 0 to 1 (default 1)."`
 	Ambient      *float64 `help:"Plant: ambient temperature, -40 to 60 C (default 25)."`
 	SensorOffset *float64 `name:"sensor-offset" help:"Plant: error of the light's temperature sensor, -10 to 10 C (default 0, an exact one; asil catalog names the measured light's). Write --sensor-offset=-8.1."`
@@ -312,7 +313,7 @@ func (c *UpCmd) Run(env *runEnv) error {
 	}
 	res, err := lifecycle.Up(env.context, lifecycle.UpOptions{
 		Name: name, Target: c.Target, Backend: c.Backend, FW: c.FW, Manual: c.Manual, Speed: c.Speed,
-		Plant: c.Plant, Battery: c.Battery, SOC: c.SOC, Ambient: c.Ambient, SensorOffset: c.SensorOffset,
+		Plant: c.Plant, Battery: c.Battery, LED: c.LED, SOC: c.SOC, Ambient: c.Ambient, SensorOffset: c.SensorOffset,
 		VBat: c.VBat, Temp: c.Temp, FreshEEPROM: c.FreshEEPROM, WallLimitS: int((ms + 999) / 1000),
 		Web: c.Web, Listen: c.Listen, WebPort: c.WebPort, AllowHosts: c.AllowHost, UIDir: c.UIDir,
 	})

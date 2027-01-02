@@ -188,7 +188,7 @@ func (s *supervisor) library() plant.Library { return plant.Library{Root: s.spec
 
 // Catalog implements control.Control.
 func (s *supervisor) Catalog(context.Context) (control.Catalog, error) {
-	c := control.Catalog{Cells: []control.CatalogCell{}, Lights: []control.CatalogOther{}, Recordings: []control.RecordingInfo{}}
+	c := control.Catalog{LEDs: []control.CatalogLEDType{}, Cells: []control.CatalogCell{}, Lights: []control.CatalogOther{}, Recordings: []control.RecordingInfo{}}
 	if s.spec.Repo == "" {
 		return c, nil // started outside the checkout, without a plant
 	}
@@ -214,12 +214,21 @@ func (s *supervisor) Catalog(context.Context) (control.Catalog, error) {
 		return c, nil
 	}
 	light := &s.spec.Plant.Light
-	c.Light = Describe(light)
+	led := &s.spec.Plant.LED
+	c.Light = Describe(light, led)
+	leds, err := lib.LEDs()
+	if err != nil {
+		return c, err
+	}
+	c.LEDs = LEDsFor(light, leds, led.ID)
 	bats, err := lib.Batteries()
 	if err != nil {
 		return c, err
 	}
 	c.Cells = CellsFor(light, bats)
+	if led.ID != light.LED.Model {
+		return c, nil // the recordings show the light with its own LED
+	}
 	c.Recordings, err = recordings.List(s.spec.Repo, light.ID)
 	return c, err
 }
@@ -236,10 +245,37 @@ func CellsFor(light *plant.Light, bats []plant.Battery) []control.CatalogCell {
 	return cells
 }
 
-// Describe is light in the catalogue.
-func Describe(l *plant.Light) *control.CatalogLight {
+// LEDsFor are the LEDs that fit light, for the catalogue.
+func LEDsFor(light *plant.Light, leds []plant.LED, chosen string) []control.CatalogLEDType {
+	out := []control.CatalogLEDType{}
+	for _, m := range light.LEDsFor(leds, chosen) {
+		t := control.CatalogLEDType{ID: m.ID, Name: m.Name, Type: m.Type, VoltageV: m.VoltageV, RatedA: m.RatedA, TestedToA: m.TestedToA(),
+			Sources: m.Sources, Default: m.ID == light.LED.Model}
+		if to := m.DatasheetToA(); to > 0 {
+			t.DatasheetToA = &to
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// channelNames are the channels of the light, one for a boost driver.
+func channelNames(l *plant.Light) []string {
+	out := []string{}
+	for _, ch := range l.Channels {
+		out = append(out, ch.Name)
+	}
+	if len(out) == 0 {
+		return []string{plant.MainChannel}
+	}
+	return out
+}
+
+// Describe is light, with the LED that it has, in the catalogue.
+func Describe(l *plant.Light, led *plant.LED) *control.CatalogLight {
 	out := &control.CatalogLight{ID: l.ID, Name: l.Name, Target: l.Target, Lumens: control.CatalogLumens{Estimate: true},
-		LED: control.CatalogLED{Model: l.LED.Model, Count: l.LEDCount()}}
+		LED:  control.CatalogLED{Model: led.ID, Count: l.LEDCount()},
+		LEDs: []control.CatalogLEDs{{Model: led.ID, Count: l.LEDCount(), Channels: channelNames(l)}}}
 	for _, ch := range l.Channels {
 		out.Channels = append(out.Channels, control.CatalogChannel{Name: ch.Name, LEDs: ch.LEDs})
 	}

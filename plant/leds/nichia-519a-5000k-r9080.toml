@@ -1,0 +1,33 @@
+# Computed from raw/nichia-519a-5000k-r9080.toml by `go run ./cmd/ledtable`: change that file, not this one.
+# One LED, bare, with the head at 25 C. The points at 0 and 1 mA are estimates.
+schema = 1
+name = "Nichia 519A 5000K R9080"
+type = "519A"
+voltage_v = 3
+flux_at = "led"
+rated_a = 2.2
+source = "Datasheet to 2.4 A, typical values; above that the shape of a test"
+i_a = [0.0, 0.001, 0.105, 0.2, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0, 2.4, 2.6, 3.0, 3.6, 4.0, 4.6, 5.0, 5.6, 6.0, 6.6, 7.0, 7.6]
+vf_v = [2.35, 2.45, 2.676, 2.722, 2.787, 2.836, 2.886, 2.948, 3.02, 3.107, 3.159, 3.18, 3.219, 3.273, 3.306, 3.352, 3.377, 3.418, 3.443, 3.478, 3.499, 3.529]
+flux_lm = [0.0, 0.4, 41.0, 77.6, 134.0, 188.9, 257.1, 353.8, 475.7, 638.8, 740.9, 788.5, 878.6, 1005.3, 1083.9, 1190.0, 1253.7, 1340.9, 1391.6, 1458.4, 1490.3, 1511.1]
+flux_drop_per_k = 0.0018
+lm_per_w = 290
+
+[[sources]]
+kind = "datasheet"
+document = "Nichia STS-DA1-6102D"
+revision = "Cat.No. 210816"
+url = "https://led-ld.nichia.co.jp/api/data/spec/led/NVSW519AT-E(6102D)R70%20R8000%20R9080.pdf"
+from_a = 0
+to_a = 2.4
+conditions = "Tj 25 C, pulsed"
+bin = "typical: 480 lm at 1.4 A"
+
+[[sources]]
+kind = "test"
+document = "koef3, test of one 519A sm503"
+url = "https://budgetlightforum.com/t/223258"
+date = "2024-03-14"
+from_a = 2.4
+to_a = 7.6
+conditions = "LED on a copper board at 25 C solder point, integrating sphere"

@@ -91,7 +91,7 @@ func collect(root string) (*data, error) {
 		}
 		out := light{Target: l.Target, Registers: l.Outputs(), Model: l.Numbers(&led), Cell: l.Battery.Default,
 			Anduril: *l.Anduril, Dither: l.Dither, Aux: l.Aux, AuxPWM: l.AuxPWM, Aux1: l.Aux1,
-			Catalog: control.Catalog{Light: supervisor.Describe(l), Cells: supervisor.CellsFor(l, cells), Lights: others, Recordings: recs}}
+			Catalog: control.Catalog{Light: supervisor.Describe(l, &led), Cells: supervisor.CellsFor(l, cells), Lights: others, Recordings: recs}}
 		for _, ch := range out.Registers {
 			if strings.HasPrefix(ch, "pwm.") && l.Dither == nil {
 				return nil, fmt.Errorf("%s reads %s and has no [dither]", l.ID, ch)

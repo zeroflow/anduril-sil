@@ -61,11 +61,30 @@ form_factors = ["AA", "14500"]
 `
 
 const testLED = `schema = 1
+name = "Test LED"
+type = "T"
+voltage_v = 3
+flux_at = "led"
+rated_a = 1.5
 source = "test"
 i_a = [0.0, 0.5, 1.0, 2.0]
 vf_v = [2.5, 2.8, 2.95, 3.15]
 flux_lm = [0.0, 100.0, 180.0, 300.0]
 lm_per_w = 300.0
+
+[[sources]]
+kind = "datasheet"
+document = "DS"
+url = "https://example.com/ds"
+from_a = 0
+to_a = 1.0
+
+[[sources]]
+kind = "test"
+document = "T"
+url = "https://example.com/t"
+from_a = 1.0
+to_a = 2.0
 `
 
 const testCell = `schema = 1

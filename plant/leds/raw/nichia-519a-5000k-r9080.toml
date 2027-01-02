@@ -1,0 +1,37 @@
+# Nichia NVSW519A, 5000 K, R9080. Schema: plant/README.md.
+# Charts on page 31 of the datasheet (5000 to 5700 K, R9080), read from the lines in the PDF.
+# lm_per_w, the usual value for this colour and CRI, is an estimate.
+schema = 1
+name = "Nichia 519A 5000K R9080"
+type = "519A"
+voltage_v = 3
+rated_a = 2.2
+source = "Datasheet to 2.4 A, typical values; above that the shape of a test"
+lm_per_w = 290.0
+flux_drop_per_k = 0.0018
+
+[datasheet]
+document = "Nichia STS-DA1-6102D"
+revision = "Cat.No. 210816"
+url = "https://led-ld.nichia.co.jp/api/data/spec/led/NVSW519AT-E(6102D)R70%20R8000%20R9080.pdf"
+conditions = "Tj 25 C, pulsed"
+bin = "typical: 480 lm at 1.4 A"
+tj_c = 25.0
+rth_k_per_w = 2.0
+i_a = [0.105, 0.2, 0.35, 0.5, 0.7, 1.0, 1.4, 2.0, 2.4]
+vf_v = [2.6763, 2.723, 2.7888, 2.8391, 2.8907, 2.955, 3.0305, 3.1229, 3.1787]
+flux = [0.0854, 0.1619, 0.2797, 0.3946, 0.5378, 0.7414, 0.9999, 1.3493, 1.5705]
+flux_lm = 480.0
+temp_c = [25.0, 40.0, 60.0, 85.0, 100.0, 120.0]
+vf_shift_v = [3.0297, 3.0004, 2.9628, 2.9169, 2.8928, 2.8637]
+flux_share = [1.0003, 0.9746, 0.9386, 0.8926, 0.862, 0.8176]
+
+[test]
+document = "koef3, test of one 519A sm503"
+url = "https://budgetlightforum.com/t/223258"
+date = "2024-03-14"
+conditions = "LED on a copper board at 25 C solder point, integrating sphere"
+# Read from the chart to the peak. The text gives 5 % more light at the peak than the chart; only the shape is used.
+i_a = [2.0, 2.4, 2.6, 3.0, 3.6, 4.0, 4.6, 5.0, 5.6, 6.0, 6.6, 7.0, 7.6]
+vf_v = [3.057, 3.104, 3.125, 3.164, 3.218, 3.251, 3.297, 3.322, 3.363, 3.388, 3.423, 3.444, 3.474]
+flux_lm = [613.9, 710.5, 756.2, 842.6, 964.1, 1039.5, 1141.2, 1202.3, 1286.0, 1334.6, 1398.6, 1429.2, 1449.2]

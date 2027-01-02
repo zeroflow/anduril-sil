@@ -97,6 +97,7 @@ type Status struct {
 // every plant.* channel.
 type PlantStatus struct {
 	Light   string  `json:"light"`
+	LED     string  `json:"led"`
 	Battery string  `json:"battery"`
 	Ambient float64 `json:"ambient"`
 	ILedCmd float64 `json:"i_led_cmd"`

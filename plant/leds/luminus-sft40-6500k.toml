@@ -1,5 +1,12 @@
 # Luminus SFT-40-W, 6500 K, 70 CRI, one LED. Schema: plant/README.md.
 schema = 1
+name = "Luminus SFT-40 6500K (Emisar D1)"
+type = "SFT-40"
+voltage_v = 3
+flux_at = "front"
+rated_a = 8.0
+rated_from = "Luminus PDS-003134 Rev 05"
+only_for = ["emisar-d1v2-nofet"]
 source = "djozz, budgetlightforum.com/t/67043, 2021-06-29: one SFT-40-WCS (flux bin N5, voltage bin VJ) on a cooled copper mount, 0.5 to 10.5 A, light and voltage read from the chart; Luminus PDS-003134 Rev 05 for bins, temperature and the point at 0.1 A; optic and the points at 0 and 1 mA are estimates"
 # Read from the chart, voltage within about 0.02 V. The datasheet, corrected to Tj 25 C, has 2.88 V
 # at 1.5 A and 3.37 V at 5 A. The source heats the chip more at high current, so it reads lower.
@@ -19,3 +26,14 @@ flux_lm = [0.0, 0.4, 45.0, 211.0, 398.0, 564.0, 721.0, 860.0, 995.0, 1117.0, 123
 flux_drop_per_k = 0.0026
 # Estimate, as for the SST-20 with 70 CRI.
 lm_per_w = 320.0
+
+[[sources]]
+kind = "test"
+document = "djozz, test of one SFT-40-WCS"
+url = "https://budgetlightforum.com/t/67043"
+date = "2021-06-29"
+from_a = 0
+to_a = 10.0
+conditions = "cooled copper mount; taken to 20 A, unsteady above 11 A; afterwards it worked as before, but the phosphor had changed and the white frame melted a little"
+bin = "N5, VJ"
+destroyed = false

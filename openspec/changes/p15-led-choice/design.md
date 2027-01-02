@@ -42,10 +42,12 @@ New keys; the loader stays strict.
 | `voltage_v` | nominal voltage class of one LED: 3, 6 or 12 |
 | `flux_at` | `led` = bare LED, `front` = already out of the light |
 | `rated_a` | highest continuous current in the datasheet; absent without a datasheet |
-| `datasheet_to_a` | up to here the table comes from the datasheet; absent without one |
-| `tested_to_a` | up to here somebody measured; the end of the table |
+| `rated_from` | document of `rated_a`, when no source is a datasheet |
 | `only_for` | lights whose fitted values this file belongs to; absent = for all |
-| `[[sources]]` | `kind` (`datasheet`, `test`), `document`, `revision`, `url`, `date`, `from_a`, `to_a`, `conditions`, `bin`, `destroyed` |
+| `[[sources]]` | `kind` (`datasheet`, `test`, `recording`, `estimate`), `document`, `revision`, `url`, `date`, `from_a`, `to_a`, `conditions`, `bin`, `destroyed` |
+
+How far datasheet and tests reach (`datasheet_to_a`, `tested_to_a` in the catalogue) follows from the sources, which
+must cover the table without a gap; so it cannot contradict them.
 
 The five files in use become `flux_at = "front"` with `only_for`. Their tables do not change by a digit.
 

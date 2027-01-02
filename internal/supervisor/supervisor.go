@@ -40,7 +40,7 @@ type Options struct {
 	// Switch prepares spec for another light: its firmware is built and its plant resolved, nothing
 	// else is touched. Speed, room temperature
 	// and pause follow when this run has ended. Without it `asil light` is refused.
-	Switch func(ctx context.Context, p instance.Paths, spec instance.Spec, target string) (instance.Spec, error)
+	Switch func(ctx context.Context, p instance.Paths, spec instance.Spec, r control.LightRequest) (instance.Spec, error)
 }
 
 type supervisor struct {
@@ -52,7 +52,9 @@ type supervisor struct {
 
 	downOnce sync.Once
 	downReq  chan struct{}
-	switchFn func(ctx context.Context, target string) (instance.Spec, error)
+	switchFn func(ctx context.Context, r control.LightRequest) (instance.Spec, error)
+	led      string         // that was asked for with the next light
+	keepCell bool           // the next run has the same light with another LED: cell and sensor error stay
 	switchMu sync.Mutex     // held while a switch is being prepared, and for good once one is agreed
 	next     *instance.Spec // the light to go on with; set before nextReq is closed
 	nextReq  chan struct{}
@@ -96,6 +98,8 @@ type handover struct {
 	prev *instance.Spec
 	// failed says why the last switch failed.
 	failed *control.SwitchError
+	// led was asked for with the light that starts now.
+	led string
 }
 
 func serve(ctx context.Context, name string, log *slog.Logger, opt Options, h *handover) (again bool, err error) {
@@ -157,24 +161,24 @@ func serve(ctx context.Context, name string, log *slog.Logger, opt Options, h *h
 	s.failed = h.failed
 	var started func(error)
 	if prev := h.prev; prev != nil {
-		s.setSwitching(spec.Target, control.SwitchStarting)
+		s.setSwitching(control.LightRequest{Target: spec.Target, LED: h.led}, control.SwitchStarting)
 		s.switchMu.Lock() // until the firmware runs; if it does not, this run is over
 		started = func(err error) {
 			if err == nil {
-				s.setSwitching("", "")
+				s.setSwitching(control.LightRequest{}, "")
 				s.switchMu.Unlock()
 				return
 			}
 			back := *prev
 			s.next = &back
-			s.fail(spec.Target, apperr.Infra("firmware_start_failed", "the firmware of "+spec.Target+" did not start: "+err.Error(), nil))
+			s.fail(control.LightRequest{Target: spec.Target, LED: h.led}, apperr.Infra("firmware_start_failed", "the firmware of "+spec.Target+" did not start: "+err.Error(), nil))
 			close(s.nextReq)
 		}
 	}
 	h.prev = nil
 	if opt.Switch != nil {
-		s.switchFn = func(ctx context.Context, target string) (instance.Spec, error) {
-			return opt.Switch(ctx, p, spec, target)
+		s.switchFn = func(ctx context.Context, r control.LightRequest) (instance.Spec, error) {
+			return opt.Switch(ctx, p, spec, r)
 		}
 	}
 	s.d = NewDriver(DriverConfig{
@@ -253,11 +257,14 @@ func serve(ctx context.Context, name string, log *slog.Logger, opt Options, h *h
 	next := *s.next
 	if h.failed == nil { // a switch, not the way back from one
 		now := s.d.Settings(spec)
-		h.prev = &now
+		h.prev, h.led = &now, s.led
 		next.Speed, next.Paused = now.Speed, now.Paused
 		if now.Plant != nil && next.Plant != nil {
 			pc := *next.Plant
 			pc.Ambient = now.Plant.Ambient
+			if s.keepCell {
+				pc.Battery, pc.SOC, pc.SensorOffset = now.Plant.Battery, now.Plant.SOC, now.Plant.SensorOffset
+			}
 			next.Plant = &pc
 		}
 	}
@@ -303,21 +310,21 @@ func (s *supervisor) stoppedLine() control.StoppedLine {
 	return control.StoppedLine{T: s.d.Status().T, K: "stopped", Restart: s.switchTo()}
 }
 
-// setSwitching tells the pages what is going on; an empty target ends it.
-func (s *supervisor) setSwitching(target, phase string) {
+// setSwitching tells the pages what is going on; an empty request ends it.
+func (s *supervisor) setSwitching(r control.LightRequest, phase string) {
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
 	s.pending = nil
-	if target != "" {
-		s.pending, s.failed = &control.Switching{Target: target, Phase: phase}, nil
+	if r.Target != "" {
+		s.pending, s.failed = &control.Switching{Target: r.Target, LED: r.LED, Phase: phase}, nil
 	}
 }
 
-func (s *supervisor) fail(target string, err error) {
+func (s *supervisor) fail(r control.LightRequest, err error) {
 	e := apperr.AsError(err)
 	s.stateMu.Lock()
 	defer s.stateMu.Unlock()
-	s.pending, s.failed = nil, &control.SwitchError{Target: target, Code: e.Code, Message: e.Message, Detail: e.Detail}
+	s.pending, s.failed = nil, &control.SwitchError{Target: r.Target, LED: r.LED, Code: e.Code, Message: e.Message, Detail: e.Detail}
 }
 
 // dress adds to the driver's state what only the supervisor knows.
@@ -337,16 +344,20 @@ func (s *supervisor) Light(ctx context.Context, r control.LightRequest) (control
 	if !s.switchMu.TryLock() {
 		return control.LightResult{}, apperr.Failed("light_switching", "another light is being started already", nil)
 	}
-	s.setSwitching(r.Target, control.SwitchBuilding)
+	if r.Target == "" {
+		r.Target = s.spec.Target
+	}
+	s.setSwitching(r, control.SwitchBuilding)
 	// not ctx: a page that is closed or sleeps meanwhile does not stop it
-	next, err := s.switchFn(s.life, r.Target)
+	next, err := s.switchFn(s.life, r)
 	if err != nil {
-		s.fail(r.Target, err)
+		s.fail(r, err)
 		s.switchMu.Unlock()
 		return control.LightResult{}, err
 	}
-	s.setSwitching(r.Target, control.SwitchStarting)
-	s.next = &next
+	s.setSwitching(r, control.SwitchStarting)
+	s.next, s.led = &next, r.LED
+	s.keepCell = r.LED != "" && r.Target == s.spec.Target
 	close(s.nextReq)
 	select {
 	case <-s.stopped:

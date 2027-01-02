@@ -69,6 +69,7 @@ func (p *Plant) read() { p.t, p.st = p.core.time(), p.core.state() }
 // Summary is what up, run.json and status report about a plant.
 type Summary struct {
 	Light   string  `json:"light"`
+	LED     string  `json:"led"`
 	Battery string  `json:"battery"`
 	SOC     float64 `json:"soc"`
 	Ambient float64 `json:"ambient"`
@@ -76,7 +77,7 @@ type Summary struct {
 
 // Summary describes the configuration.
 func (c *Config) Summary() Summary {
-	return Summary{Light: c.Light.ID, Battery: c.Battery.ID, SOC: c.SOC, Ambient: c.Ambient}
+	return Summary{Light: c.Light.ID, LED: c.LED.ID, Battery: c.Battery.ID, SOC: c.SOC, Ambient: c.Ambient}
 }
 
 // Config is the plant's configuration.

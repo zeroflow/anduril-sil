@@ -89,14 +89,19 @@ func (c *SpeedCmd) Run(env *runEnv) error {
 
 // LightCmd is `asil light`.
 type LightCmd struct {
-	Target string `arg:"" help:"Firmware target with a light model (asil catalog lists them)."`
+	Target string `arg:"" optional:"" help:"Firmware target with a light model (asil catalog lists them); without it the light stays."`
+	LED    string `name:"led" help:"LED model id (asil catalog lists those that fit; default: the light's own). The light starts anew, cold; without TARGET it keeps its cell and settings."`
 	InstanceFlag
 }
 
 // Run implements `asil light`.
 func (c *LightCmd) Run(env *runEnv) error {
+	req := control.LightRequest{Target: c.Target, LED: c.LED}
+	if err := req.Validate(); err != nil {
+		return err
+	}
 	return call(env, c.InstanceFlag, func(ctx context.Context, cl *control.Client) (control.LightResult, error) {
-		return cl.Light(ctx, control.LightRequest{Target: c.Target})
+		return cl.Light(ctx, req)
 	})
 }
 

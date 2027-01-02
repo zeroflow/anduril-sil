@@ -479,7 +479,7 @@ func TestAuxState(t *testing.T) {
 	light := &plant.Light{Driver: plant.DriverDACRanges, Aux: &plant.Aux{R: pin(0), G: pin(1), B: pin(2)},
 		Aux1:   &plant.Aux1{Pin: pin(3), Place: plant.PlaceButton},
 		AuxPWM: &plant.AuxPWM{RunCh: "run", RCh: "pr", GCh: "pg", BCh: "pb", FullScale: 255}}
-	r := newRecorder(light)
+	r := newRecorder(light, nil)
 	st := &control.Status{Outputs: map[string]float64{"dir": 0b1011, "port": 0b1010, "pr": 255, "pg": 51}}
 	r.event(events.Event{K: "boot", Boots: 1}, st)
 	l := r.live(st, "")
@@ -582,7 +582,7 @@ func TestPressWithoutCaller(t *testing.T) {
 
 // lumens_peak is the most light since the run began, not the last value.
 func TestLumensPeak(t *testing.T) {
-	r := newRecorder(&plant.Light{})
+	r := newRecorder(&plant.Light{}, nil)
 	st := &control.Status{Outputs: map[string]float64{}}
 	if l := r.live(st, ""); l.Light.LumensPeak != nil {
 		t.Errorf("peak %g before any light", *l.Light.LumensPeak)

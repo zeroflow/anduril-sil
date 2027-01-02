@@ -4,17 +4,17 @@ Approved 2027-01-02: all three steps, as local commits. **[user OK]** marks what
 
 ## 1. Choice in `asil` (medium; result: any scenario and instance can run with the 519A)
 
-- [ ] 1.1 Record the number lists of the seven lights and the hashes of all their plant traces before any change; a test
+- [x] 1.1 Record the number lists of the seven lights and the hashes of all their plant traces before any change; a test
       compares the lists bit by bit. Verify: the test passes, and fails when one LED value is changed.
-- [ ] 1.2 LED files: new keys (D1) in loader and the five existing files, without changing a value. Verify: tests for each
+- [x] 1.2 LED files: new keys (D1) in loader and the five existing files, without changing a value. Verify: tests for each
       missing or wrong key; 1.1 passes.
-- [ ] 1.3 Lights: `voltage_v`, `optic`; fitting rules and `led_incompatible` with its messages (D3, D4).
+- [x] 1.3 Lights: `voltage_v`, `optic`; fitting rules and `led_incompatible` with its messages (D3, D4).
       Verify: table test over all lights and LEDs, 3 V, 6 V and 12 V.
-- [ ] 1.4 Resolve a light with another LED: optic loss in, `output_factor` and `lumens_basis` out (D3). Verify: unit tests
+- [x] 1.4 Resolve a light with another LED: optic loss in, `output_factor` and `lumens_basis` out (D3). Verify: unit tests
       for lumens and for heat; 1.1 passes.
-- [ ] 1.5 `cmd/ledtable` with raw points, and the general 519A from the Nichia datasheet plus the test above it (D2).
+- [x] 1.5 `cmd/ledtable` with raw points, and the general 519A from the Nichia datasheet plus the test above it (D2).
       Verify: the command reproduces the file; at 1.4 A it meets the datasheet's typical values.
-- [ ] 1.6 `asil up --led`, `plant.led` in scenarios, `asil light --led`, LED list and range in state and catalogue (D5, D6),
+- [x] 1.6 `asil up --led`, `plant.led` in scenarios, `asil light --led`, LED list and range in state and catalogue (D5, D6),
       `docs/web-api.md`, `plant/README.md`. Verify: CLI and lifecycle tests, also for a failed start.
 - [ ] 1.7 All plant traces equal those of 1.1; `asil check` of all suites and the tests against the recordings pass.
 - [ ] 1.8 **[user OK]** Merge step 1.
