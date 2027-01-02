@@ -79,7 +79,7 @@ func collect(root string) (*data, error) {
 	}
 	others := []control.CatalogOther{}
 	for _, l := range lights {
-		others = append(others, control.CatalogOther{ID: l.ID, Name: l.FullName(), Brand: l.Brand, Target: l.Target, Running: []control.CatalogRunning{}})
+		others = append(others, control.CatalogOther{ID: l.ID, Name: l.FullName(), Brand: l.Brand, Tier: l.Tier, Target: l.Target, Running: []control.CatalogRunning{}})
 	}
 	boards, err := os.ReadFile(filepath.Join(root, "backend", "boards.def"))
 	if err != nil {

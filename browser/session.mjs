@@ -441,7 +441,7 @@ export class Session {
       a = all + own;
     }
     a = num(a);
-    return { model: m.id, name: m.name, count: n, channels, per_led_a: a,
+    return { model: m.id, name: m.name, tier: m.tier, count: n, channels, per_led_a: a,
       range: m.datasheet_to_a && a <= m.datasheet_to_a * SLACK ? "datasheet" : a <= m.tested_to_a * SLACK ? "tested" : "beyond",
       rated_a: m.rated_a, over_rated: m.rated_a === null ? null : a > m.rated_a * SLACK };
   }

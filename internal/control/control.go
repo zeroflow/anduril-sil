@@ -100,6 +100,7 @@ type PlantStatus struct {
 	LightName string  `json:"light_name"`
 	LED       string  `json:"led"`
 	LEDName   string  `json:"led_name"`
+	Tier      string  `json:"tier"` // measured, derived or estimated: how much of the light with this LED was measured
 	Battery   string  `json:"battery"`
 	Ambient   float64 `json:"ambient"`
 	ILedCmd   float64 `json:"i_led_cmd"`

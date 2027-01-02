@@ -14,7 +14,7 @@ import (
 
 // notPhysics are the fields of a model that the plant's C++ code does not need, and why.
 var notPhysics = []string{
-	"Light.ID", "Light.Schema", "Light.Brand", "Light.Name", "Light.Target", "Light.Source", "Light.LumensBasis", "Light.LED.Model", // names
+	"Light.ID", "Light.Schema", "Light.Brand", "Light.Tier", "Light.TierSource", "Light.Name", "Light.Target", "Light.Source", "Light.LumensBasis", "Light.LED.Model", // names
 	"Light.LED.Count", "Light.LED.VoltageV", "Light.Optic", "Light.Channels[].Name", "Light.Measured", "Light.SimpleUI", // for display
 	"Light.Anduril", "Light.Dither", // for the browser core
 	"Light.Aux", "Light.AuxPWM", "Light.Aux1", "Light.Clamp", // for display and invariants

@@ -366,7 +366,7 @@ func (s *supervisor) Light(ctx context.Context, r control.LightRequest) (control
 	out := control.LightResult{Target: r.Target, T: s.d.Status().T}
 	if next.Plant != nil {
 		sum := next.Plant.Summary()
-		out.Light, out.LED, out.LEDName = sum.LightName, sum.LED, sum.LEDName
+		out.Light, out.LED, out.LEDName, out.Tier = sum.LightName, sum.LED, sum.LEDName, sum.Tier
 	}
 	return out, nil
 }

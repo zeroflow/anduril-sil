@@ -166,15 +166,19 @@ type Light struct {
 	ID     string `toml:"-" json:"id"`
 	Schema int    `toml:"schema" json:"-"`
 	// Brand and Name are what people call the light. For display only.
-	Brand  string         `toml:"brand" json:"brand,omitempty"`
-	Name   string         `toml:"name" json:"name,omitempty"`
-	Target string         `toml:"target" json:"target"`
-	Driver string         `toml:"driver" json:"driver"`
-	Source string         `toml:"source" json:"source"`
-	DAC    DAC            `toml:"dac" json:"dac"`
-	Enable map[string]Pin `toml:"enable" json:"enable"`
-	Ranges []Range        `toml:"ranges" json:"ranges"`
-	Boost  Boost          `toml:"boost" json:"boost"`
+	Brand  string `toml:"brand" json:"brand,omitempty"`
+	Name   string `toml:"name" json:"name,omitempty"`
+	Target string `toml:"target" json:"target"`
+	// Tier says how far the model with its own LED was checked: TierMeasured, TierDerived or TierEstimated. TierSource
+	// is the hardware check behind the first. With another LED: TierWith.
+	Tier       string         `toml:"tier" json:"tier,omitempty"`
+	TierSource string         `toml:"tier_source" json:"tier_source,omitempty"`
+	Driver     string         `toml:"driver" json:"driver"`
+	Source     string         `toml:"source" json:"source"`
+	DAC        DAC            `toml:"dac" json:"dac"`
+	Enable     map[string]Pin `toml:"enable" json:"enable"`
+	Ranges     []Range        `toml:"ranges" json:"ranges"`
+	Boost      Boost          `toml:"boost" json:"boost"`
 	// Channels are the channels of a linear-pwm driver, which has no DAC,
 	// enable, ranges or boost.
 	Channels []PWMChannel `toml:"channels" json:"channels,omitempty"`

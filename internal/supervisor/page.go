@@ -203,7 +203,7 @@ func (s *supervisor) Catalog(context.Context) (control.Catalog, error) {
 	}
 	for i := range lights {
 		l := &lights[i]
-		o := control.CatalogOther{ID: l.ID, Name: l.FullName(), Brand: l.Brand, Target: l.Target, Running: running[l.Target],
+		o := control.CatalogOther{ID: l.ID, Name: l.FullName(), Brand: l.Brand, Tier: l.Tier, Target: l.Target, Running: running[l.Target],
 			Command: fmt.Sprintf("asil up NAME --target %s --web", l.Target)}
 		if o.Running == nil {
 			o.Running = []control.CatalogRunning{}
@@ -251,6 +251,7 @@ func LEDsFor(light *plant.Light, leds []plant.LED, chosen string) []control.Cata
 	for _, m := range light.LEDsFor(leds, chosen) {
 		t := control.CatalogLEDType{ID: m.ID, Name: m.Name(), Maker: m.Maker, HouseBrand: m.HouseBrand, Type: m.Type, VoltageV: m.VoltageV, RatedA: m.RatedA, TestedToA: m.TestedToA(),
 			Sources: m.Sources, Default: m.ID == light.LED.Model}
+		t.Tier, t.TierNote = light.TierWith(m.ID)
 		if to := m.DatasheetToA(); to > 0 {
 			t.DatasheetToA = &to
 		}

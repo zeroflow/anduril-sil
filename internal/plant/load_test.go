@@ -16,6 +16,7 @@ import (
 
 const testLight = `schema = 1
 target = "test/light"
+tier = "estimated"
 driver = "dac-ranges"
 source = "test"
 
@@ -227,6 +228,10 @@ func TestInvalidModels(t *testing.T) {
 		{"negative heat capacity", "plant/lights/test-light.toml", "c_head_j_per_k = 30.0", "c_head_j_per_k = -30.0", "thermal.c_head_j_per_k"},
 		{"stiff thermal", "plant/lights/test-light.toml", "c_driver_j_per_k = 5.0", "c_driver_j_per_k = 0.01", "thermal"},
 		{"driver kind", "plant/lights/test-light.toml", `driver = "dac-ranges"`, `driver = "pwm"`, "driver"},
+		{"no tier", "plant/lights/test-light.toml", `tier = "estimated"`, "", "tier"},
+		{"tier word", "plant/lights/test-light.toml", `tier = "estimated"`, `tier = "gold"`, "tier"},
+		{"measured without a report", "plant/lights/test-light.toml", `tier = "estimated"`, `tier = "measured"`, "tier_source"},
+		{"report of an estimate", "plant/lights/test-light.toml", `tier = "estimated"`, "tier = \"estimated\"\ntier_source = \"docs/hardware-checks/d1v2.md\"", "tier_source"},
 		{"rsense", "plant/lights/test-light.toml", "rsense_ohm = 3.3", "rsense_ohm = -3.3", "ranges[1].rsense_ohm"},
 		{"pin level", "plant/lights/test-light.toml", "bit = 6, level = 1", "bit = 6, level = 2", "enable.boost.level"},
 		{"vref key", "plant/lights/test-light.toml", `"3" = 2.5`, `V25 = 2.5`, "dac.vref_v"},

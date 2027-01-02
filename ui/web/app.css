@@ -98,8 +98,10 @@ input {
 .cell-backend { width: 100px; }
 .cell-firmware { width: 170px; }
 .cell-link { width: 132px; border-right: 0; border-left: 1px solid var(--edge); }
-#light { width: 232px; }
+#light { width: 264px; }
 #light, #led { text-overflow: ellipsis; }
+.pick { display: contents; }
+.face { display: none; }
 #message { flex: 1; min-width: 60px; display: flex; align-items: center; padding: 0 12px; overflow: hidden; }
 #message.error, .bad { color: var(--error); }
 
@@ -218,7 +220,11 @@ button.chip[aria-pressed="false"] { background: transparent; }
 
 @media (max-width: 1500px) {
   .cell { padding: 0 9px; }
-  #light { width: 214px; }
+  #light { width: 240px; }
+  #light, #led { padding: 0 4px; letter-spacing: 0; }
+  .cell-actual { width: 108px; }
+  #message { min-width: 20px; }
+  #sensor button { padding: 0 5px; }
   .group-press { width: 140px; }
   .group-clicks { width: 150px; }
   .group-cell { width: 336px; }
@@ -257,6 +263,15 @@ button.chip[aria-pressed="false"] { background: transparent; }
   button { min-width: 44px; }
   select, .bar select, .cell select { font-size: 16px; }
   .keys output, .ch-keys output { line-height: 42px; }
+
+  /* The closed lists of lights and LEDs in two lines: the name, and its tier below. */
+  .pick { display: block; position: relative; flex: 1; min-width: 0; }
+  .cell-light .pick { flex: none; }
+  #light, #led { width: 100%; -webkit-text-fill-color: transparent; } /* the arrow keeps its colour */
+  .pick option, .pick optgroup { -webkit-text-fill-color: var(--text); }
+  .face { display: flex; flex-direction: column; justify-content: center; position: absolute; inset: 0 0 0 7px; pointer-events: none; white-space: nowrap; overflow: hidden; font-family: var(--narrow); font-stretch: 75%; font-size: 16px; line-height: 18px; }
+  .face small { font-size: 13px; line-height: 15px; color: var(--dim); }
+  .pick :disabled + .face { opacity: .45; }
 
   /* status line; the SIM softkey opens the rest of it */
   #header { grid-area: head; position: relative; z-index: 3; align-self: start; display: grid; grid-template-columns: minmax(0, 1fr) 108px auto; height: auto; background: var(--bezel); }

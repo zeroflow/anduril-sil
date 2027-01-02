@@ -28,7 +28,7 @@ By the maintainer, 2027-01-02:
 - Another LED restarts the light: cold, with cell, charge and settings kept (D5).
 
 Approved with the plan: a current above the rating is allowed and marked (D5); both 519A files stay and show as one entry (D8); W1 is
-CSLNM1.TG (D7); LEDs per channel are in the format now, in the physics later (D6); tiers are a later change (D9).
+CSLNM1.TG (D7); LEDs per channel are in the format now, in the physics later (D6); tiers came in while building (D9).
 
 ## Decisions
 
@@ -209,9 +209,14 @@ light. Both stay as fitted files, and a third, general one serves the other ligh
 
 ### D9 Tiers, and the DA1K as their test
 
-Not built here. Rule for later: a light file gets `tier` (gold = this variant measured, silver = its driver type measured in
-another light, bronze = estimated). Gold holds for driver AND LED: another LED makes a gold light silver, derived, never written
-down. The catalogue can add the field without a new format.
+Built here after the maintainer tried the pages. The words are `measured`, `derived` and `estimated`, in files, JSON and on the pages.
+A light file has `tier` for the light with its own LED, and `tier_source`, its report, when it is measured. The driver kind cannot
+give it: D3AA and X4 share one, but only the X4's driver was measured. One function, `Light.TierWith`, gives the tier with an LED: another
+LED makes a measured light derived, the others stay. The catalogue carries the result and its sentence, so no page knows the rule.
+
+The tier stands behind the name in the lists. On a handheld that is too long for the closed list, so it has a second line there.
+The list of lights shows the running light with the LED it has now. The keys for the sensor error are IDEAL and REAL, because "MEASURED"
+would read as a tier.
 
 DA1K: Anduril model 0281 (`hw/hank/lume-x1`, avr32dd20), one XHP70.3 HI 5000K, wired for 6 or 12 V
 (not known; the firmware is the same for 6, 9 and 12 V). Against the measured X4 (0461,

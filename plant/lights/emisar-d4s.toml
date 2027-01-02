@@ -4,6 +4,7 @@ schema = 1
 brand = "Emisar"
 name = "D4S"
 target = "hank/emisar-d4s"
+tier = "derived"
 driver = "linear-pwm"
 source = "hw/hank/emisar-d4s/anduril.h, hw/hank/emisar-d4/hwdef.h (fork commit in anduril.lock); three 7135 and a FET: budgetlightforum.com/t/52204"
 lumens_basis = "the LED is a stand-in; turbo 2500 to 4800 lm by LED and cell"

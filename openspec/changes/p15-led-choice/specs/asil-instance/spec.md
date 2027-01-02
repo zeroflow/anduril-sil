@@ -21,7 +21,7 @@ An LED that does not fit SHALL fail before the firmware starts. `--led` with `--
 
 The state SHALL list the LEDs of the light with type, number and channels, whether the present current per LED is within the
 datasheet's range, within the tested range or beyond it, and whether it is above the rated current. Without a rated current it
-SHALL say that none is known. These values SHALL NOT be part of the trace.
+SHALL say that none is known. `asil status` and the answer of `asil light` SHALL give the tier of the light with its LED. These values SHALL NOT be part of the trace.
 
 #### Scenario: Above the rated current
 

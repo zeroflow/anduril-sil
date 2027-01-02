@@ -273,7 +273,11 @@ func (b *bench) catalog(w http.ResponseWriter, _ *http.Request) {
 		recs = []any{}
 	}
 	led := func(id, typ string, own bool) map[string]any {
-		return map[string]any{"id": id, "name": "Maker " + typ, "maker": "Maker", "house_brand": own, "type": typ, "voltage_v": 3, "rated_a": 3.0, "datasheet_to_a": 4.0, "tested_to_a": 6.0, "default": own,
+		tier, note := "measured", "Measured: with this LED."
+		if !own {
+			tier, note = "derived", "Derived: with another LED."
+		}
+		return map[string]any{"id": id, "tier": tier, "tier_note": note, "name": "Maker " + typ, "maker": "Maker", "house_brand": own, "type": typ, "voltage_v": 3, "rated_a": 3.0, "datasheet_to_a": 4.0, "tested_to_a": 6.0, "default": own,
 			"sources": []any{map[string]any{"kind": "datasheet", "document": "Sheet 1", "revision": "Rev 2", "url": "https://example.com/sheet.pdf", "from_a": 0, "to_a": 4.0},
 				map[string]any{"kind": "test", "document": "somebody's test", "url": "javascript:alert(1)", "from_a": 4.0, "to_a": 6.0}}}
 	}
@@ -286,8 +290,8 @@ func (b *bench) catalog(w http.ResponseWriter, _ *http.Request) {
 			"fresh_ui": "simple", "lumens": map[string]any{"estimate": true, "basis": "a bench test of the LED, less 15 % for the optic"}, "measured": map[string]any{"sensor_offset_c": -8.1, "source": "docs/hardware-checks/d1v2.md"}},
 		"leds":  []any{led("own-led", "SFT-40", true), led("other-led", "519A", false)},
 		"cells": []any{map[string]any{"id": "sony-vtc6", "form_factor": "18650", "capacity_ah": 3.0, "full_v": 4.2, "default": true}, map[string]any{"id": "other-18650", "form_factor": "18650", "capacity_ah": 2.0, "full_v": 4.2, "default": false}},
-		"lights": []any{map[string]any{"id": "emisar-d1v2-nofet", "name": "Emisar D1 (linear)", "brand": "Emisar", "target": "hank/emisar-d1v2/nofet", "running": []any{map[string]any{"instance": "t", "url": b.url()}}, "command": ""},
-			map[string]any{"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "brand": "Emisar", "target": "hank/emisar-d4v2", "running": []any{}, "command": "asil up NAME --target hank/emisar-d4v2 --web"}},
+		"lights": []any{map[string]any{"id": "emisar-d1v2-nofet", "name": "Emisar D1 (linear)", "brand": "Emisar", "tier": "measured", "target": "hank/emisar-d1v2/nofet", "running": []any{map[string]any{"instance": "t", "url": b.url()}}, "command": ""},
+			map[string]any{"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "brand": "Emisar", "tier": "measured", "target": "hank/emisar-d4v2", "running": []any{}, "command": "asil up NAME --target hank/emisar-d4v2 --web"}},
 		"recordings": recs,
 	})
 }

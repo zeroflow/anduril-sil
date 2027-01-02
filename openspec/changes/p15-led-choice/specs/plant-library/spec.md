@@ -69,3 +69,23 @@ SHALL name the reason.
 
 - **WHEN** an LED is chosen that does not exist
 - **THEN** it fails with `unknown_model` and names the LEDs that fit the light
+
+### Requirement: Tier of a light with an LED
+
+A light model SHALL say whether it was `measured` with its own LED, is `derived` from another light with the same type of driver, or is
+`estimated`. `measured` SHALL name its report. With another LED a measured light SHALL be derived; the other tiers SHALL stay.
+
+#### Scenario: Measured light with another LED
+
+- **WHEN** the Emisar D1 (linear) gets the SST-20
+- **THEN** it is derived, and with its own SFT-40 it is measured
+
+#### Scenario: Light that was never measured
+
+- **WHEN** the Emisar D4K gets any LED that fits
+- **THEN** it is derived, and the sentence says that this light was never measured
+
+#### Scenario: Measured without a report
+
+- **WHEN** a light file says `measured` and names no report in `docs/hardware-checks`
+- **THEN** loading fails and names the field

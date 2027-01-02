@@ -2,7 +2,7 @@
 // The page: takes state and samples from a source (the bench, or the demo), shows them, and sends what
 // the keys ask for. It keeps no opinion of its own about the light: every value and every lit key is
 // what the bench reported last.
-import { fillLights, fit, forLEDs, forLights, ledLabel } from "./names.js";
+import { fillLights, fit, forLEDs, forLights, ledLabel, showFace } from "./names.js";
 import { PressButton } from "./button.js";
 import { Client } from "./client.js";
 import { Demo } from "./demo.js";
@@ -185,15 +185,19 @@ function option(value, text) {
 // The lists of lights and LEDs show as much of each name as there is room for.
 function fitNames() {
   if (catalog) {
-    fit($("light"), forLights(catalog.lights));
+    fit($("light"), forLights(catalog.lights, { target: state.target, tier: ledOf(ledNow())?.tier }));
     fit($("led"), forLEDs(catalog.leds || []));
   }
+}
+for (const id of ["light", "led"]) {
+  $(id).addEventListener("change", () => showFace($(id)));
 }
 new ResizeObserver(fitNames).observe($("light"));
 new ResizeObserver(fitNames).observe($("led"));
 addEventListener("resize", fitNames);
 
 function fillCatalog() {
+  last.names = null;
   fillLights($("light"), catalog.lights);
   if (!catalog.lights.some((l) => l.target === state.target)) {
     $("light").prepend(option(state.target, state.target));
@@ -204,7 +208,7 @@ function fillCatalog() {
   fitNames();
   last.cell = null; // the list is new: choose again what is in the light
   const ref = [...$("ref-pick").selectedOptions].filter((o) => o.value !== "" && scope.ref !== null);
-  $("ref-pick").replaceChildren(option("", otherLED() ? "NONE: OTHER LED" : "NONE"), ...catalog.recordings.map((r) => option(r.id, r.title + (r.date ? ", " + r.date : ""))));
+  $("ref-pick").replaceChildren(option("", otherLED() && wasMeasured() ? "NONE: OTHER LED" : "NONE"), ...catalog.recordings.map((r) => option(r.id, r.title + (r.date ? ", " + r.date : ""))));
   for (const o of ref) { // the same light again: what is on the screen stays chosen
     if (o.value === "file") {
       $("ref-pick").append(o);
@@ -323,6 +327,8 @@ const ledNow = () => (state && state.light && state.light.leds && state.light.le
 const ledOf = (id) => (catalog && catalog.leds || []).find((l) => l.id === id);
 // Another LED than the light's own: then nothing here was measured on a real light.
 const otherLED = () => { const l = ledOf(ledNow()); return l !== undefined && !l.default; };
+// The light was measured with its own LED, so there are recordings with that.
+const wasMeasured = () => catalog.lights.some((l) => l.target === state.target && l.tier === "measured");
 const ledName = (id) => { const l = ledOf(id); return l ? ledLabel(l) : id; };
 
 // paintLED says what is known of the LED, and where it is now.
@@ -333,6 +339,7 @@ function paintLED() {
     return;
   }
   text("led-title", l.name);
+  text("led-tier", l.tier_note);
   const rated = l.rated_a === null ? "No rated current is known" : "Rated " + l.rated_a + " A";
   const where = { datasheet: "within its datasheet", tested: "within what somebody tested", beyond: "more than anybody tested; the curve is only extended" }[now.range];
   text("led-now", now.count + (now.count === 1 ? " LED" : " LEDs") + ", " + fixed(now.per_led_a, 2) + (now.count === 1 ? " A: " : " A each: ") + where + ". " + rated + (now.over_rated ? ", so this is too much. A real LED may die; here nothing breaks." : "."));
@@ -352,7 +359,7 @@ function paintLED() {
       return li;
     }));
   }
-  text("led-note", (l.house_brand ? l.type + " is a house brand of " + l.maker + ": who makes the LED is not known, and there is no known datasheet. " : "") + (otherLED() ? "The light was never measured with this LED: light, current and heat are estimates, and the recordings are left out because they show the light with its own LED. Whether the LED fits under the optic is not checked."
+  text("led-note", (l.house_brand ? l.type + " is a house brand of " + l.maker + ": who makes the LED is not known, and there is no known datasheet. " : "") + (otherLED() ? "Light, current and heat are estimates. Whether the LED fits under the optic is not checked." + (wasMeasured() ? " The recordings are left out: they show the light with its own LED." : "")
     : "This is the light's own LED."));
 }
 
@@ -379,7 +386,7 @@ function paintSensor(live, heat) {
   }
   const now = heat.sensor_offset_c;
   text("sensor-now", live ? signed(now) : DASH);
-  $("sensor-real").title = "The sensor of the measured light" + (otherLED() ? ", which has another LED," : "") + " reads " + signed(m.sensor_offset_c) + " (" + m.source + "). Take this to compare with a REF trace.";
+  $("sensor-real").title = "The sensor of the real light that the recordings are from" + (otherLED() ? ", which has another LED," : "") + " reads " + signed(m.sensor_offset_c) + " (" + m.source + "). Take this to compare with a REF trace.";
   for (const [id, v] of [["sensor-ideal", 0], ["sensor-real", m.sensor_offset_c]]) {
     $(id).disabled = !live;
     pressed($(id), live && now === v);
@@ -422,12 +429,18 @@ function paintNotice(live, next) {
   }
   for (const id of ["light", "led"]) {
     $(id).disabled ||= Boolean(sw);
+    showFace($(id));
+  }
+  const now = state ? state.target + " " + led : null;
+  if (now !== last.names) { // another tier
+    last.names = now;
+    fitNames();
   }
 }
 
 // follow keeps the two inputs on what the light has, also after a change from the CLI. What somebody is
 // typing or has chosen stays until the light itself changes.
-const last = { cell: null, ambient: null };
+const last = { cell: null, ambient: null, names: null };
 function follow(st) {
   const cell = st.cell ? st.cell.id : null;
   if (catalog && cell !== null && cell !== last.cell) {
@@ -747,7 +760,7 @@ $("led").addEventListener("change", () => {
   change = { led };
   text("switch-yes", "CHANGE LED");
   text("switch-title", "Change the LED to " + ledName(led) + "?");
-  text("switch-text", "The light starts anew, and cold. Its settings, the cell and the charge stay." + (ledOf(led).default ? "" : " It was never measured with this LED: what you see then rests on " + (ledOf(led).datasheet_to_a ? "the LED's datasheet and tests." : "a test of the LED.")));
+  text("switch-text", "The light starts anew, and cold. Its settings, the cell and the charge stay. " + ledOf(led).tier_note + (ledOf(led).default ? "" : " What you see then rests on " + (ledOf(led).datasheet_to_a ? "the LED's datasheet and tests." : "a test of the LED.")));
   $("switch").showModal();
 });
 $("light").addEventListener("change", () => {

@@ -27,6 +27,7 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 |---|---|---|
 | `target` | | firmware target, e.g. `hank/emisar-d3aa` |
 | `brand`, `name` | | what people read, in this order: the brand that the light is sold as, and its name ("Emisar D4v2 (FET+1)"). The brand is written here only. Both or none; without them the id is shown |
+| `tier`, `tier_source` | | how much of the light with its own LED was measured: `measured` (this light; `tier_source` is its report in `docs/hardware-checks`), `derived` (its type of driver, in another light) or `estimated` (nothing). With another LED `measured` becomes `derived`; that is not written down |
 | `driver` | | driver kind: `dac-ranges` (DAC, sense resistors, boost converter; keys `dac`, `enable`, `ranges`, `boost`) or `linear-pwm` (current sinks set by PWM; key `channels`). A key of the other kind is an error |
 | `dac.data_ch`, `dac.shift`, `dac.bits` | | sim-bus channel of the DAC data register; the value is `bits` wide, `shift` bits up |
 | `dac.vref_ch`, `dac.vref_mask`, `dac.vref_v` | V | reference register channel, the mask of its selector bits, and the volts per masked value (keys are register values: `{ "0" = 1.024 }`) |
@@ -128,7 +129,7 @@ The LEDs for every light, from datasheets and tests:
 | `luminus-sst20-6500k` | Luminus SST-20, 6500 K | 3 A | 6.8 A | 3 A |
 | `luminus-sft25r-6500k` | Luminus SFT-25R, 6500 K | 7.5 A | 8.2 A | 5 A |
 | `luminus-sft40-n5` | Luminus SFT-40, 6500 K | 8 A | 14.2 A | 8 A |
-| `osram-cslnm1` | ams Osram W1 (CSLNM1.TG) | 3.3 A | 5.6 A | 3 A |
+| `osram-cslnm1` | Osram W1 (CSLNM1.TG) | 3.3 A | 5.6 A | 3 A |
 | `ffl351a-3700k` | FireFlies FFL351A, 3700 K, a house brand: its maker is not known | none known | 8.4 A | not known |
 | `cree-xhp70-3-hi-6v` | Cree XHP70.3 HI, 5000 K, wired for 6 V | 7.2 A | 19.8 A | 7.2 A |
 

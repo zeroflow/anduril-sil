@@ -1,7 +1,7 @@
 # Computed from raw/osram-cslnm1.toml by `go run ./cmd/ledtable`: change that file, not this one.
 # One LED, bare, with the head at 25 C. The points at 0 and 1 mA are estimates.
 schema = 1
-maker = "ams Osram"
+maker = "Osram"
 type = "W1 (CSLNM1.TG)"
 voltage_v = 3
 flux_at = "led"

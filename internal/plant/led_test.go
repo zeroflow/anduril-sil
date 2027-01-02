@@ -280,7 +280,7 @@ func TestNames(t *testing.T) {
 			t.Errorf("%s: maker %q, type %q, name %q", m.ID, m.Maker, m.Type, m.Name())
 		}
 	}
-	for id, want := range map[string]string{"luminus-sft40-6500k": "Luminus SFT-40", "nichia-519a-sm503": "Nichia 519A", "osram-cslnm1": "ams Osram W1 (CSLNM1.TG)",
+	for id, want := range map[string]string{"luminus-sft40-6500k": "Luminus SFT-40", "nichia-519a-sm503": "Nichia 519A", "osram-cslnm1": "Osram W1 (CSLNM1.TG)",
 		"cree-xhp70-3-hi-6v": "Cree XHP70.3 HI", "ffl351a": "FireFlies FFL351A"} {
 		if labels[id] != want {
 			t.Errorf("%s is called %q, want %q", id, labels[id], want)

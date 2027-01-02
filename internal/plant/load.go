@@ -432,6 +432,18 @@ func validateLight(file string, m *Light) error {
 		c.str("name", m.Name)
 	}
 	c.str("target", m.Target)
+	switch m.Tier {
+	case TierMeasured:
+		if !strings.HasPrefix(m.TierSource, DirHardwareChecks+"/") {
+			c.fail("tier_source", "%s needs its report in %s, got %q", TierMeasured, DirHardwareChecks, m.TierSource)
+		}
+	case TierDerived, TierEstimated:
+		if m.TierSource != "" {
+			c.fail("tier_source", "only a measured light has one")
+		}
+	default:
+		c.fail("tier", "must be %s, %s or %s, got %q", TierMeasured, TierDerived, TierEstimated, m.Tier)
+	}
 	c.str("source", m.Source)
 	switch m.Driver {
 	case DriverDACRanges:

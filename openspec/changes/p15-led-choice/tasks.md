@@ -43,9 +43,11 @@ Approved 2027-01-02: all three steps, as local commits. **[user OK]** marks what
 - [x] 3.6 After the maintainer tried the page: no "each" with one LED; the maker in front of each LED and the brand in front of each
       light, each written once, in its model file; lists shorten the rest first. Verify: page tests with every light and LED,
       narrow and wide fonts.
-- [ ] 3.7 **[user OK]** Look at the pages, then merge step 3.
+- [x] 3.7 Tiers `measured`, `derived`, `estimated` for each light with each LED (D9), in `asil` and on both pages. Verify: unit test
+      of every light with every LED; page tests of the lists at every size with both fonts; no trace changes.
+- [ ] 3.8 **[user OK]** Look at the pages, then merge step 3.
 
 ## Workflow follow-up
 
 - `p14-browser-page` is archived, so this change can be archived once it is merged.
-- Later changes: LED and driver per channel; tiers; the DA1K, prediction first; NTG35 once there is data; deep red and UV.
+- Later changes: LED and driver per channel; more lights; the DA1K, prediction first; NTG35 once there is data; deep red and UV.

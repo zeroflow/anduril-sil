@@ -13,7 +13,7 @@
 </head>
 <body class="stale" data-view="light">
 <header id="header">
-  <div class="cell cell-light"><label class="label" for="light">Light</label><select id="light" disabled></select></div>
+  <div class="cell cell-light"><label class="label" for="light">Light</label><span class="pick"><select id="light" disabled></select><span class="face" aria-hidden="true"><span></span><small></small></span></span></div>
   <div class="cell cell-time"><span class="label">Sim time</span><output id="simtime" class="big">--:--:--.-</output></div>
   <div class="cell cell-sim"><span class="label">Simulation</span>
     <span class="keys"><button id="sim-run" type="button" disabled>RUN</button><button id="sim-stop" type="button" disabled>STOP</button></span></div>
@@ -75,7 +75,7 @@
       <span class="field"><input id="cell-soc" type="text" inputmode="decimal" autocomplete="off" aria-label="Charge of the new cell in percent" value="100" disabled><span class="unit">%</span></span>
       <button id="swap" type="button" disabled>SWAP CELL</button>
     </div>
-    <div class="fields led-row"><label class="label" for="led">LED</label><select id="led" disabled></select><button id="led-about" type="button" aria-label="About this LED: its sources and limits" disabled>INFO</button></div>
+    <div class="fields led-row"><label class="label" for="led">LED</label><span class="pick"><select id="led" disabled></select><span class="face" aria-hidden="true"><span></span><small></small></span></span><button id="led-about" type="button" aria-label="About this LED: its tier, sources and limits" disabled>INFO</button></div>
     <div class="fields"><span class="label">Tailcap</span>
       <span class="keys"><button id="tail-closed" type="button" disabled>CLOSED</button><button id="tail-open" type="button" disabled>OPEN</button></span></div>
   </section>
@@ -87,7 +87,7 @@
     </div>
     <div id="sensor" hidden>
       <span class="label">Sensor error <output id="sensor-now">&ndash;</output></span>
-      <span class="keys"><button id="sensor-ideal" type="button">IDEAL</button><button id="sensor-real" type="button">MEASURED</button></span>
+      <span class="keys"><button id="sensor-ideal" type="button">IDEAL</button><button id="sensor-real" type="button">REAL</button></span>
     </div>
   </section>
 </footer>
@@ -98,6 +98,7 @@
 </dialog>
 <dialog id="led-box" aria-labelledby="led-title">
   <h2 id="led-title"></h2>
+  <p id="led-tier"></p>
   <p id="led-now"></p>
   <ul id="led-sources"></ul>
   <p id="led-note"></p>

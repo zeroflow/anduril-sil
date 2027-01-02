@@ -291,7 +291,7 @@ func TestWebLEDSwitch(t *testing.T) {
 		t.Errorf("switch_error: %v", l["switch_error"])
 	}
 	session, soc := l["session"].(string), l["cell"].(obj)["soc"].(float64)
-	if v := Asil(t, 0, "light", "--led", other); v["light"] != "Emisar D1 (linear)" || v["led"] != other || v["led_name"] != "Nichia 519A 5000K R9080" {
+	if v := Asil(t, 0, "light", "--led", other); v["light"] != "Emisar D1 (linear)" || v["led"] != other || v["led_name"] != "Nichia 519A 5000K R9080" || v["tier"] != "derived" {
 		t.Errorf("asil light answers %v", v)
 	}
 	l = ready(session)

@@ -53,7 +53,7 @@ WebSocket and, complete each time, in every later `live` message. There are no d
   "firmware": {"state": "steady_state", "level": 130, "volts_v": 4.06, "temp_c": 31, "sleep": 0, "ui": "simple"},
   "light": {"lumens": 1266.8, "lumens_peak": 1836.1, "i_led_a": 4.176, "i_led_cmd_a": 4.176,
             "channels": {"linear": 4.176},
-            "leds": [{"model": "luminus-sft40-6500k", "name": "Luminus SFT-40 6500K (Emisar D1)", "count": 1, "channels": ["linear"],
+            "leds": [{"model": "luminus-sft40-6500k", "name": "Luminus SFT-40 6500K (Emisar D1)", "tier": "measured", "count": 1, "channels": ["linear"],
                       "per_led_a": 4.176, "range": "tested", "rated_a": 8, "over_rated": false}]},
   "heat": {"head_c": 38.4, "driver_c": 44.1, "sensor_c": 41.7, "ambient_c": 25, "sensor_offset_c": 0},
   "cell": {"id": "sony-vtc6", "soc": 0.9412, "volts_v": 3.98, "i_a": 4.176},
@@ -234,13 +234,14 @@ What there is to choose from. It does not change while the instance runs, except
   "leds": [
     {"id": "luminus-sft40-6500k", "name": "Luminus SFT-40 6500K (Emisar D1)", "maker": "Luminus", "house_brand": false, "type": "SFT-40", "voltage_v": 3, "rated_a": 8,
      "datasheet_to_a": null, "tested_to_a": 10, "default": true,
+     "tier": "measured", "tier_note": "Measured: this light was measured with this LED; ...",
      "sources": [{"kind": "test", "document": "...", "url": "https://...", "from_a": 0, "to_a": 10}]}
   ],
   "cells": [
     {"id": "sony-vtc6", "form_factor": "18650", "capacity_ah": 3.0, "full_v": 4.175, "default": true}
   ],
   "lights": [
-    {"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "brand": "Emisar", "target": "hank/emisar-d4v2",
+    {"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "brand": "Emisar", "tier": "measured", "target": "hank/emisar-d4v2",
      "running": [{"instance": "d4", "url": "http://127.0.0.1:8055/"}],
      "command": "asil up NAME --target hank/emisar-d4v2 --web"}
   ],
@@ -250,6 +251,9 @@ What there is to choose from. It does not change while the instance runs, except
   ]
 }
 ```
+
+`tier` is `measured`, `derived` or `estimated` ("How far to trust it" in `README.md`). In `leds` it is that of this light with the
+LED, and `tier_note` is the sentence to show for it. In `lights` it is that of the light with its own LED.
 
 - `light` is null without a light model; `cells` and `leds` are then empty. A boost driver has one channel,
   `main`. `light.channels` of the state uses the same names.
@@ -357,7 +361,7 @@ What happens, and what the page sees:
    used; `switching.phase` is `building`, for every page that is open.
    If this fails, the request answers the error, `switch_error` holds it, and nothing else has changed.
 2. The old light ends. The stream sends `stopped` with `restart`; the request answers
-   `{"target": "...", "light": "Emisar D4v2 (FET+1)", "led": "osram-cslnm1", "led_name": "ams Osram W1 (CSLNM1.TG)", "t": 83120000}`
+   `{"target": "...", "light": "Emisar D4v2 (FET+1)", "led": "osram-cslnm1", "led_name": "Osram W1 (CSLNM1.TG)", "tier": "derived", "t": 83120000}`
    (`t` is where the old run ended). The reply can get lost with the connection: rely on the stream.
 3. For about a second nothing answers. Then the page connects again and finds a new `session` with the new `target`
    (`phase` is `starting` until the firmware has booted): load `catalog` and `history` anew, clear the scope.

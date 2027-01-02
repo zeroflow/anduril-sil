@@ -28,6 +28,12 @@ With another LED it SHALL NOT offer recordings of the real light.
 - **WHEN** a name is too long for the list of lights or LEDs
 - **THEN** it loses what stands in brackets, as long as it stays clear which one it is, and never the brand or the maker
 
+#### Scenario: Tier
+
+- **WHEN** the page is open at any size
+- **THEN** each entry in the lists of lights and LEDs ends with its tier, the tier of the running light is readable without opening a
+  list, and INFO explains it in one sentence, for the own LED too
+
 #### Scenario: Recordings
 
 - **WHEN** a measured light runs with another LED

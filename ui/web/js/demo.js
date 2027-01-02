@@ -419,9 +419,9 @@ export class Demo {
         fresh_ui: "advanced", lumens: { estimate: true, basis: "a guess made for this demo" }, measured: this.id === "emisar-d1v2-nofet" ? { sensor_offset_c: -8.1, source: "docs/hardware-checks/d1v2.md" } : null,
       },
       leds: Object.entries(LEDS).map(([id, o]) => ({ id, name: o.maker + " " + o.type, maker: o.maker, house_brand: false, type: o.type, voltage_v: 3, rated_a: o.rated_a, datasheet_to_a: o.datasheet_to_a, tested_to_a: o.tested_to_a, default: id === "demo-a",
-        sources: [{ kind: "estimate", document: "made up for this demo", from_a: 0, to_a: o.tested_to_a }] })),
+        tier: "estimated", tier_note: "Estimated: everything in this demo is made up.", sources: [{ kind: "estimate", document: "made up for this demo", from_a: 0, to_a: o.tested_to_a }] })),
       cells: l.cells.map((id, i) => ({ id, form_factor: CELLS[id].form_factor, capacity_ah: CELLS[id].capacity_ah, full_v: CELLS[id].full_v, default: i === 0 })),
-      lights: Object.entries(LIGHTS).map(([id, o]) => ({ id, name: o.name, brand: o.name.split(" ")[0], target: o.target, running: [{ instance: "demo", url: "?demo=" + id }], command: "" })),
+      lights: Object.entries(LIGHTS).map(([id, o]) => ({ id, name: o.name, brand: o.name.split(" ")[0], tier: "estimated", target: o.target, running: [{ instance: "demo", url: "?demo=" + id }], command: "" })),
       recordings: this.led !== "demo-a" ? [] : [{ id: "demo-turbo", title: "made-up turbo run", date: "", level: 150, start_s: 0, end_s: 300, note: "computed, not measured" }],
     };
   }

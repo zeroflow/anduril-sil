@@ -178,17 +178,22 @@ func (p *page) layout(font string) {
 					if (seen(e) && (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)) out.push(name(e) + " does not hold its text");
 				}
 				// Each name in the lists of lights and LEDs fits, and starts with the brand or the maker.
-				for (const [s, all] of [[document.querySelector("#light"), asil.catalog.lights.map((l) => [l.target, l.brand, l.name])], [document.querySelector("#led"), asil.catalog.leds.map((l) => [l.id, l.maker, l.maker + " " + l.type])]]) {
+				for (const [s, all] of [[document.querySelector("#light"), asil.catalog.lights.map((l) => [l.target, l.brand, l.name, l.target === asil.state.target ? asil.catalog.leds.find((m) => m.id === asil.state.light.leds[0].model).tier : l.tier])], [document.querySelector("#led"), asil.catalog.leds.map((l) => [l.id, l.maker, l.maker + " " + l.type, l.tier])]]) {
 					if (!seen(s)) continue;
-					const c = s.cloneNode(false), texts = [...s.options].map((o) => o.textContent);
+					const face = s.nextElementSibling, c = s.cloneNode(false), texts = [...s.options].map((o) => o.textContent);
 					c.style.cssText = "position: fixed; visibility: hidden; width: max-content; min-width: 0; flex: none";
 					s.after(c);
+					// A handheld has the name on the face, the tier below it, and the whole of both in the open list.
+					const two = seen(face);
 					for (const o of s.options) {
-						c.replaceChildren(new Option(o.textContent));
-						const [, first, full] = all.find((l) => l[0] === o.value);
-						if (c.offsetWidth > s.offsetWidth) out.push(o.textContent + " needs " + c.offsetWidth + " of " + s.offsetWidth);
-						if (!o.textContent.startsWith(first + " ") || !full.startsWith(first + " ")) out.push(o.textContent + " does not start with " + first);
+						const [, first, full, tier] = all.find((l) => l[0] === o.value), shown = two ? o.dataset.name : o.textContent;
+						c.replaceChildren(new Option(shown));
+						if (c.offsetWidth > s.offsetWidth) out.push(shown + " needs " + c.offsetWidth + " of " + s.offsetWidth);
+						if (two ? o.textContent !== full + ", " + tier : !o.textContent.endsWith(", " + tier)) out.push(o.textContent + " is not " + full + ", " + tier);
+						if (!shown.startsWith(first + " ") || !full.startsWith(first + " ")) out.push(shown + " does not start with " + first);
+						if (two && o.selected && [...face.children].map((e) => e.textContent).join("|") !== shown + "|" + tier) out.push("the face says " + face.textContent);
 					}
+					if (two && (face.scrollWidth > face.clientWidth || face.scrollHeight > face.clientHeight)) out.push(face.textContent + " does not fit its list");
 					c.remove();
 					if (new Set(texts).size < texts.length) out.push("two names are the same: " + texts.join("|"));
 				}

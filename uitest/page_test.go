@@ -340,11 +340,11 @@ func TestChangeLED(t *testing.T) {
 	b, p := open(t)
 	p.eval(`document.querySelector("#ref-pick").value = "r1"; document.querySelector("#ref-pick").dispatchEvent(new Event("change"))`)
 	p.wait(`asil.scope.refOn`)
-	if got := p.eval(`[...document.querySelector("#led").options].map((o) => o.textContent).join("|") + "|" + document.querySelector("#led").value`); got != "Maker SFT-40, own|Maker 519A|own-led" {
+	if got := p.eval(`[...document.querySelector("#led").options].map((o) => o.textContent).join("|") + "|" + document.querySelector("#led").value`); got != "Maker SFT-40, measured|Maker 519A, derived|own-led" {
 		t.Errorf("LEDs: %v", got)
 	}
 	p.click("#led-about")
-	p.wait(`document.querySelector("#led-box").open && document.querySelector("#led-now").textContent === "1 LED, 2.90 A: within its datasheet. Rated 3 A." && document.querySelector("#led-note").textContent === "SFT-40 is a house brand of Maker: who makes the LED is not known, and there is no known datasheet. This is the light's own LED."`)
+	p.wait(`document.querySelector("#led-box").open && document.querySelector("#led-now").textContent === "1 LED, 2.90 A: within its datasheet. Rated 3 A." && document.querySelector("#led-tier").textContent === "Measured: with this LED." && document.querySelector("#led-note").textContent === "SFT-40 is a house brand of Maker: who makes the LED is not known, and there is no known datasheet. This is the light's own LED."`)
 	if got := p.eval(`[...document.querySelectorAll("#led-sources li")].map((l) => l.textContent + (l.querySelector("a")?.href ?? "")).join("|")`); got != "0.0 to 4.0 A, datasheet: Sheet 1, Rev 2https://example.com/sheet.pdf|4.0 to 6.0 A, test: somebody's test" {
 		t.Errorf("sources: %v", got)
 	}
@@ -352,7 +352,7 @@ func TestChangeLED(t *testing.T) {
 
 	pick := `(() => { const s = document.querySelector("#led"); s.value = "other-led"; s.dispatchEvent(new Event("change")); })()`
 	p.eval(pick)
-	p.wait(`document.querySelector("#switch").open && document.querySelector("#switch-title").textContent === "Change the LED to Maker 519A?" && document.querySelector("#switch-text").textContent.includes("never measured with this LED")`)
+	p.wait(`document.querySelector("#switch").open && document.querySelector("#switch-title").textContent === "Change the LED to Maker 519A?" && document.querySelector("#switch-text").textContent.includes("Derived: with another LED.")`)
 	p.click("#switch-no")
 	p.wait(`document.querySelector("#led").value === "own-led"`)
 	p.eval(pick)
@@ -372,7 +372,9 @@ func TestChangeLED(t *testing.T) {
 	b.set(func() { b.count = 1 })
 	p.wait(`document.querySelector("#section .sub.over").textContent === "4.40 A, rated 3"`)
 	p.click("#section .sub.over")
-	p.wait(`document.querySelector("#led-box").open && document.querySelector("#led-now").textContent.includes("within what somebody tested") && document.querySelector("#led-now").textContent.includes("too much") && document.querySelector("#led-note").textContent.includes("never measured")`)
+	p.wait(`document.querySelector("#led-box").open && document.querySelector("#led-now").textContent.includes("within what somebody tested") && document.querySelector("#led-now").textContent.includes("too much") && document.querySelector("#led-note").textContent.includes("recordings are left out") && document.querySelector("#led-tier").textContent === "Derived: with another LED."`)
+	// The closed lists say what the light is now, and nothing else on the page calls it measured.
+	p.wait(`document.querySelector("#light").selectedOptions[0].textContent === "Emisar D1 (linear), derived" && document.querySelector("#led").selectedOptions[0].textContent === "Maker 519A, derived" && ![...document.querySelectorAll("button")].some((b) => /measured/i.test(b.textContent))`)
 	b.set(func() { b.perLED = 7 }) // the dialog follows
 	p.wait(`document.querySelector("#led-now").textContent.includes("more than anybody tested")`)
 	p.click("#led-ok")

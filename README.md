@@ -288,13 +288,13 @@ build/asil run e2e/testdata/d3aa-click.json --trace build/click.ndjson
 |---|---|
 | `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, for `--backend host\|avr\|simavr\|yasimavr`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--fresh-eeprom`, `--wall-limit` (10s); `--plant auto\|on\|none` (below); with the plant `--battery` (the light's default cell), `--led` (the light's own LED), `--soc` (0–1, default 1) and `--ambient` (−40–60 C, default 25); without it `--vbat` (3.7) and `--temp` (25). `--web` serves a page ("Web UI" below), with `--listen`, `--web-port`, `--allow-host` and `--ui-dir`. |
 | `down [NAME]` | Stop the instance; `stopped:false` when it was not running. |
-| `status [NAME]` | Phase (`starting`, `ready`, `off` with an open tailcap, `halted`, `stopping`), sim time, inputs, last outputs, boots, the last firmware end, real-time lag, and `plant` (light, battery, ambient and the last `plant.*` values; `null` without a plant). `paused`, `tailcap` and `web` are there only when they apply. |
+| `status [NAME]` | Phase (`starting`, `ready`, `off` with an open tailcap, `halted`, `stopping`), sim time, inputs, last outputs, boots, the last firmware end, real-time lag, and `plant` (light, LED, `tier`, battery, ambient and the last `plant.*` values; `null` without a plant). `paused`, `tailcap` and `web` are there only when they apply. |
 | `list` | The live instances. |
 | `set CH=V...` | Set `button` (0/1), and without a plant `vbat` (0–10 V) and `temp` (−40–150 C), with one `ambient` (−40–60 C), at one sim time. The other mode's channels fail with `wrong_mode`. |
 | `press SEQ` | Press the button in click notation (below). |
 | `step DURATION` | Manual mode, or while paused: advance sim time by a Go duration (`100ms`, `8s`). |
 | `tailcap open\|closed` | Cut the power or give it back: the firmware ends on the spot (`power_cut`) and boots anew with its EEPROM. Sim time and the heat of the light go on. Also brings a halted instance back. |
-| `light [TARGET]` | Go on with another light in the same instance (see Web UI), or with `--led ID` and no target in the same light with another LED. |
+| `light [TARGET]` | Go on with another light in the same instance (see Web UI), or with `--led ID` and no target in the same light with another LED. The answer names both, with their `tier`. |
 | `cell [ID]` | Swap the cell for a type that fits (default: the same again) with `--soc` (default 1): power cut, new cell, boot, all at one sim time. With an open tailcap the light stays off. Needs the plant. |
 | `pause`, `resume`, `speed N` | Real-time mode: stop time, let it go on, change `--speed` while the instance runs. A `press` while paused fails with `paused`. |
 | `live`, `history` | What the page sees (`up --web` only): the whole light as one object with decoded aux LEDs and the last clicks; and the recent past, `--window 60s` (up to 1h), `--points 2000`. |
@@ -381,6 +381,15 @@ and charge. `asil catalog` names the LEDs that fit (`leds`).
 **The LED** is chosen beside the cell (on a phone below CELL, LED). INFO says what its values come from, and where it is now. The
 value under the lumens turns red when one LED gets more than it is rated for, or more than anybody tested. Nobody
 measured the lights with another LED than their own, so there are no recordings to compare with then.
+
+**How far to trust it** stands behind each light and LED in the lists, in INFO, and as `tier` in `asil status`, `asil light` and
+`asil catalog`. It belongs to the light together with its LED:
+
+| `tier` | What was measured | With its own LED |
+|---|---|---|
+| `measured` | This light with this LED. Brightness in percent and head temperature are fitted to it; lumens are still an estimate. | D4v2 (FET+1), D4v2 (boost), D1 (linear), X4 Stellar |
+| `derived` | The type of driver, but not this combination: either the light was measured with another LED, or only another light was. | D4K, D4S |
+| `estimated` | Nothing. Everything comes from sources and estimates. | D3AA |
 
 **Lumens are estimates**, for every light: the recordings know the light in percent only. The
 page marks them `EST` and says what they rest on (`lumens_basis` in `plant/lights/`).

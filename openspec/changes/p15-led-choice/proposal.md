@@ -50,4 +50,4 @@ None.
 - NTG35: no datasheet, no electrical test, maker unknown (design, D7). Left out for now, to be researched later; the docs say so. Deep red and UV: lumens say little there.
 - Different LEDs per channel, and boost drivers with more than one channel: format designed (D6), built with the first
   light that needs them.
-- More lights and their tiers, and the Emisar DA1K as test of an unmeasured model: the format leaves room (D8, D9).
+- More lights, and the Emisar DA1K as test of an unmeasured model: the format leaves room (D8, D9).

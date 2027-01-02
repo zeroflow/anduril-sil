@@ -10,6 +10,8 @@ schema = 1
 brand = "Emisar"
 name = "D4v2 (FET+1)"
 target = "hank/emisar-d4v2"
+tier = "measured"
+tier_source = "docs/hardware-checks/d4v2.md"
 driver = "linear-pwm"
 source = "pins and duties: hw/hank/emisar-d4v2/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); FET resistance and heat values: fitted to docs/hardware-checks/data/d4v2-2026-12-29*.csv; the rest is estimated, see the comments"
 # Estimate, for the reported lumens only: turbo about 4000 lm instead of 4322. The LED model's 15 % loss is that of the

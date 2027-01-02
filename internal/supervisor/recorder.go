@@ -323,7 +323,8 @@ func (r *recorder) live(st *control.Status, session string) control.Live {
 		if l.Light.ILedA != nil {
 			a = math.Round(r.light.PerLED(*l.Light.ILedA, l.Light.Channels)*1e4) / 1e4
 		}
-		l.Light.LEDs = []control.LiveLED{{Model: m.ID, Name: m.Name(), Count: r.light.LEDCount(), Channels: channelNames(r.light),
+		tier, _ := r.light.TierWith(m.ID)
+		l.Light.LEDs = []control.LiveLED{{Model: m.ID, Name: m.Name(), Tier: tier, Count: r.light.LEDCount(), Channels: channelNames(r.light),
 			PerLEDA: a, Range: m.Range(a), RatedA: m.RatedA, OverRated: m.OverRated(a)}}
 	}
 	if r.peak > 0 {

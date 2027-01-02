@@ -241,10 +241,10 @@ func TestBrowserChangeLED(t *testing.T) {
 	p := openPage(t, b.url+"&light=0113")
 	p.wait(browserLive)
 	p.phone(390, 844)
-	if got := p.eval(`[...document.querySelectorAll("#light optgroup")].map((g) => g.label + ": " + [...g.children].map((o) => o.textContent).join(", ")).join("; ")`); got != "Emisar: Emisar D1 (linear), Emisar D3AA, Emisar D4K (3 channels), Emisar D4S, Emisar D4v2 (FET+1), Emisar D4v2 (boost); FireFlies: FireFlies X4 Stellar" {
+	if got := p.eval(`[...document.querySelectorAll("#light optgroup")].map((g) => g.label + ": " + [...g.children].map((o) => o.textContent).join("; ")).join(" | ")`); got != "Emisar: Emisar D1 (linear), measured; Emisar D3AA, estimated; Emisar D4K (3 channels), derived; Emisar D4S, derived; Emisar D4v2 (FET+1), measured; Emisar D4v2 (boost), measured | FireFlies: FireFlies X4 Stellar, measured" {
 		t.Errorf("lights: %v", got)
 	}
-	if got := p.eval(`asil.catalog.leds.map((l) => l.maker + " " + l.type).join(", ")`); got != "Luminus SST-20, FireFlies FFL351A, Luminus SFT-25R, Luminus SFT-40, Nichia 519A, ams Osram W1 (CSLNM1.TG)" {
+	if got := p.eval(`asil.catalog.leds.map((l) => l.maker + " " + l.type + " " + l.tier).join(", ")`); got != "Luminus SST-20 measured, FireFlies FFL351A derived, Luminus SFT-25R derived, Luminus SFT-40 derived, Nichia 519A derived, Osram W1 (CSLNM1.TG) derived" {
 		t.Errorf("LEDs: %v", got)
 	}
 	p.sequence("10H") // advanced UI, kept in the EEPROM
@@ -389,7 +389,7 @@ func TestBrowserNames(t *testing.T) {
 			for _, s := range p.eval(`(() => {
 				const out = [];
 				for (const s of [document.querySelector("#light"), document.querySelector("#led"), document.querySelector("#fw-light")]) {
-					if (!s.checkVisibility()) continue;
+					if (!s.checkVisibility() || s.nextElementSibling?.matches(".face") && s.nextElementSibling.checkVisibility()) continue; // the face: TestBrowserPhoneLayout
 					const c = s.cloneNode(false);
 					c.style.cssText = "position: fixed; visibility: hidden; width: max-content; min-width: 0; flex: none";
 					s.after(c);
@@ -398,6 +398,10 @@ func TestBrowserNames(t *testing.T) {
 						if (c.offsetWidth > s.offsetWidth) out.push(o.textContent + " needs " + c.offsetWidth + " of " + s.offsetWidth);
 					}
 					c.remove();
+				}
+				for (const e of document.querySelectorAll("#header > *, #strip > section *")) {
+					const r = e.getBoundingClientRect(), box = e.closest("#header, #strip > section").getBoundingClientRect();
+					if (e.checkVisibility() && r.width > 0 && r.right > box.right + 0.5) out.push((e.id || e.className || e.textContent) + " sticks out by " + (r.right - box.right).toFixed(1));
 				}
 				const run = document.querySelector("#fw-run"), r = run.getBoundingClientRect(), box = document.querySelector("#fw").getBoundingClientRect();
 				for (const l of asil.catalog.lights) {

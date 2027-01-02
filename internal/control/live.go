@@ -83,6 +83,7 @@ type LiveLight struct {
 type LiveLED struct {
 	Model    string   `json:"model"`
 	Name     string   `json:"name"`
+	Tier     string   `json:"tier"`
 	Count    int      `json:"count"`
 	Channels []string `json:"channels"`
 	// PerLEDA is the largest mean current of one of them.
@@ -365,6 +366,7 @@ type LightResult struct {
 	Light   string `json:"light"`
 	LED     string `json:"led"`
 	LEDName string `json:"led_name"`
+	Tier    string `json:"tier"`
 	T       int64  `json:"t"` // where this run ends
 }
 
@@ -443,9 +445,12 @@ type CatalogLEDType struct {
 	Name  string `json:"name"`
 	Maker string `json:"maker"`
 	// HouseBrand: Maker sells it under its own brand; who makes it is not known.
-	HouseBrand bool    `json:"house_brand"`
-	Type       string  `json:"type"`
-	VoltageV   float64 `json:"voltage_v"`
+	HouseBrand bool   `json:"house_brand"`
+	Type       string `json:"type"`
+	// Tier of the light with this LED, and the sentence that explains it.
+	Tier     string  `json:"tier"`
+	TierNote string  `json:"tier_note"`
+	VoltageV float64 `json:"voltage_v"`
 	// RatedA is nil when no rated current is known; DatasheetToA when the values do not come from a datasheet.
 	RatedA       *float64          `json:"rated_a"`
 	DatasheetToA *float64          `json:"datasheet_to_a"`
@@ -478,6 +483,8 @@ type CatalogCell struct {
 type CatalogOther struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
+	// Tier is that with the light's own LED.
+	Tier string `json:"tier"`
 	// Brand is the first part of the name.
 	Brand   string           `json:"brand"`
 	Target  string           `json:"target"`
