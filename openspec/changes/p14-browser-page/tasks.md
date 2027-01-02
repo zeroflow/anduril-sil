@@ -1,6 +1,6 @@
 # Tasks
 
-**Needs approval before the start.** Tasks marked **[user OK]** need an explicit approval of their own. Both steps are merged separately.
+**Approved 2027-01-02.** Tasks marked **[user OK]** need an explicit approval of their own. Both steps are merged separately.
 
 ## 1. Step 1: the page with official firmware (large)
 
