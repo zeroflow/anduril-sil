@@ -18,6 +18,18 @@ See proposal.md for the why. What the code does today:
 
 **Non-Goals:** colour, beam and throw; LED ageing or failure; a claim of accuracy for a combination nobody measured.
 
+## Decided
+
+By the maintainer, 2027-01-02:
+
+- The four measured lights keep their curves (D8).
+- NTG35 is left out now and researched later; the docs say so (D7).
+- The XHP70.3 HI gets its LED file, but no light gets a board for it. It comes with the DA1K, which has it (D4, D9).
+- Another LED restarts the light: cold, with cell, charge and settings kept (D5).
+
+Approved with the plan: a current above the rating is allowed and marked (D5); both 519A files stay and show as one entry (D8); W1 is
+CSLNM1.TG (D7); LEDs per channel are in the format now, in the physics later (D6); tiers are a later change (D9).
+
 ## Decisions
 
 ### D1 LED files say what they are
@@ -77,16 +89,15 @@ With the own LED no multiplication takes place at all: not even a factor of 1.
 
 - A light's `[led]` gets `voltage_v` (default 3): what one position of its board takes. An LED of that class fits; count and
   wiring stay. The string voltage is `series` x `voltage_v`.
-- A light may have `[[led.boards]]`: another wiring for another class, for example one 6 V LED instead of 2S2P on a 6 V
-  boost driver. Only boards whose string voltage equals that of the default board load. Linear and FET channels have
-  one 3 V LED in series and no such boards.
+- No light gets a second board for another class. A 6 V LED in place of 2S2P would be electrically possible in the Stellar X4, but
+  is not sold.
 - Anything else fails before a firmware starts, with `led_incompatible`, for example: "XHP70.3 HI is a 6 V LED; the
   Emisar D1 (linear) feeds 3 V LEDs straight from one cell." The catalogue lists only what fits.
 - The size of the package is not checked: the files have no source for what fits under an optic.
 - Fitted files of other lights are refused too, and a general file is hidden where the own LED has the same `type`.
 
-In the first set the XHP70.3 HI (6 V) fits no light as sold. The Stellar X4 has a 6 V boost driver, so it gets a board with one
-of them: electrically possible, not sold, marked so. Without it that LED could not be chosen anywhere until the DA1K.
+So the XHP70.3 HI (6 V) is offered by no light yet. Its file is read, checked and tested like the others, and every present light
+refuses it with the message above. The DA1K will be a light with `voltage_v = 6`.
 
 ### D5 Changing the LED means a new start
 

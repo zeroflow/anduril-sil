@@ -1,6 +1,6 @@
 # Tasks
 
-**[user OK]** marks what needs the maintainer's word first.
+Approved 2027-01-02: all three steps, as local commits. **[user OK]** marks what still needs the maintainer's word.
 
 ## 1. Choice in `asil` (medium; result: any scenario and instance can run with the 519A)
 
@@ -8,7 +8,7 @@
       compares the lists bit by bit. Verify: the test passes, and fails when one LED value is changed.
 - [ ] 1.2 LED files: new keys (D1) in loader and the five existing files, without changing a value. Verify: tests for each
       missing or wrong key; 1.1 passes.
-- [ ] 1.3 Lights: `voltage_v`, `optic`, `[[led.boards]]`; fitting rules and `led_incompatible` with its messages (D3, D4).
+- [ ] 1.3 Lights: `voltage_v`, `optic`; fitting rules and `led_incompatible` with its messages (D3, D4).
       Verify: table test over all lights and LEDs, 3 V, 6 V and 12 V.
 - [ ] 1.4 Resolve a light with another LED: optic loss in, `output_factor` and `lumens_basis` out (D3). Verify: unit tests
       for lumens and for heat; 1.1 passes.
@@ -25,9 +25,9 @@
       3 %, voltage within 30 mV of the chart.
 - [ ] 2.2 SFT-25R and W1, charts read twice by eye. Verify: both readings within 20 mV and 2 %; otherwise the limits of 2.1.
 - [ ] 2.3 FFL351A from the test, marked as without datasheet. Verify: the file names no rated current.
-- [ ] 2.4 Stellar X4: board with one 6 V LED, marked as not sold (D4). Verify: string voltage, current per LED, refusal elsewhere.
+- [ ] 2.4 XHP70.3 HI: valid, and refused by each of the seven lights with the clear message (D4). Verify: unit test.
 - [ ] 2.5 Run turbo for every light and LED; check current, light and heat against the LED tests, and note odd results in
-      `plant/README.md`. Verify: no value leaves a table without the state saying `beyond`.
+      `plant/README.md`, and there that NTG35 is missing and why. Verify: no value leaves a table without the state saying `beyond`.
 - [ ] 2.6 **[user OK]** Merge step 2.
 
 ## 3. Both pages (medium; result: LED selector on the bench page and in the browser)

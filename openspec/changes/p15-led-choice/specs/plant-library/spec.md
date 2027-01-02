@@ -35,7 +35,7 @@ For every LED model built from a datasheet, the repo SHALL hold the points as re
 
 ### Requirement: LEDs that fit a light
 
-A light SHALL take an LED when the LED's voltage class matches the positions of its board or one of its other boards. A model
+A light SHALL take an LED when the LED's voltage class is that of the positions on its board. A model
 fitted to one light SHALL fit that light only. Every other LED SHALL be refused with `led_incompatible`, and the message
 SHALL name the reason.
 
@@ -44,10 +44,10 @@ SHALL name the reason.
 - **WHEN** the XHP70.3 HI (6 V) is chosen for the Emisar D1 (linear)
 - **THEN** it fails with `led_incompatible`, the message names both voltages, and no firmware starts
 
-#### Scenario: 6 V LED on a 6 V boost driver
+#### Scenario: LED that no light takes yet
 
-- **WHEN** the same LED is chosen for the Stellar X4
-- **THEN** it loads as one LED, with the string voltage of the light's own board
+- **WHEN** the models are checked
+- **THEN** the XHP70.3 HI is valid and has its sources, and each of the seven lights refuses it
 
 #### Scenario: Unknown LED
 
