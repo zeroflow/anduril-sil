@@ -97,7 +97,8 @@ With the own LED no multiplication takes place at all: not even a factor of 1.
 - Fitted files of other lights are refused too, and a general file is hidden where the own LED has the same `type`.
 
 So the XHP70.3 HI (6 V) is offered by no light yet. Its file is read, checked and tested like the others, and every present light
-refuses it with the message above. The DA1K will be a light with `voltage_v = 6`.
+refuses it with the message above. A light that takes it will have `voltage_v = 6`, or 12 with a second LED file:
+the datasheet knows both wirings, and which one the DA1K has is not known.
 
 ### D5 Changing the LED means a new start
 
@@ -209,7 +210,8 @@ Not built here. Rule for later: a light file gets `tier` (gold = this variant me
 another light, bronze = estimated). Gold holds for driver AND LED: another LED makes a gold light silver, derived, never written
 down. The catalogue can add the field without a new format.
 
-DA1K: Anduril model 0281 (`hw/hank/lume-x1`, avr32dd20), one XHP70.3 HI 5000K, 6 V. Against the measured X4 (0461,
+DA1K: Anduril model 0281 (`hw/hank/lume-x1`, avr32dd20), one XHP70.3 HI 5000K, wired for 6 or 12 V
+(not known; the firmware is the same for 6, 9 and 12 V). Against the measured X4 (0461,
 `hw/fireflies/lume-x1/attiny1616`):
 
 | | X4 | DA1K | For the model |
@@ -223,9 +225,11 @@ DA1K: Anduril model 0281 (`hw/hank/lume-x1`, avr32dd20), one XHP70.3 HI 5000K, 6
 | Efficiency, input limit, undervoltage | fitted or estimated | other LED, one string | estimate |
 | Heat, sensor delay, optic | fitted | other host | estimate |
 
-The top current is the best question for the measurement: with the X4's scale it is 4.6 A. The 32 W version 0282 uses 716 instead of
-856; if its name means LED power, 0281 gives about 6 A. The driver's designer names 5.5 A at 6 V. The prediction is
-written down before the light is measured.
+The top current is the best question for the measurement. With the X4's scale it is 4.6 A, if the LED is wired for 6 V. The 32 W version
+0282 uses 716 instead of 856; if its name means LED power, 0281 gives about 38 W, or 6 A at 6 V. The designer of the driver gives a
+nominal input of at most 40 W, and 5.5 A at 6 V or 2.75 A at 12 V as a conservative output (budgetlightforum.com/t/65319, first post,
+2021, about the first version of the driver). The wiring has to be found out first; the prediction is written down before the light
+is measured.
 
 ## Risks / Trade-offs
 
