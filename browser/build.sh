@@ -85,7 +85,7 @@ done
  for h in arch_*.h; do case "$h" in *_globals.h|*_utils.h) ;; *) echo "#include \"$h\"" ;; esac; done) > $B/gen/chip_headers.h
 # yasimavr's own build writes this one; nothing here shows the version
 printf '#define YASIMAVR_VERSION 0\n#define YASIMAVR_VERSION_STR "browser"\n' > $B/gen/sim_version.h
-go run ./cmd/browserdata > $B/site/data.json
+go run ./cmd/browserdata $B/site
 docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:$ROOT" -w "$ROOT" "$IMAGE" \
     bash browser/build.sh --inside "${EMCC_JOBS:-$(nproc)}" "${CHIPS[@]}"
 for chip in "${CHIPS[@]}"; do

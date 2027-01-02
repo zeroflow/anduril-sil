@@ -2,15 +2,20 @@
 // Plays suite scenarios in the browser core and in `asil run` with yasimavr, with the same firmware, and compares
 // the traces line by line. There is no tolerance. Exits with 1 when one line of one trace differs.
 //
-//   node browser/compare.mjs [--out DIR] [TARGET]...      (default: all lights that have a suite)
+//   node browser/compare.mjs [--out DIR] [--part K/N] [--report FILE] [TARGET]...      (default: all lights that have a suite)
+//   node browser/compare.mjs --check REPORT...
+//
+// --part takes the lights of one of N parts of about the same length; --report writes what was compared. --check reads
+// the reports of all parts: every scenario of every light must be equal, and in exactly one of them.
 //
 // Needs build/asil (make asil) and browser/build.sh. DIR gets both traces of every scenario (default
-// build/browser/traces). One scenario per CPU at a time; ASIL_JOBS sets another number.
-import { execFileSync, spawnSync } from "node:child_process";
+// build/browser/traces). One scenario for two CPUs at a time, one for each program; ASIL_JOBS sets another number.
+import { execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
 import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
+import { parseArgs } from "node:util";
 import { Bench } from "./bench.mjs";
 import { difference, play } from "./scenario.mjs";
 
@@ -24,35 +29,89 @@ async function compare({ target, name, fw, out }) {
   const { default: create } = await import(path.join(site, mcu + ".mjs"));
   const file = path.join(root, "suite", target, "scenarios", name + ".json"), sc = JSON.parse(read(file));
   const base = path.join(out, `${target.replaceAll("/", "-")}_${name}`);
-  const run = spawnSync(path.join(root, "build", "asil"), ["run", file, "--target", target, "--fw", path.join(fw, "anduril-host"), "--trace", base + ".asil.ndjson"],
-    { cwd: root, encoding: "utf8" });
-  if (run.status !== 0) throw new Error(`asil run: ${run.error ?? run.stderr}`);
-  const want = read(base + ".asil.ndjson").split("\n");
-  if (want.pop() !== "") throw new Error("asil's trace is cut off");
+  const run = spawn(path.join(root, "build", "asil"), ["run", file, "--target", target, "--fw", path.join(fw, "anduril-host"), "--trace", base + ".asil.ndjson"],
+    { cwd: root, stdio: ["ignore", "ignore", "pipe"] });
+  const ended = new Promise((resolve) => {
+    let said = "";
+    run.stderr.on("data", (d) => { said += d; });
+    run.once("error", (e) => resolve(String(e))).once("close", (status) => resolve(status === 0 ? null : said || `exit ${status}`));
+  });
   const bench = await Bench.create(create, data, target);
   const start = performance.now();
   const got = play(bench, sc, readFileSync(path.join(fw, "avr.bin")), read(fw, "avr.nm"));
   const speed = sc.end_ms / (performance.now() - start);
   writeFileSync(base + ".browser.ndjson", got.join("\n") + "\n");
+  const failed = await ended;
+  if (failed !== null) throw new Error("asil run: " + failed);
+  const want = read(base + ".asil.ndjson").split("\n");
+  if (want.pop() !== "") throw new Error("asil's trace is cut off");
   return { lines: got.length, speed, diff: difference(want, got) };
+}
+
+const withSuite = data.lights.map((l) => l.target).filter((t) => existsSync(path.join(root, "suite", t, "scenarios")));
+function scenarios(target) {
+  const names = readdirSync(path.join(root, "suite", target, "scenarios")).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
+  if (!names.length) throw new Error(`${target} has no scenarios`);
+  return names;
+}
+
+// Seconds of one CPU for the core alone, all scenarios, on a CI runner. Only the balance of the parts depends on them;
+// a light that is not here counts as 70.
+const COST = {
+  "hank/emisar-d1v2/nofet": 136, "hank/emisar-d4k-3ch": 72, "hank/emisar-d4v2": 72, "hank/emisar-d4s": 67,
+  "hank/noctigon-dm11/boost": 66, "fireflies/lume-x1/attiny1616": 51, "hank/emisar-d3aa": 26,
+};
+// part gives the lights of part k of n: the most expensive one first, each to the part that has least.
+function part(targets, text) {
+  const [, k, n] = (/^(\d+)\/(\d+)$/.exec(text) ?? []).map(Number);
+  if (!(k >= 1 && k <= n && n <= targets.length)) throw new Error(`--part ${text}: want K/N, N at most ${targets.length}`);
+  const cost = (t) => COST[t] ?? 70, parts = Array.from({ length: n }, () => ({ sum: 0, targets: [] }));
+  for (const t of targets.toSorted((a, b) => cost(b) - cost(a) || (a < b ? -1 : 1))) {
+    const least = parts.reduce((a, b) => (b.sum < a.sum ? b : a));
+    least.sum += cost(t);
+    least.targets.push(t);
+  }
+  return parts[k - 1].targets;
+}
+
+// check says what is wrong with the reports, nothing when all is well.
+function check(files) {
+  const seen = new Map(), wrong = [];
+  for (const f of files) {
+    for (const { target, name, equal } of JSON.parse(readFileSync(f, "utf8"))) {
+      const key = target + " " + name;
+      seen.set(key, (seen.get(key) ?? 0) + 1);
+      if (!equal) wrong.push(key + " differs");
+    }
+  }
+  const all = withSuite.flatMap((t) => scenarios(t).map((n) => t + " " + n));
+  for (const key of all) if (!seen.has(key)) wrong.push(key + " was not compared");
+  for (const [key, n] of seen) {
+    if (n > 1) wrong.push(`${key} was compared ${n} times`);
+    if (!all.includes(key)) wrong.push(key + " is no scenario of a suite");
+  }
+  console.log(wrong.length ? wrong.join("\n") : `all ${all.length} scenarios compared once, in ${files.length} parts`);
+  return wrong.length === 0;
 }
 
 if (!isMainThread) {
   parentPort.postMessage(await compare(workerData).catch((e) => ({ diff: e.stack })));
+} else if (process.argv[2] === "--check") {
+  process.exitCode = process.argv.length > 3 && check(process.argv.slice(3)) ? 0 : 1;
 } else {
-  const args = process.argv.slice(2);
-  const out = args[0] === "--out" ? path.resolve(args.splice(0, 2)[1]) : path.join(root, "build", "browser", "traces");
+  const { values: opt, positionals: args } = parseArgs({ allowPositionals: true, options: { out: { type: "string" }, part: { type: "string" }, report: { type: "string" } } });
+  const out = opt.out ? path.resolve(opt.out) : path.join(root, "build", "browser", "traces");
   mkdirSync(out, { recursive: true });
-  const withSuite = data.lights.map((l) => l.target).filter((t) => existsSync(path.join(root, "suite", t, "scenarios")));
-  const jobs = [];
-  for (const target of args.length ? args : withSuite) {
+  const jobs = [], report = [], wanted = args.length ? args : withSuite;
+  for (const target of opt.part ? part(wanted, opt.part) : wanted) {
     if (!withSuite.includes(target)) throw new Error(`no light ${target} with a suite`);
-    const names = readdirSync(path.join(root, "suite", target, "scenarios")).filter((f) => f.endsWith(".json")).map((f) => f.slice(0, -5));
-    if (!names.length) throw new Error(`${target} has no scenarios`);
     // the last line that build-fw.sh prints is the path of the launcher
     const launcher = execFileSync(path.join(root, "bin", "build-fw.sh"), [target, "--backend", "yasimavr"], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim().split("\n").pop();
-    for (const name of names) jobs.push({ target, name, fw: path.dirname(launcher), out });
+    for (const name of scenarios(target)) jobs.push({ target, name, fw: path.dirname(launcher), out });
   }
+  // the long ones first, so that none of them runs alone at the end
+  const length = ({ target, name }) => JSON.parse(read(root, "suite", target, "scenarios", name + ".json")).end_ms * (COST[target] ?? 70);
+  jobs.sort((a, b) => length(b) - length(a));
   const total = jobs.length;
   let equal = 0;
   const next = async () => {
@@ -62,10 +121,12 @@ if (!isMainThread) {
         worker.once("message", resolve).once("error", (e) => resolve({ diff: e.stack })).once("exit", () => resolve({ diff: "the worker ended without a result" }));
       });
       if (!r.diff) equal++;
+      report.push({ target: job.target, name: job.name, equal: !r.diff });
       console.log(`${r.diff ? "DIFFERS" : "equal"}  ${job.target} ${job.name}: ${r.diff ?? `${r.lines} lines, ${r.speed.toFixed(1)}x real time`}`);
     }
   };
-  await Promise.all(Array.from({ length: Number(process.env.ASIL_JOBS) || availableParallelism() }, next));
+  await Promise.all(Array.from({ length: Number(process.env.ASIL_JOBS) || Math.max(1, Math.round(availableParallelism() / 2)) }, next));
   console.log(`${equal} of ${total} traces equal`);
+  if (opt.report) writeFileSync(opt.report, JSON.stringify(report) + "\n");
   process.exitCode = equal === total ? 0 : 1;
 }

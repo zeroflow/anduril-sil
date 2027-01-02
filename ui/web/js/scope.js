@@ -10,7 +10,6 @@ export const ROWS = 8;
 const TIMES = [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 30, 60, 120, 300];
 const HOUR_OF_SAMPLES = 180000;
 const FONT = "system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif";
-const NARROW = "'Roboto Condensed', Bahnschrift, 'Avenir Next Condensed', 'Arial Narrow', 'Liberation Sans Narrow', sans-serif";
 const LEAST_FULL = 1000; // lm
 const PAD = { left: 38, right: 44, top: 24, lane: 34, bottom: 22 }; // right: the decades; lane: events and button
 
@@ -44,6 +43,7 @@ export class Scope {
     this.dirty = true;
     this.lastDraw = 0;
     const css = getComputedStyle(document.documentElement);
+    this.narrow = css.getPropertyValue("--narrow");
     this.colour = Object.fromEntries(["ch1", "ch2", "ch3", "ch4"].map((c) => [c, css.getPropertyValue("--" + c).trim()]));
     new ResizeObserver(() => {
       this.draw();
@@ -396,14 +396,19 @@ export class Scope {
     if (this.canvas.width !== Math.round(w * r) || this.canvas.height !== Math.round(h * r)) {
       this.canvas.width = Math.round(w * r);
       this.canvas.height = Math.round(h * r);
+      this.narrow = getComputedStyle(document.documentElement).getPropertyValue("--narrow");
     }
     const c = this.canvas.getContext("2d");
     c.setTransform(r, 0, 0, r, 0, 0);
     c.clearRect(0, 0, w, h);
-    const gw = w - PAD.left - PAD.right;
     const gh = h - PAD.top - PAD.lane - PAD.bottom;
+    this.g = { y0: PAD.top, h: gh, dy: gh / ROWS, yc: PAD.top + gh / 2 };
+    c.font = "12px " + this.narrow;
+    const decades = this.decades().map(([txt]) => Math.ceil(c.measureText(txt).width) + 9);
+    const padRight = Math.max(PAD.right, ...decades); // more with a wide font
+    const gw = w - PAD.left - padRight;
     this.drawnWidth = w;
-    this.g = { x0: PAD.left, y0: PAD.top, w: gw, h: gh, dx: gw / COLS, dy: gh / ROWS, yc: PAD.top + gh / 2 };
+    this.g = { x0: PAD.left, y0: PAD.top, w: gw, h: gh, dx: gw / COLS, dy: gh / ROWS, yc: PAD.top + gh / 2, padRight };
     this.graticule(c);
     this.drawMarks(c);
     c.save();
@@ -525,7 +530,7 @@ export class Scope {
     const r = this.ref;
     this.trace(c, "#c9ced4", r.t, (i) => r.light[i], "ch1", r.shift, 1, [], true);
     this.trace(c, "#c9ced4", r.t, (i) => r.head[i], "ch2", r.shift, 1, [5, 3], false);
-    c.font = "12px " + NARROW;
+    c.font = "12px " + this.narrow;
     const label = (txt, series, name) => {
       const from = Math.max(this.left - r.shift, r.start) + COLS * this.time * 0.08;
       const i = Math.min(r.t.length - 1, lower(r.t, from));
@@ -541,7 +546,7 @@ export class Scope {
       c.fillStyle = "#07080a";
       c.fillRect(x - 2, y - 11, c.measureText(txt).width + 4, 14);
       c.fillStyle = "#c9ced4";
-      c.font = "12px " + NARROW;
+      c.font = "12px " + this.narrow;
       c.fillText(txt, x, y);
     };
     label("REF light", r.light, "ch1");
@@ -551,8 +556,8 @@ export class Scope {
   // drawMarks shows what cut into the run: boots, swaps, the tailcap. The words stand below the screen, where
   // no trace runs. Events that lie too close for a label each share one.
   drawMarks(c) {
-    const { x0, y0, h, w } = this.g;
-    c.font = "12px " + NARROW;
+    const { x0, y0, h, w, padRight } = this.g;
+    c.font = "12px " + this.narrow;
     const groups = [];
     for (const m of this.marks) {
       const x = Math.round(this.toX(m.t)) + 0.5;
@@ -576,7 +581,7 @@ export class Scope {
     }
     c.fillStyle = "#c3c8ce";
     groups.forEach((g, i) => {
-      const end = i + 1 < groups.length ? groups[i + 1].x - 8 : x0 + w + PAD.right - 4;
+      const end = i + 1 < groups.length ? groups[i + 1].x - 8 : x0 + w + padRight - 4;
       const width = (s) => c.measureText(s).width;
       let s = g.texts.join(", ");
       for (let n = g.texts.length - 1; n > 0 && width(s) > Math.min(end - x0, 260); n--) {
@@ -621,7 +626,7 @@ export class Scope {
     c.stroke();
     c.globalAlpha = 1;
     c.fillStyle = "#9aa1a9";
-    c.font = "12px " + NARROW;
+    c.font = "12px " + this.narrow;
     c.textAlign = "right";
     c.fillText("BTN", x0 - 7, lo);
     c.textAlign = "left";
@@ -649,24 +654,33 @@ export class Scope {
       c.font = "bold 12px " + FONT;
       c.fillText(name.slice(2), x0 - 19, y + 4);
       c.fillStyle = this.colour[name];
-      c.font = "12px " + NARROW;
+      c.font = "12px " + this.narrow;
       c.fillText(ch.unit === "V" ? s.ref.toFixed(1) + " V" : s.ref + " " + ch.unit, x0 + 5, y - 15 < y0 ? y + 13 : y - 4);
     }
     // Decades of the light, beside the screen: inside they would cover the newest samples.
+    c.fillStyle = this.colour.ch1;
+    c.font = "12px " + this.narrow;
+    for (const [txt, y] of this.decades()) {
+      c.fillRect(x0 + w + 1, Math.round(y), 4, 1);
+      c.fillText(txt, x0 + w + 7, y + 4);
+    }
+  }
+
+  // decades are the labels of the log scale of the light with their heights.
+  decades() {
+    const { y0, h } = this.g;
+    const out = [];
     if (this.ch.ch1.on && this.ch.ch1.log) {
-      c.fillStyle = this.colour.ch1;
-      c.font = "12px " + NARROW;
       // Where a decade is low, as on a phone, every second one is enough.
       const step = this.toY("ch1", 1) - this.toY("ch1", 10) < 26 ? 2 : 1;
       for (let e = 2; e >= -3; e -= step) {
         const y = this.toY("ch1", 10 ** e);
         if (y > y0 + 2 && y < y0 + h - 4) {
-          const txt = e >= 0 ? 10 ** e + " %" : (10 ** e).toFixed(-e) + " %";
-          c.fillRect(x0 + w + 1, Math.round(y), 4, 1);
-          c.fillText(txt, x0 + w + 7, y + 4);
+          out.push([(e >= 0 ? 10 ** e : (10 ** e).toFixed(-e)) + " %", y]);
         }
       }
     }
+    return out;
   }
 
   drawCursors(c) {
@@ -696,13 +710,22 @@ export class Scope {
     const right = x0 + this.g.w;
     c.font = "13px " + FONT;
     c.fillStyle = "#c3c8ce";
-    c.fillText(this.stale ? "Not live" : this.running ? "Run" : "Stop", x0, 16);
+    const word = this.stale ? "Not live" : this.running ? "Run" : "Stop";
+    c.fillText(word, x0, 16);
+    this.statusEnd = x0 + c.measureText(word).width;
     c.fillStyle = "#9aa1a9";
-    c.fillText(clockTime(this.left < 0 ? null : this.left), x0, h - 6);
+    // On the smallest screens the start gives way: it follows from the end and the time/div.
+    const from = clockTime(this.left < 0 ? null : this.left);
+    const per = timeText(this.time) + "/div";
+    const width = (s) => c.measureText(s).width;
+    if (width(per) / 2 + Math.max(width(from), width(clockTime(this.right))) + 8 <= this.g.w / 2) {
+      c.fillText(from, x0, h - 6);
+    }
     c.textAlign = "right";
     c.fillText(this.ring.length ? clockTime(this.right) : clockTime(null), right, h - 6);
     c.textAlign = "center";
-    c.fillText(timeText(this.time) + "/div", x0 + this.g.w / 2, h - 6);
+    const end = width(this.ring.length ? clockTime(this.right) : clockTime(null));
+    c.fillText(per, x0 + Math.min(this.g.w / 2, this.g.w - end - 8 - width(per) / 2), h - 6);
     c.textAlign = "left";
   }
 }

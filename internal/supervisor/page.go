@@ -214,22 +214,30 @@ func (s *supervisor) Catalog(context.Context) (control.Catalog, error) {
 		return c, nil
 	}
 	light := &s.spec.Plant.Light
-	c.Light = describe(light)
+	c.Light = Describe(light)
 	bats, err := lib.Batteries()
 	if err != nil {
 		return c, err
 	}
-	for i := range bats {
-		if b := &bats[i]; light.Takes(b) {
-			c.Cells = append(c.Cells, control.CatalogCell{ID: b.ID, FormFactor: b.FormFactor, CapacityAh: b.CapacityAh,
-				FullV: b.OCV(1), Default: b.ID == light.Battery.Default})
-		}
-	}
+	c.Cells = CellsFor(light, bats)
 	c.Recordings, err = recordings.List(s.spec.Repo, light.ID)
 	return c, err
 }
 
-func describe(l *plant.Light) *control.CatalogLight {
+// CellsFor are the cells that fit light, for the catalogue.
+func CellsFor(light *plant.Light, bats []plant.Battery) []control.CatalogCell {
+	cells := []control.CatalogCell{}
+	for i := range bats {
+		if b := &bats[i]; light.Takes(b) {
+			cells = append(cells, control.CatalogCell{ID: b.ID, FormFactor: b.FormFactor, CapacityAh: b.CapacityAh,
+				FullV: b.OCV(1), Default: b.ID == light.Battery.Default})
+		}
+	}
+	return cells
+}
+
+// Describe is light in the catalogue.
+func Describe(l *plant.Light) *control.CatalogLight {
 	out := &control.CatalogLight{ID: l.ID, Name: l.Name, Target: l.Target, Lumens: control.CatalogLumens{Estimate: true},
 		LED: control.CatalogLED{Model: l.LED.Model, Count: l.LEDCount()}}
 	for _, ch := range l.Channels {

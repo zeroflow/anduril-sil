@@ -12,7 +12,7 @@ E2E_GOLDEN = Goldens$$|Compare$$
 PART ?= 1/1
 E2E_REPORT ?= build/e2e-report.json
 
-.PHONY: asil fw fw-ubsan test-c test e2e e2e-golden e2e-rest uitest browser browser-check check-avr
+.PHONY: asil fw fw-ubsan test-c test e2e e2e-golden e2e-rest uitest browser browser-check browser-compare browser-session browser-page browser-firmware check-avr
 
 # the asil command line
 asil:
@@ -34,23 +34,40 @@ test:
 	go vet ./...
 	go test -count=1 $$(go list ./... | grep -v /e2e)
 
-# the web page in a headless Chrome. The tests skip themselves without a browser; here that is an error
+# the browser tests skip themselves without a Chrome; here that is an error
+FIND_CHROME = chrome="$${ASIL_CHROME:-$$(command -v google-chrome || command -v chromium || command -v chromium-browser)}"; \
+	"$$chrome" --version || { echo "make $@: no Chrome; install google-chrome or set ASIL_CHROME" >&2; exit 1; }; \
+	ASIL_CHROME="$$chrome"
+
+# the web page in a headless Chrome
 uitest:
-	@chrome="$${ASIL_CHROME:-$$(command -v google-chrome || command -v chromium || command -v chromium-browser)}"; \
-	"$$chrome" --version || { echo "make uitest: no Chrome; install google-chrome or set ASIL_CHROME" >&2; exit 1; }; \
-	ASIL_CHROME="$$chrome" go test -count=1 -tags uitest ./uitest
+	@$(FIND_CHROME) go test -count=1 -tags uitest ./uitest
 
 # emulator and plant as WebAssembly (browser/): one module per chip and the data of the lights, in
-# build/browser/site. Needs Docker, for the pinned Emscripten
+# build/browser/site, and with them the page in build/browser/page. Needs Docker, for the pinned Emscripten
 browser:
 	browser/build.sh
+	browser/page.sh
 
 # is the browser core equal to asil? The plant's recorded states, and every suite scenario of every light
-# with the same firmware. Needs Node
+# with the same firmware. Then the operations of the page, and the page itself in a headless Chrome. Needs Node and Chrome
 browser-check: asil browser
-	node --test browser/*.test.mjs
+	$(MAKE) browser-compare browser-session browser-page
+
+# The parts of it on a finished `make browser`, for CI. browser-compare: PART=K/N takes some of the lights, and then
+# BROWSER_REPORT names the file that says what was compared
+browser-compare: asil
+	node browser/compare.mjs $(if $(PART),--part $(PART)) $(if $(BROWSER_REPORT),--report $(BROWSER_REPORT))
+# the image of every light, one build after the other: the tests read them
+browser-firmware:
+	for t in $$(node -p 'JSON.parse(fs.readFileSync("build/browser/site/data.json")).lights.map((l) => l.target).join(" ")'); do \
+	    bin/build-fw.sh $$t --backend yasimavr > /dev/null || exit 1; done
+browser-session: asil browser-firmware
 	node build/browser/replay.cjs internal/plant/testdata/checks/*.txt
-	node browser/compare.mjs
+	node browser/operations.mjs
+	node --test browser/*.test.mjs
+browser-page: browser-firmware
+	@$(FIND_CHROME) ASIL_BROWSER_PAGE=$(CURDIR)/build/browser/page go test -count=1 -tags uitest -parallel 4 -run TestBrowser -v ./uitest
 
 # end-to-end scenarios against the real firmware
 # -timeout: on a slow CI runner the set takes longer than go test's default of 10 minutes

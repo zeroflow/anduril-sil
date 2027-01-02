@@ -60,3 +60,8 @@ pin = { ch = "reg.ddrb", out = "reg.portb", pull = "reg.portb", bit = 4 }
 [simple_ui]
 eeprom = 12
 default = true
+
+# Sourced (MODELS of the fork).
+[anduril]
+model = "0131"
+mcu = "attiny85"

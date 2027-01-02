@@ -89,3 +89,15 @@ default = true
 [measured]
 sensor_offset = -6.5
 source = "docs/hardware-checks/dm11b.md"
+
+# Sourced (MODELS of the fork).
+[anduril]
+model = "0273"
+mcu = "attiny1634"
+
+# Sourced (hwdef.h, hwdef.c): registers and the 7 bits of the dithering. The interrupt comes once in a period of the
+# phase-correct 8-bit PWM, 2 * 255 cycles.
+[dither]
+steps = 128
+period_cycles = 510
+registers = { "pwm.main" = "reg.ocr1a" }

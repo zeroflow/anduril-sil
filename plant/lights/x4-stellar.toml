@@ -114,3 +114,8 @@ full_scale = 255
 [simple_ui]
 eeprom = 12
 default = true
+
+# Sourced (MODELS of the fork).
+[anduril]
+model = "0461"
+mcu = "attiny1616"

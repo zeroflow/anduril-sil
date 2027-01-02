@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Command browserdata writes what the browser core needs to know of the lights and cells, as JSON on stdout:
+// Command browserdata writes what the browser core and its page need to know of the lights and cells: DIR/data.json,
+// and the recordings of real lights as DIR/recordings/ID.json.
 //
-//	go run ./cmd/browserdata > build/browser/site/data.json
+//	go run ./cmd/browserdata build/browser/site
 //
 // Models are read and checked here only, by the code that asil uses; the core gets them as the same
 // lists of numbers as asil's own plant.
@@ -15,7 +16,10 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/zeroflow/anduril-sil/internal/control"
 	"github.com/zeroflow/anduril-sil/internal/plant"
+	"github.com/zeroflow/anduril-sil/internal/recordings"
+	"github.com/zeroflow/anduril-sil/internal/supervisor"
 )
 
 type light struct {
@@ -27,6 +31,15 @@ type light struct {
 	Model     []float64 `json:"model"`
 	Cells     []string  `json:"cells"` // those that fit
 	Cell      string    `json:"cell"`  // that it starts with
+
+	plant.Anduril
+	Dither *plant.Dither `json:"dither"` // null for a light whose plant reads registers only
+
+	// for the page
+	Catalog control.Catalog `json:"catalog"`
+	Aux     *plant.Aux      `json:"aux"`
+	AuxPWM  *plant.AuxPWM   `json:"aux_pwm"`
+	Aux1    *plant.Aux1     `json:"aux1"`
 }
 
 type data struct {
@@ -50,6 +63,10 @@ func collect(root string) (*data, error) {
 	if err != nil {
 		return nil, err
 	}
+	others := []control.CatalogOther{}
+	for _, l := range lights {
+		others = append(others, control.CatalogOther{ID: l.ID, Name: l.Name, Target: l.Target, Running: []control.CatalogRunning{}})
+	}
 	boards, err := os.ReadFile(filepath.Join(root, "backend", "boards.def"))
 	if err != nil {
 		return nil, err
@@ -65,7 +82,21 @@ func collect(root string) (*data, error) {
 		if err != nil {
 			return nil, err
 		}
-		out := light{Target: l.Target, Registers: l.Outputs(), Model: l.Numbers(&led), Cell: l.Battery.Default}
+		if l.Anduril == nil {
+			return nil, fmt.Errorf("%s has no [anduril]", l.ID)
+		}
+		recs, err := recordings.List(root, l.ID)
+		if err != nil {
+			return nil, err
+		}
+		out := light{Target: l.Target, Registers: l.Outputs(), Model: l.Numbers(&led), Cell: l.Battery.Default,
+			Anduril: *l.Anduril, Dither: l.Dither, Aux: l.Aux, AuxPWM: l.AuxPWM, Aux1: l.Aux1,
+			Catalog: control.Catalog{Light: supervisor.Describe(l), Cells: supervisor.CellsFor(l, cells), Lights: others, Recordings: recs}}
+		for _, ch := range out.Registers {
+			if strings.HasPrefix(ch, "pwm.") && l.Dither == nil {
+				return nil, fmt.Errorf("%s reads %s and has no [dither]", l.ID, ch)
+			}
+		}
 		for _, c := range cells {
 			if l.Takes(&c) {
 				out.Cells = append(out.Cells, c.ID)
@@ -81,12 +112,43 @@ func collect(root string) (*data, error) {
 	return d, nil
 }
 
-func main() {
-	d, err := collect(".")
-	if err == nil {
-		err = json.NewEncoder(os.Stdout).Encode(d)
-	}
+func write(path string, v any) error {
+	raw, err := json.Marshal(v)
 	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, raw, 0o644)
+}
+
+func run(dir string) error {
+	d, err := collect(".")
+	if err != nil {
+		return err
+	}
+	recs := filepath.Join(dir, "recordings")
+	if err := os.MkdirAll(recs, 0o755); err != nil {
+		return err
+	}
+	for _, l := range d.Lights {
+		for _, r := range l.Catalog.Recordings {
+			rec, err := recordings.Load(".", l.Catalog.Light.ID, r.ID)
+			if err != nil {
+				return err
+			}
+			if err := write(filepath.Join(recs, r.ID+".json"), rec); err != nil {
+				return err
+			}
+		}
+	}
+	return write(filepath.Join(dir, "data.json"), d)
+}
+
+func main() {
+	if len(os.Args) != 2 {
+		fmt.Fprintln(os.Stderr, "usage: browserdata DIR")
+		os.Exit(2)
+	}
+	if err := run(os.Args[1]); err != nil {
 		fmt.Fprintln(os.Stderr, "browserdata:", err)
 		os.Exit(1)
 	}

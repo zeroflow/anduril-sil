@@ -54,6 +54,11 @@ void plant_observe(plant *, int64_t t, int reg, double v);
 /* plant_restart records that the firmware restarted at t: all registers are 0. */
 void plant_restart(plant *, int64_t t);
 
+/* plant_at goes to t without sending anything: the state to carry on from. plant_resume puts that state, with the
+ * values that were sent, into a new plant of the same light, whose registers are all 0. */
+void plant_at(plant *, int64_t t, plant_view *);
+void plant_resume(plant *, const plant_view *);
+
 /* Changes from outside, at t or at once. plant_cell keeps the heat; it gives 0 for a malformed list. */
 void plant_ambient(plant *, int64_t t, double c, plant_view *);
 void plant_sensor_offset(plant *, double c);

@@ -235,6 +235,17 @@ void plant_restart(plant *p, int64_t t) {
     for (int i = 0; i < p->model.light.driver.registers; i++) plant_observe(p, t, i, 0);
 }
 
+void plant_at(plant *p, int64_t t, plant_view *v) {
+    p->go(t);
+    p->view(v);
+}
+
+void plant_resume(plant *p, const plant_view *v) {
+    plant_set(p, v, std::vector<double>(p->regs.size()).data());
+    std::copy(std::begin(v->value), std::end(v->value), p->sent);
+    p->booted = true;
+}
+
 void plant_ambient(plant *p, int64_t t, double c, plant_view *v) {
     p->go(t);
     p->state.ambient = c;

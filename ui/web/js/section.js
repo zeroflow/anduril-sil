@@ -185,7 +185,8 @@ export class Section {
   }
 
   // callout writes a label, a value and a line of detail on a leader that ends at the part.
-  callout(name, label, side, y, x, py, detail = true) {
+  // detail is the number of such lines.
+  callout(name, label, side, y, x, py, detail = 1) {
     const left = side === "left";
     const x0 = left ? this.margin : this.w - this.margin - this.col;
     const x1 = x0 + this.col;
@@ -197,8 +198,8 @@ export class Section {
     this.el("circle", { class: "dot", cx: ax, cy: ay, r: 2 }, g);
     this.el("text", { class: "cap", x: x0, y: line - (this.narrow ? 21 : 25) }, g).textContent = label;
     this.parts[name] = this.el("text", { class: "val", x: x0, y: line - 5 }, g);
-    if (detail) {
-      this.parts[name + "Sub"] = this.el("text", { class: "sub", x: x0, y: line + (this.narrow ? 13 : 15) }, g);
+    for (let i = 0; i < detail; i++) {
+      this.parts[name + "Sub" + (i || "")] = this.el("text", { class: "sub", x: x0, y: line + (this.narrow ? 13 : 15) + 14 * i }, g);
     }
   }
 
@@ -441,7 +442,7 @@ export class Section {
 
     // Callouts. Heights are spread so that they never touch.
     const at = (v) => this.y0 + v * this.s;
-    const gap = narrow ? Math.max(49, Math.min(62, (h - 64) / 5)) : Math.max(62, h * 0.085);
+    const gap = narrow ? Math.max(57, Math.min(66, (h - 64) / 5)) : Math.max(62, h * 0.085);
     const ySide = bt.y;
     let ly = narrow ? Math.max(at(yBoard) - 24, 36) : Math.max(at(yBoard) - 34, 60);
     this.callout("led", "LIGHT", "left", ly, leds[0][0] - 1, yBoard - 0.9);
@@ -453,7 +454,10 @@ export class Section {
     ly = Math.max(at(yDriver + 3), ly + gap);
     this.callout("tDriver", "DRIVER BOARD", "left", ly, -pocket + 2.4, yDriver + 0.8);
     const withFront = !narrow || h >= 360;
-    const front = withFront ? Math.min(this.col, 2 * R * this.s, h * 0.2) : 0;
+    const lamps = [st.light.aux, st.light.aux1].filter((l) => l && l.place === "button").length;
+    const more = narrow && lamps === 2 ? 14 : 0; // the second line at the button
+    // narrow: what the column below leaves
+    const front = withFront ? Math.min(this.col, 2 * R * this.s, h * 0.2, narrow ? h - 88 - 2 * gap - more : h) : 0;
     const fr = Math.min(front / 2, (this.col - 20) / (1 + bt.top / R));
     const y1st = narrow ? 8 : 26;
     if (withFront) {
@@ -464,18 +468,22 @@ export class Section {
       p.frontAux = [];
     }
     let ry = Math.max(at(ySide), narrow ? (withFront ? y1st + front + 72 : 34) : 26 + front + 92);
-    this.callout("button", "BUTTON", "right", ry, bt.top - 0.6, bt.y + rc * 0.5);
-    ry = narrow ? ry + gap : Math.max(at(yCell + 18), ry + gap);
+    this.callout("button", "BUTTON", "right", ry, bt.top - 0.6, bt.y + rc * 0.5, more ? 2 : 1);
+    // Without a narrow font, as on most phones, the longest words do not fit in their columns. A colour then stands
+    // without "aux" or "LED" before it, for all colours of this layout alike, and two other texts are shorter.
+    setText(p.buttonSub, (more ? "aux " : "LED ") + "magenta high");
+    this.brief = narrow && p.buttonSub.getComputedTextLength() > this.col + 4;
+    ry = narrow ? ry + gap + more : Math.max(at(yCell + 18), ry + gap);
     this.callout("vcell", "CELL", "right", ry, cr - 0.4, yCell + 12);
     ry += gap;
-    this.callout("icell", "CELL CURRENT", "right", ry, cr - 0.4, Math.min(yCell + cell.l * 0.62, yCell + 12 + gap / this.s), false);
+    this.callout("icell", this.brief ? "CURRENT" : "CELL CURRENT", "right", ry, cr - 0.4, Math.min(yCell + cell.l * 0.62, yCell + 12 + gap / this.s), 0);
     if (!narrow) {
       ry = Math.max(at(yCell + cell.l * 0.86), ry + 50);
       this.callout("tail", "TAILCAP", "right", Math.min(ry, h - 26), capR - 1.5, yCap + 5);
     }
     ly = Math.max(at(yCell + cell.l * 0.45), ly + gap);
     if (!narrow || ly < h - 8) {
-      this.callout("soc", "CHARGE", "left", ly, -this.roll.x + 1.2, yCell + cell.l * 0.6, false);
+      this.callout("soc", "CHARGE", "left", ly, -this.roll.x + 1.2, yCell + cell.l * 0.6, 0);
     }
     if (narrow && ly + gap < h) { // the right column is the shorter one, below the view from the front
       this.callout("tail", "TAILCAP", "left", Math.min(Math.max(at(yCap), ly + gap - 8), h - 18), -capR + 1.5, yCap + 5);
@@ -610,7 +618,12 @@ export class Section {
     setText(p.tDriverSub, "sensor " + fixed(heat.sensor_c, 1) + " \u00b0C");
     setText(p.button, pressed === null ? DASH : pressed ? "PRESSED" : "RELEASED");
     const two = button.length === 2;
-    setText(p.buttonSub, two ? lampText("aux ", [button[0]]) + ", " + lampText("LED ", [button[1]]) : lampText("LED ", button));
+    const named = (what, lamp) => lampText(this.brief && lamp && lamp.text.includes(" ") ? "" : what, [lamp]);
+    const [aux, led] = two ? [named("aux ", button[0]), named("LED ", button[1])] : [];
+    setText(p.buttonSub, button.length === 1 ? named("LED ", button[0]) : !two ? lampText("LED ", button) : p.buttonSub1 ? aux : aux + ", " + led);
+    if (p.buttonSub1) {
+      setText(p.buttonSub1, led);
+    }
     this.squeeze(p.buttonSub);
     setText(p.vcell, fixed(cell.volts_v, 3) + " V");
     setText(p.vcellSub, cell.id || DASH);
@@ -618,7 +631,7 @@ export class Section {
     setText(p.soc, fixed(known(cell.soc) ? cell.soc * 100 : null, 1) + " %");
     setText(p.tail, open ? "OPEN" : st.tailcap === "closed" ? "CLOSED" : DASH);
     setText(p.tailSub, open ? "no power" : "");
-    setText(p.frontText, lampText("aux ", front));
+    setText(p.frontText, front.length === 1 ? named("aux ", front[0]) : front.length || !this.brief ? lampText("aux ", front) : "no aux");
   }
 }
 

@@ -16,6 +16,7 @@ import (
 var notPhysics = []string{
 	"Light.ID", "Light.Schema", "Light.Name", "Light.Target", "Light.Source", "Light.LumensBasis", "Light.LED.Model", // names
 	"Light.LED.Count", "Light.Channels[].Name", "Light.Measured", "Light.SimpleUI", // for display
+	"Light.Anduril", "Light.Dither", // for the browser core
 	"Light.Aux", "Light.AuxPWM", "Light.Aux1", "Light.Clamp", // for display and invariants
 	"Light.Battery", // which cells fit
 	"LED.ID", "LED.Schema", "LED.Source",
