@@ -1,0 +1,29 @@
+# Tasks
+
+**Needs approval before the start.** Tasks marked **[user OK]** need an explicit approval of their own. Both steps are merged separately.
+
+## 1. Step 1: the page with official firmware (large)
+
+- [ ] 1.1 Core: start from state and EEPROM, give both back, time without power, cell swap. Verify by splitting runs: the parts equal the whole. `make browser-check` stays at 82 of 82.
+- [ ] 1.2 PWM registers in place of a missing level (D5), for the D4K and the 0273. Verify with and without symbols.
+- [ ] 1.3 `cmd/browserdata`: catalogue, aux pins, channels and model numbers of the lights, by the code that answers `asil catalog`.
+- [ ] 1.4 The worker: pace, speed, pause, presses, clicks, tailcap, cell, reset, samples. First write the script of operations and its expected result from `asil`, then compare (D2).
+- [ ] 1.5 Presses with their own time and work in slices (D4). Verify with the test of a press during loading and during the measurement.
+- [ ] 1.6 The page: build from `ui/web`, choice of light, speed display. Verify in headless Chrome for all seven lights: loads, clicks on, no console error.
+- [ ] 1.7 Official firmware from the catalogue with its check (D6). Tests use a local copy, CI needs no network for it.
+- [ ] 1.8 Extend the CI job `browser`; README.
+- [ ] 1.9 **[user OK]** Show it on the local network for a trial on a phone.
+- [ ] 1.10 **[user OK]** Push, PR, merge on green CI.
+
+## 2. Step 2: own files and the phone (medium)
+
+- [ ] 2.1 Hex reader with model recognition (D7). Verify with files that are damaged, cut off, too large, for another light and for another chip.
+- [ ] 2.2 Trial start, and the offer to change the light.
+- [ ] 2.3 Phone layout in `ui/web`: space between a sub-value and the next heading, and the line with two values of the aux LEDs. Verify with screenshots at 360 and 412 px width.
+- [ ] 2.4 **[user OK]** Trial on iOS Safari and in Firefox: open, click, hold, speed.
+- [ ] 2.5 **[user OK]** Push, PR, merge on green CI.
+
+## 3. Finish
+
+- [ ] 3.1 Run `openspec validate p14-browser-page --strict`.
+- [ ] 3.2 **[user OK]** Archive this change.

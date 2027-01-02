@@ -9,6 +9,8 @@
 # an artifact of the run, so it does not matter whether a cache can be read or saved.
 # These jobs start also when the build failed, and fail in their setup step: GitHub
 # would otherwise skip them, and a skipped job does not look like a failure.
+#
+# The job browser compares the browser core (browser/) with asil; no other job needs it.
 name: sil
 
 on:
@@ -170,6 +172,29 @@ jobs:
       - name: Did every e2e test run exactly once?
         if: always()
         run: go run ./cmd/e2epart check e2e-reports/*/e2e-report.json
+
+  # Emulator and plant as WebAssembly, compared with asil for every scenario of every light: the
+  # traces must be identical. No job needs this one: a compiler image that cannot be
+  # fetched must not hold up the firmware tests
+  browser:
+    needs: yasimavr
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          yasimavr: ${{ needs.yasimavr.result }}
+      - name: Build the browser core and compare it with asil
+        run: make browser-check
+      - name: Keep the traces of a difference
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-traces
+          path: build/browser/traces
+          if-no-files-found: ignore
+          retention-days: 7
 
   # the suites on the host build need no emulator, so they do not wait
   sil-host:

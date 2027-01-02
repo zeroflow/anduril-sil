@@ -66,6 +66,18 @@ YASIMAVR_USING_NAMESPACE
 /* both architectures number their EEPROM alike */
 static_assert((int)ArchAVR_Core::NVM_EEPROM == (int)ArchXT_Core::NVM_EEPROM);
 
+/* Where image and symbols come from: the files that build.sh has made, or the memory of the browser
+ * core, which includes this file and has its own three (browser/core.cpp). */
+static Firmware *read_image(const char *elf);
+static FILE *read_symbols(const char *nm);
+static bool symbols_needed(void);
+#ifndef BUS_IN_MEMORY
+static Firmware *read_image(const char *elf) { return Firmware::read_elf(elf); }
+static FILE *read_symbols(const char *nm) { return fopen(nm, "r"); }
+/* a test program (backend/yasimavr/test) reports the variables it has */
+static bool symbols_needed(void) { return strncmp(HOST_TARGET, "test/", 5); }
+#endif
+
 static const chip *mcu;
 /* yasimavr counts I/O registers from the first one */
 static unsigned io(unsigned addr) { return addr - mcu->io_base; }
@@ -520,7 +532,7 @@ extern "C" void yb_run(void *device, const char *elf, const char *nm)
     if (!mcu->calibration.empty()) dev->ctlreq("MISC", AVR_CTLREQ_WRITE_SIGROW, &q);
     ctlreq_data_t aq = {};
     if (dev->ctlreq(AVR_IOCTL_ADC('0'), AVR_CTLREQ_GET_SIGNAL, &aq)) aq.data.as_ptr<Signal>()->connect(adc_hook, 0);
-    Firmware *fw = Firmware::read_elf(elf);
+    Firmware *fw = read_image(elf);
     if (!fw) host_run_end(HOST_END_ERROR, "cannot read %s", elf);
     fw->frequency = 0; fw->vcc = mcu->vcc; fw->aref = 1.0;
     ctlreq_data_t fq = {}; fq.index = ArchXT_Core::NVM_Fuses;
@@ -540,7 +552,7 @@ extern "C" void yb_run(void *device, const char *elf, const char *nm)
         want.push_back({pwm.substr(q + 1, e - q - 1), "pwm." + pwm.substr(p, q - p), 2, 0});
     }
     want.insert(want.end(), {{"actual_level", "dbg.level", 1, 0}, {"voltage", "dbg.voltage", 1, 0}, {"temperature", "dbg.temperature", 2, 1}});
-    FILE *f = fopen(nm, "r");
+    FILE *f = read_symbols(nm);
     char kind, name[256]; unsigned a;
     while (f && fscanf(f, "%x %c %255s", &a, &kind, name) == 3) {
         std::string n = name;
@@ -550,8 +562,7 @@ extern "C" void yb_run(void *device, const char *elf, const char *nm)
             for (auto &w : want) if (n == w.sym) vars.push_back({w.chan.c_str(), (uint16_t)a, w.w, w.s, false, 0, 0, 0});
     }
     if (f) fclose(f);
-    /* a test program (backend/yasimavr/test) reports the variables it has */
-    if (strncmp(HOST_TARGET, "test/", 5) && (!state_addr || vars.size() != want.size())) host_run_end(HOST_END_ERROR, "symbols missing in %s", nm);
+    if (symbols_needed() && (!state_addr || vars.size() != want.size())) host_run_end(HOST_END_ERROR, "symbols missing in %s", nm);
     memset(dev->m_core.m_sram, 0, mcu->ram_size);
     for (unsigned i = 0; i < n_outputs; i++) outputs[i].last = rd_reg(outputs[i]);
     eeprom_open_file(host_opt.eeprom_path);

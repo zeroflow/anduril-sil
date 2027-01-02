@@ -12,7 +12,7 @@ E2E_GOLDEN = Goldens$$|Compare$$
 PART ?= 1/1
 E2E_REPORT ?= build/e2e-report.json
 
-.PHONY: asil fw fw-ubsan test-c test e2e e2e-golden e2e-rest uitest check-avr
+.PHONY: asil fw fw-ubsan test-c test e2e e2e-golden e2e-rest uitest browser browser-check check-avr
 
 # the asil command line
 asil:
@@ -39,6 +39,18 @@ uitest:
 	@chrome="$${ASIL_CHROME:-$$(command -v google-chrome || command -v chromium || command -v chromium-browser)}"; \
 	"$$chrome" --version || { echo "make uitest: no Chrome; install google-chrome or set ASIL_CHROME" >&2; exit 1; }; \
 	ASIL_CHROME="$$chrome" go test -count=1 -tags uitest ./uitest
+
+# emulator and plant as WebAssembly (browser/): one module per chip and the data of the lights, in
+# build/browser/site. Needs Docker, for the pinned Emscripten
+browser:
+	browser/build.sh
+
+# is the browser core equal to asil? The plant's recorded states, and every suite scenario of every light
+# with the same firmware. Needs Node
+browser-check: asil browser
+	node --test browser/*.test.mjs
+	node build/browser/replay.cjs internal/plant/testdata/checks/*.txt
+	node browser/compare.mjs
 
 # end-to-end scenarios against the real firmware
 # -timeout: on a slow CI runner the set takes longer than go test's default of 10 minutes

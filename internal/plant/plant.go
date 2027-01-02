@@ -1,20 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//go:build cgo
+
 package plant
 
-import (
-	"maps"
-	"math"
-	"slices"
-)
+import "slices"
 
 // TickUs is the plant tick in µs of sim time (design D1): the plant steps
 // at sim times that are multiples of it.
-const TickUs = 10_000
-
-// maxSegUs bounds one integration step, so that a caller that steps over a
-// long span still integrates stably.
-const maxSegUs = TickUs
+const TickUs = tickUs
 
 // Channels of the plant: the inputs it drives and its debug outputs.
 const (
@@ -35,20 +29,11 @@ const (
 )
 
 // DebugChannels are the plant's debug outputs in the order they are sent.
-var DebugChannels = []string{ChILedCmd, ChILed, ChLumens, ChPVBat, ChIBat, ChSOC, ChTHead, ChTDriver}
-
-// steps per unit of each channel (design D8): 1 mV, 0.1 C, 0.01 mA, ...
-var steps = map[string]float64{
-	ChVBat: 1000, ChTemp: 10,
-	ChILedCmd: 100, ChILed: 100, ChLumens: 10, ChPVBat: 1000, ChIBat: 1, ChSOC: 10000, ChTHead: 10, ChTDriver: 10,
-}
+var DebugChannels = valueChannels[nInputs:]
 
 // Round rounds v of channel ch to the channel's resolution, half away from
 // zero.
-func Round(ch string, v float64) float64 {
-	k := steps[ch]
-	return math.Round(v*k) / k
-}
+func Round(ch string, v float64) float64 { return roundValue(slices.Index(valueChannels[:], ch), v) }
 
 // Value is one channel value.
 type Value struct {
@@ -56,35 +41,30 @@ type Value struct {
 	V  float64
 }
 
-type change struct {
-	t  int64
-	ch string
-	v  float64
-}
-
 // Plant is one running plant. It is not safe for concurrent use: its owner
 // (the supervisor's driver or the scenario driver) calls it from one
-// goroutine.
+// goroutine. Different plants do not know of each other.
 type Plant struct {
-	cfg     *Config
-	regs    map[string]float64 // the output channels the light model reads
-	pending []change           // output changes since t
-	t       int64              // sim time (µs) the state has reached
-	st      state
-	sent    map[string]float64 // last rounded value sent per channel
-	last    map[string]float64 // last rounded debug values (status)
+	cfg  *Config
+	regs []string // the output channels the light model reads, as the C++ code numbers them
+	core *core
+	t    int64 // sim time (µs) the state has reached
+	st   state
+	sent bool // Boot or Step has sent the values
 }
 
 // New returns the plant at sim time 0, with the firmware's outputs at
 // their reset values (0).
 func New(cfg *Config) *Plant {
-	p := &Plant{cfg: cfg, regs: map[string]float64{}, sent: map[string]float64{}, last: map[string]float64{}}
-	for _, ch := range cfg.Light.Outputs() {
-		p.regs[ch] = 0
+	regs := cfg.Light.Outputs()
+	return &Plant{
+		cfg: cfg, regs: regs, core: newCore(cfg, regs),
+		st: state{soc: cfg.SOC, tHead: cfg.Ambient, tDriver: cfg.Ambient, tBody: cfg.Ambient, tSensor: cfg.Ambient, ambient: cfg.Ambient},
 	}
-	p.st = state{soc: cfg.SOC, tHead: cfg.Ambient, tDriver: cfg.Ambient, tBody: cfg.Ambient, tSensor: cfg.Ambient, ambient: cfg.Ambient}
-	return p
 }
+
+// read takes over where the plant is after a call.
+func (p *Plant) read() { p.t, p.st = p.core.time(), p.core.state() }
 
 // Summary is what up, run.json and status report about a plant.
 type Summary struct {
@@ -117,48 +97,46 @@ func (p *Plant) Ambient() float64 { return p.st.ambient }
 // the light off and the driver temperature) and every debug value, and
 // records them as sent.
 func (p *Plant) Boot() (inputs, debug []Value) {
-	return p.values(true)
+	p.core.boot()
+	return p.values()
 }
 
 // Observe records an output change of the firmware at sim time t (at or
 // after the last step); channels the light model does not read are
 // ignored.
 func (p *Plant) Observe(t int64, ch string, v float64) {
-	if _, ok := p.regs[ch]; ok {
-		p.pending = append(p.pending, change{max(t, p.t), ch, v})
+	if i := slices.Index(p.regs, ch); i >= 0 {
+		p.core.observe(t, i, v)
 	}
 }
 
 // ResetOutputs records that the firmware restarted at t: its outputs are
 // back at their reset values.
-func (p *Plant) ResetOutputs(t int64) {
-	for _, ch := range slices.Sorted(maps.Keys(p.regs)) {
-		p.Observe(t, ch, 0)
-	}
-}
+func (p *Plant) ResetOutputs(t int64) { p.core.restart(t) }
 
 // SetSensorOffset changes the error of the temperature sensor; the next Step reports it.
 func (p *Plant) SetSensorOffset(c float64) {
 	cfg := *p.cfg
 	cfg.SensorOffset = c
 	p.cfg = &cfg
+	p.core.sensorOffset(c)
 }
 
 // SetAmbient changes the ambient temperature at sim time t (at or after the
 // last step).
 func (p *Plant) SetAmbient(t int64, c float64) {
-	p.advance(t)
-	p.st.ambient = c
+	p.core.ambient(t, c)
+	p.read()
 }
 
 // SetCell puts in another cell with state of charge soc at sim time t (at or after the last
 // step). The light keeps its heat. The configuration given to New is not changed.
 func (p *Plant) SetCell(t int64, b Battery, soc float64) {
-	p.advance(t)
 	cfg := *p.cfg
 	cfg.Battery, cfg.SOC = b, soc
 	p.cfg = &cfg
-	p.st.soc, p.st.vrc = soc, 0
+	p.core.cell(t, &b, soc)
+	p.read()
 }
 
 // Step advances the plant to sim time t (design D2): it integrates over the
@@ -166,66 +144,22 @@ func (p *Plant) SetCell(t int64, b Battery, soc float64) {
 // and debug values at t whose rounded value changed since they were last
 // sent.
 func (p *Plant) Step(t int64) (inputs, debug []Value) {
-	p.advance(t)
-	return p.values(false)
+	p.core.step(t)
+	return p.values()
 }
 
-// advance applies the recorded output changes up to t, integrating the
-// segment before each, and integrates up to t.
-func (p *Plant) advance(t int64) {
-	n := 0
-	for ; n < len(p.pending) && p.pending[n].t <= t; n++ {
-		c := p.pending[n]
-		p.integrate(c.t)
-		p.regs[c.ch] = c.v
-	}
-	p.pending = p.pending[n:]
-	p.integrate(t)
-}
-
-// integrate advances the state to t with the current registers.
-func (p *Plant) integrate(t int64) {
-	if t <= p.t {
-		return
-	}
-	for p.t < t {
-		seg := min(t-p.t, maxSegUs)
-		op := operate(p.cfg, &p.st, p.regs)
-		p.st.advance(p.cfg, op, float64(seg)/1e6)
-		p.t += seg
-	}
-}
-
-// values computes the operating point at the current time and returns the
-// rounded inputs and debug values that changed (all with force).
-func (p *Plant) values(force bool) (inputs, debug []Value) {
-	op := operate(p.cfg, &p.st, p.regs)
-	lumens := op.lumens
-	if f := p.cfg.Light.OutputFactor; f != nil {
-		lumens *= *f // after the heat has used op.lumens
-	}
-	pick := func(ch string, v float64) (Value, bool) {
-		r := Round(ch, v)
-		if old, ok := p.sent[ch]; ok && old == r && !force {
-			return Value{}, false
-		}
-		p.sent[ch] = r
-		return Value{ch, r}, true
-	}
-	if v, ok := pick(ChVBat, op.vbat); ok {
-		inputs = append(inputs, v)
-	}
-	if v, ok := pick(ChTemp, p.st.sensed(&p.cfg.Light.Thermal)+p.cfg.SensorOffset); ok {
-		inputs = append(inputs, v)
-	}
-	dbg := map[string]float64{
-		ChILedCmd: op.iCmd * 1000, ChILed: op.iLed * 1000, ChLumens: lumens, ChPVBat: op.vbat,
-		ChIBat: op.iBat * 1000, ChSOC: p.st.soc, ChTHead: p.st.tHead, ChTDriver: p.st.tDriver,
-	}
-	for _, ch := range DebugChannels {
-		if v, ok := pick(ch, dbg[ch]); ok {
-			debug = append(debug, v)
-			p.last[ch] = v.V
+// values are the rounded inputs and debug values that the last boot or step changed.
+func (p *Plant) values() (inputs, debug []Value) {
+	p.read()
+	p.sent = true
+	for i, ch := range valueChannels {
+		v, changed := p.core.value(i)
+		switch {
+		case !changed:
+		case i < nInputs:
+			inputs = append(inputs, Value{ch, v})
+		default:
+			debug = append(debug, Value{ch, v})
 		}
 	}
 	return inputs, debug
@@ -233,9 +167,18 @@ func (p *Plant) values(force bool) (inputs, debug []Value) {
 
 // Debug returns the last debug value sent on each channel.
 func (p *Plant) Debug() map[string]float64 {
-	out := make(map[string]float64, len(p.last))
-	for k, v := range p.last {
-		out[k] = v
+	out := map[string]float64{}
+	for i := nInputs; p.sent && i < nValues; i++ {
+		out[valueChannels[i]], _ = p.core.value(i)
 	}
 	return out
+}
+
+// Commanded is the LED current in A that the driver regulates to for the
+// register values regs: 0 unless the driver is enabled, and with a linear-pwm
+// driver the sum over the channels. It is a pure function of the snapshot, so
+// the invariants use it without a plant.
+func Commanded(l *Light, regs map[string]float64) float64 {
+	_, sum := commanded(l, regs)
+	return sum
 }

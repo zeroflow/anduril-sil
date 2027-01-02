@@ -153,6 +153,7 @@ func TestDriverKindParameters(t *testing.T) {
 		"linear with boost":  {linearLight + boost, "boost"},
 		"linear, two LEDs":   {strings.Replace(linearLight, "series = 1", "series = 2", 1), "led.series"},
 		"linear, no channel": {strings.Replace(linearLight, channel, "", 1), "channels"},
+		"nine channels":      {strings.Replace(linearLight, channel, strings.Repeat(channel, 9), 1), "channels"},
 		"no LEDs":            {strings.Replace(linearLight, "leds = 1", "leds = 0", 1), "channels[0].leds"},
 		"period is the duty": {strings.Replace(linearLight, "leds = 1", "leds = 1\ntop_ch = \"pwm.a\"", 1), "channels[0].top_ch"},
 		"two switched": {strings.Replace(linearLight, channel, strings.Replace(channel, "leds = 1", "leds = 1\nswitched = true", 1)+
