@@ -2,8 +2,9 @@
 # Charts on page 31 of the datasheet (5000 to 5700 K, R9080), read from the lines in the PDF.
 # lm_per_w, the usual value for this colour and CRI, is an estimate.
 schema = 1
-name = "Nichia 519A 5000K R9080"
+maker = "Nichia"
 type = "519A"
+variant = "5000K R9080"
 voltage_v = 3
 rated_a = 2.2
 source = "Datasheet to 2.4 A, typical values; above that the shape of a test"

@@ -232,7 +232,7 @@ What there is to choose from. It does not change while the instance runs, except
     "measured": {"sensor_offset_c": -8.1, "source": "docs/hardware-checks/d1v2.md"}
   },
   "leds": [
-    {"id": "luminus-sft40-6500k", "name": "Luminus SFT-40 6500K (Emisar D1)", "type": "SFT-40", "voltage_v": 3, "rated_a": 8,
+    {"id": "luminus-sft40-6500k", "name": "Luminus SFT-40 6500K (Emisar D1)", "maker": "Luminus", "house_brand": false, "type": "SFT-40", "voltage_v": 3, "rated_a": 8,
      "datasheet_to_a": null, "tested_to_a": 10, "default": true,
      "sources": [{"kind": "test", "document": "...", "url": "https://...", "from_a": 0, "to_a": 10}]}
   ],
@@ -240,7 +240,7 @@ What there is to choose from. It does not change while the instance runs, except
     {"id": "sony-vtc6", "form_factor": "18650", "capacity_ah": 3.0, "full_v": 4.175, "default": true}
   ],
   "lights": [
-    {"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "target": "hank/emisar-d4v2",
+    {"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "brand": "Emisar", "target": "hank/emisar-d4v2",
      "running": [{"instance": "d4", "url": "http://127.0.0.1:8055/"}],
      "command": "asil up NAME --target hank/emisar-d4v2 --web"}
   ],
@@ -356,7 +356,8 @@ What happens, and what the page sees:
 1. The firmware is built if it was not yet: up to a minute, otherwise about a second. The old light goes on and can be
    used; `switching.phase` is `building`, for every page that is open.
    If this fails, the request answers the error, `switch_error` holds it, and nothing else has changed.
-2. The old light ends. The stream sends `stopped` with `restart`; the request answers `{"target": "...", "t": 83120000}`
+2. The old light ends. The stream sends `stopped` with `restart`; the request answers
+   `{"target": "...", "light": "Emisar D4v2 (FET+1)", "led": "osram-cslnm1", "led_name": "ams Osram W1 (CSLNM1.TG)", "t": 83120000}`
    (`t` is where the old run ended). The reply can get lost with the connection: rely on the stream.
 3. For about a second nothing answers. Then the page connects again and finds a new `session` with the new `target`
    (`phase` is `starting` until the firmware has booted): load `catalog` and `history` anew, clear the scope.

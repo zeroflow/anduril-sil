@@ -1,7 +1,8 @@
 # Nichia NVSW519A (519A), one LED, at Tj 25 C. Schema: plant/README.md.
 schema = 1
-name = "Nichia 519A (D3AA, D4K, D4S)"
+maker = "Nichia"
 type = "519A"
+variant = "(D3AA, D4K, D4S)"
 voltage_v = 3
 flux_at = "front"
 rated_a = 2.2

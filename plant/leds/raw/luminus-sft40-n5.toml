@@ -4,8 +4,9 @@
 # Two tested samples have about 0.2 V less at 8 A than this typical LED.
 # lm_per_w, the usual value for this colour and CRI, is an estimate.
 schema = 1
-name = "Luminus SFT-40 6500K"
+maker = "Luminus"
 type = "SFT-40"
+variant = "6500K"
 voltage_v = 3
 rated_a = 8.0
 source = "Datasheet to 8 A, bin N5; above that the shape of a test"

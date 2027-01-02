@@ -13,24 +13,34 @@ import (
 	"github.com/zeroflow/anduril-sil/internal/apperr"
 )
 
-// label is what people call the light.
-func (l *Light) label() string {
-	if l.Name != "" {
-		return l.Name
+// FullName is what people call the light: brand and name; the id where the file has no name.
+func (l *Light) FullName() string {
+	if l.Name == "" {
+		return l.ID
 	}
-	return l.ID
+	return strings.TrimSpace(l.Brand + " " + l.Name)
 }
+
+// Label is what people call the LED: maker and type.
+func (m *LED) Label() string { return m.Maker + " " + m.Type }
+
+// Name is the label with what tells this file from others of the same type.
+func (m *LED) Name() string { return strings.TrimSpace(m.Label() + " " + m.Variant) }
 
 // FitsLED says why the LED does not go into the light; nil: it does.
 func (l *Light) FitsLED(m *LED) error {
 	why := ""
+	places := fmt.Sprintf("%g V LEDs", l.LED.voltage())
+	if l.LEDCount() == 1 {
+		places = fmt.Sprintf("a %g V LED", l.LED.voltage())
+	}
 	switch {
 	case len(m.OnlyFor) > 0 && !slices.Contains(m.OnlyFor, l.ID):
-		why = fmt.Sprintf("the LED model %s holds values fitted to another light (%s); it does not go with the %s", m.ID, strings.Join(m.OnlyFor, ", "), l.label())
+		why = fmt.Sprintf("the LED model %s (%s) holds values fitted to another light (%s); it does not go with the %s", m.ID, m.Label(), strings.Join(m.OnlyFor, ", "), l.FullName())
 	case m.VoltageV != l.LED.voltage() && l.Driver == DriverLinearPWM:
-		why = fmt.Sprintf("the %s is a %g V LED; the %s feeds %g V LEDs straight from one cell", m.Name, m.VoltageV, l.label(), l.LED.voltage())
+		why = fmt.Sprintf("the %s is a %g V LED; the %s feeds %s straight from one cell", m.Name(), m.VoltageV, l.FullName(), places)
 	case m.VoltageV != l.LED.voltage():
-		why = fmt.Sprintf("the %s is a %g V LED; the board of the %s has places for %g V LEDs", m.Name, m.VoltageV, l.label(), l.LED.voltage())
+		why = fmt.Sprintf("the %s is a %g V LED; the board of the %s takes %s", m.Name(), m.VoltageV, l.FullName(), places)
 	default:
 		return nil
 	}
@@ -57,12 +67,12 @@ func (l *Light) LEDsFor(all []LED, chosen string) []LED {
 	own := ""
 	for i := range all {
 		if all[i].ID == l.LED.Model {
-			own = all[i].Type
+			own = all[i].Label()
 			out = append(out, all[i])
 		}
 	}
 	for i := range all {
-		if m := &all[i]; m.ID != l.LED.Model && l.FitsLED(m) == nil && (m.Type != own || m.ID == chosen) {
+		if m := &all[i]; m.ID != l.LED.Model && l.FitsLED(m) == nil && (m.Label() != own || m.ID == chosen) {
 			out = append(out, *m)
 		}
 	}
@@ -78,11 +88,12 @@ func (l Library) chooseLED(light Light, id string) (Light, LED, error) {
 	if err != nil {
 		var ae *apperr.Error
 		if all, lerr := l.LEDs(); errors.As(err, &ae) && ae.Code == "unknown_model" && lerr == nil {
-			fit := []string{}
+			fit, named := []string{}, []string{}
 			for _, x := range light.LEDsFor(all, "") {
 				fit = append(fit, x.ID)
+				named = append(named, x.ID+" ("+x.Label()+")")
 			}
-			err = apperr.Failed("unknown_model", fmt.Sprintf("unknown LED model %q; the %s takes: %s", id, light.label(), strings.Join(fit, ", ")),
+			err = apperr.Failed("unknown_model", fmt.Sprintf("unknown LED model %q; the %s takes: %s", id, light.FullName(), strings.Join(named, ", ")),
 				map[string]any{"kind": "LED", "id": id, "candidates": fit})
 		}
 		return light, LED{}, err
@@ -129,7 +140,7 @@ func (m *LED) basis(optic float64) string {
 	for _, s := range m.Sources {
 		parts = append(parts, fmt.Sprintf("%s %s to %g A", s.Kind, s.Document, s.ToA))
 	}
-	return fmt.Sprintf("%s: %s; less %.0f %% for optic and glass (estimate). This light was not measured with this LED", m.Name, strings.Join(parts, ", then "), 100*(1-optic))
+	return fmt.Sprintf("%s: %s; less %.0f %% for optic and glass (estimate). This light was not measured with this LED", m.Name(), strings.Join(parts, ", then "), 100*(1-optic))
 }
 
 // DatasheetToA is the current up to which the table comes from the datasheet; 0: none does.

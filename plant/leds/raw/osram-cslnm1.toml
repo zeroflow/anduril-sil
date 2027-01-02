@@ -4,8 +4,8 @@
 # Flux: the middle of the groups 5N to 8N (280 to 450 lm); the tested sample has 350.
 # lm_per_w, the usual value for this colour and CRI, is an estimate.
 schema = 1
-name = "ams OSRAM W1 (CSLNM1.TG)"
-type = "W1"
+maker = "ams Osram"
+type = "W1 (CSLNM1.TG)"
 voltage_v = 3
 rated_a = 3.0
 source = "Datasheet to 3.3 A, middle of its flux groups; above that the shape of a test"

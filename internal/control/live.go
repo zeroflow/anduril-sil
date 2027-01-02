@@ -361,7 +361,11 @@ type SwitchError struct {
 // reply, the next one has a new session.
 type LightResult struct {
 	Target string `json:"target"`
-	T      int64  `json:"t"` // where this run ends
+	// Light and LEDName are names for people.
+	Light   string `json:"light"`
+	LED     string `json:"led"`
+	LEDName string `json:"led_name"`
+	T       int64  `json:"t"` // where this run ends
 }
 
 // Catalog is what there is to choose from.
@@ -435,10 +439,13 @@ type CatalogLEDs struct {
 
 // CatalogLEDType is an LED that fits the running light.
 type CatalogLEDType struct {
-	ID       string  `json:"id"`
-	Name     string  `json:"name"`
-	Type     string  `json:"type"`
-	VoltageV float64 `json:"voltage_v"`
+	ID    string `json:"id"`
+	Name  string `json:"name"`
+	Maker string `json:"maker"`
+	// HouseBrand: Maker sells it under its own brand; who makes it is not known.
+	HouseBrand bool    `json:"house_brand"`
+	Type       string  `json:"type"`
+	VoltageV   float64 `json:"voltage_v"`
 	// RatedA is nil when no rated current is known; DatasheetToA when the values do not come from a datasheet.
 	RatedA       *float64          `json:"rated_a"`
 	DatasheetToA *float64          `json:"datasheet_to_a"`
@@ -469,8 +476,10 @@ type CatalogCell struct {
 
 // CatalogOther is a light of the bench and its running instances.
 type CatalogOther struct {
-	ID      string           `json:"id"`
-	Name    string           `json:"name"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// Brand is the first part of the name.
+	Brand   string           `json:"brand"`
 	Target  string           `json:"target"`
 	Running []CatalogRunning `json:"running"`
 	Command string           `json:"command"` // starts it in an instance of its own

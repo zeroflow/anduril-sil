@@ -1,7 +1,10 @@
-# Fireflies FFL351A (3535), one LED. Schema: plant/README.md.
+# FireFlies FFL351A (3535), one LED. Schema: plant/README.md.
+# A house brand of FireFlies: who makes it, and a datasheet, are not known.
 schema = 1
-name = "FFL351A (Stellar X4)"
+maker = "FireFlies"
+house_brand = true
 type = "FFL351A"
+variant = "(Stellar X4)"
 voltage_v = 3
 flux_at = "front"
 only_for = ["x4-stellar"]

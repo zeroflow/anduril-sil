@@ -38,7 +38,8 @@ New keys; the loader stays strict.
 
 | Key | Meaning |
 |---|---|
-| `name`, `type` | shown name, and the type that several files can share (`519A`) |
+| `maker`, `type`, `variant` | shown in this order; several files can share a type (`519A`). Lists show maker and type. The maker is nowhere else |
+| `house_brand` | `maker` only sells the LED under its own brand: real maker and datasheet unknown |
 | `voltage_v` | nominal voltage class of one LED: 3, 6 or 12 |
 | `flux_at` | `led` = bare LED, `front` = already out of the light |
 | `rated_a` | highest continuous current in the datasheet; absent without a datasheet |
@@ -158,10 +159,10 @@ Datasheet and test for each. "To" is the highest current covered.
 
 Gaps:
 
-- **NTG35**: sold by the maker of the lights under its own brand; who makes the LED was not found. No datasheet, and no
+- **NTG35**: a house brand of the shop of Emisar and Noctigon; who makes the LED was not found. No datasheet, and no
   test of voltage or light. Only colour data at four currents is published. Left out rather than guessed from a similar LED.
 - **CSLNMT.TG**: no document, product page or test found. W1 means CSLNM1.TG here.
-- **FFL351A**: the file says "no datasheet"; `rated_a` is absent, the shop's 3 A is in the source text.
+- **FFL351A**: a house brand of FireFlies, real maker unknown; the file says so, and INFO too. It says "no datasheet"; `rated_a` is absent, the shop's 3 A is in the source text.
 
 ### D8 The curves of the measured lights stay
 

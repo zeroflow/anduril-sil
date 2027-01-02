@@ -48,6 +48,7 @@ type bench struct {
 	target   string
 	led      string
 	perLED   float64 // A through the LED
+	count    int     // LEDs; 0: one
 	ui       any
 	speed    float64
 	rate     float64
@@ -108,7 +109,7 @@ func (b *bench) state() map[string]any {
 		"button":   map[string]any{"down": b.down, "since_t": 0},
 		"firmware": map[string]any{"state": "steady_state", "level": r[7], "volts_v": nil, "temp_c": nil, "sleep": 0, "ui": b.ui},
 		"light": map[string]any{"lumens": r[1], "lumens_peak": b.peak, "i_led_a": r[6], "i_led_cmd_a": r[6], "channels": map[string]any{},
-			"leds": []any{map[string]any{"model": b.led, "name": "Maker " + b.led, "count": 1, "channels": []any{"linear"}, "per_led_a": b.perLED, "range": b.ledRange(), "rated_a": 3.0, "over_rated": b.perLED > 3.03}}},
+			"leds": []any{map[string]any{"model": b.led, "name": "Maker " + b.led, "count": b.leds(), "channels": []any{"linear"}, "per_led_a": b.perLED, "range": b.ledRange(), "rated_a": 3.0, "over_rated": b.perLED > 3.03}}},
 		"heat": map[string]any{"head_c": r[2], "driver_c": r[3], "sensor_c": 31.7, "ambient_c": 23, "sensor_offset_c": b.offset},
 		"cell": map[string]any{"id": b.cell, "soc": b.soc, "volts_v": r[4], "i_a": r[5]},
 		"aux":  map[string]any{"r": "off", "g": "high", "b": "off", "pwm": nil}, "aux1": nil,
@@ -243,6 +244,8 @@ func (b *bench) set(f func()) {
 	f()
 }
 
+func (b *bench) leds() int { return max(b.count, 1) }
+
 func (b *bench) sent() []bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -270,7 +273,7 @@ func (b *bench) catalog(w http.ResponseWriter, _ *http.Request) {
 		recs = []any{}
 	}
 	led := func(id, typ string, own bool) map[string]any {
-		return map[string]any{"id": id, "name": "Maker " + id, "type": typ, "voltage_v": 3, "rated_a": 3.0, "datasheet_to_a": 4.0, "tested_to_a": 6.0, "default": own,
+		return map[string]any{"id": id, "name": "Maker " + typ, "maker": "Maker", "house_brand": own, "type": typ, "voltage_v": 3, "rated_a": 3.0, "datasheet_to_a": 4.0, "tested_to_a": 6.0, "default": own,
 			"sources": []any{map[string]any{"kind": "datasheet", "document": "Sheet 1", "revision": "Rev 2", "url": "https://example.com/sheet.pdf", "from_a": 0, "to_a": 4.0},
 				map[string]any{"kind": "test", "document": "somebody's test", "url": "javascript:alert(1)", "from_a": 4.0, "to_a": 6.0}}}
 	}
@@ -283,8 +286,8 @@ func (b *bench) catalog(w http.ResponseWriter, _ *http.Request) {
 			"fresh_ui": "simple", "lumens": map[string]any{"estimate": true, "basis": "a bench test of the LED, less 15 % for the optic"}, "measured": map[string]any{"sensor_offset_c": -8.1, "source": "docs/hardware-checks/d1v2.md"}},
 		"leds":  []any{led("own-led", "SFT-40", true), led("other-led", "519A", false)},
 		"cells": []any{map[string]any{"id": "sony-vtc6", "form_factor": "18650", "capacity_ah": 3.0, "full_v": 4.2, "default": true}, map[string]any{"id": "other-18650", "form_factor": "18650", "capacity_ah": 2.0, "full_v": 4.2, "default": false}},
-		"lights": []any{map[string]any{"id": "emisar-d1v2-nofet", "name": "Emisar D1 (linear)", "target": "hank/emisar-d1v2/nofet", "running": []any{map[string]any{"instance": "t", "url": b.url()}}, "command": ""},
-			map[string]any{"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "target": "hank/emisar-d4v2", "running": []any{}, "command": "asil up NAME --target hank/emisar-d4v2 --web"}},
+		"lights": []any{map[string]any{"id": "emisar-d1v2-nofet", "name": "Emisar D1 (linear)", "brand": "Emisar", "target": "hank/emisar-d1v2/nofet", "running": []any{map[string]any{"instance": "t", "url": b.url()}}, "command": ""},
+			map[string]any{"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "brand": "Emisar", "target": "hank/emisar-d4v2", "running": []any{}, "command": "asil up NAME --target hank/emisar-d4v2 --web"}},
 		"recordings": recs,
 	})
 }

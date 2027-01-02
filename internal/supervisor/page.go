@@ -203,7 +203,7 @@ func (s *supervisor) Catalog(context.Context) (control.Catalog, error) {
 	}
 	for i := range lights {
 		l := &lights[i]
-		o := control.CatalogOther{ID: l.ID, Name: l.Name, Target: l.Target, Running: running[l.Target],
+		o := control.CatalogOther{ID: l.ID, Name: l.FullName(), Brand: l.Brand, Target: l.Target, Running: running[l.Target],
 			Command: fmt.Sprintf("asil up NAME --target %s --web", l.Target)}
 		if o.Running == nil {
 			o.Running = []control.CatalogRunning{}
@@ -249,7 +249,7 @@ func CellsFor(light *plant.Light, bats []plant.Battery) []control.CatalogCell {
 func LEDsFor(light *plant.Light, leds []plant.LED, chosen string) []control.CatalogLEDType {
 	out := []control.CatalogLEDType{}
 	for _, m := range light.LEDsFor(leds, chosen) {
-		t := control.CatalogLEDType{ID: m.ID, Name: m.Name, Type: m.Type, VoltageV: m.VoltageV, RatedA: m.RatedA, TestedToA: m.TestedToA(),
+		t := control.CatalogLEDType{ID: m.ID, Name: m.Name(), Maker: m.Maker, HouseBrand: m.HouseBrand, Type: m.Type, VoltageV: m.VoltageV, RatedA: m.RatedA, TestedToA: m.TestedToA(),
 			Sources: m.Sources, Default: m.ID == light.LED.Model}
 		if to := m.DatasheetToA(); to > 0 {
 			t.DatasheetToA = &to
@@ -273,7 +273,7 @@ func channelNames(l *plant.Light) []string {
 
 // Describe is light, with the LED that it has, in the catalogue.
 func Describe(l *plant.Light, led *plant.LED) *control.CatalogLight {
-	out := &control.CatalogLight{ID: l.ID, Name: l.Name, Target: l.Target, Lumens: control.CatalogLumens{Estimate: true},
+	out := &control.CatalogLight{ID: l.ID, Name: l.FullName(), Target: l.Target, Lumens: control.CatalogLumens{Estimate: true},
 		LED:  control.CatalogLED{Model: led.ID, Count: l.LEDCount()},
 		LEDs: []control.CatalogLEDs{{Model: led.ID, Count: l.LEDCount(), Channels: channelNames(l)}}}
 	for _, ch := range l.Channels {

@@ -61,7 +61,7 @@ form_factors = ["AA", "14500"]
 `
 
 const testLED = `schema = 1
-name = "Test LED"
+maker = "Test"
 type = "T"
 voltage_v = 3
 flux_at = "led"

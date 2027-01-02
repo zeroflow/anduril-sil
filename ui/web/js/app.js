@@ -2,6 +2,7 @@
 // The page: takes state and samples from a source (the bench, or the demo), shows them, and sends what
 // the keys ask for. It keeps no opinion of its own about the light: every value and every lit key is
 // what the bench reported last.
+import { fillLights, fit, forLEDs, forLights, ledLabel } from "./names.js";
 import { PressButton } from "./button.js";
 import { Client } from "./client.js";
 import { Demo } from "./demo.js";
@@ -181,24 +182,26 @@ function option(value, text) {
   return o;
 }
 
-// On a narrow screen the list leaves out the maker, the first word: there is no room for it.
-const narrow = matchMedia("(max-width: 1239.98px) and (orientation: portrait)");
-narrow.addEventListener("change", () => {
-  for (const o of catalog ? $("light").options : []) {
-    const l = catalog.lights.find((c) => c.target === o.value);
-    o.textContent = l ? shortName(l.name) : o.value;
+// The lists of lights and LEDs show as much of each name as there is room for.
+function fitNames() {
+  if (catalog) {
+    fit($("light"), forLights(catalog.lights));
+    fit($("led"), forLEDs(catalog.leds || []));
   }
-});
-const shortName = (name) => (narrow.matches ? name.replace(/^\S+ (?=\S)/, "") : name);
+}
+new ResizeObserver(fitNames).observe($("light"));
+new ResizeObserver(fitNames).observe($("led"));
+addEventListener("resize", fitNames);
 
 function fillCatalog() {
-  $("light").replaceChildren(...catalog.lights.map((l) => option(l.target, shortName(l.name))));
+  fillLights($("light"), catalog.lights);
   if (!catalog.lights.some((l) => l.target === state.target)) {
     $("light").prepend(option(state.target, state.target));
   }
   $("cell-type").replaceChildren(...catalog.cells.map((c) => option(c.id, c.id + ", " + c.form_factor)));
   const leds = catalog.leds || [];
-  $("led").replaceChildren(...leds.map((l) => option(l.id, l.type + (l.default ? ", own" : ""))));
+  $("led").replaceChildren(...leds.map((l) => option(l.id, ledLabel(l))));
+  fitNames();
   last.cell = null; // the list is new: choose again what is in the light
   const ref = [...$("ref-pick").selectedOptions].filter((o) => o.value !== "" && scope.ref !== null);
   $("ref-pick").replaceChildren(option("", otherLED() ? "NONE: OTHER LED" : "NONE"), ...catalog.recordings.map((r) => option(r.id, r.title + (r.date ? ", " + r.date : ""))));
@@ -320,7 +323,7 @@ const ledNow = () => (state && state.light && state.light.leds && state.light.le
 const ledOf = (id) => (catalog && catalog.leds || []).find((l) => l.id === id);
 // Another LED than the light's own: then nothing here was measured on a real light.
 const otherLED = () => { const l = ledOf(ledNow()); return l !== undefined && !l.default; };
-const ledLabel = (id) => { const l = ledOf(id); return l ? l.type : id; };
+const ledName = (id) => { const l = ledOf(id); return l ? ledLabel(l) : id; };
 
 // paintLED says what is known of the LED, and where it is now.
 function paintLED() {
@@ -332,7 +335,7 @@ function paintLED() {
   text("led-title", l.name);
   const rated = l.rated_a === null ? "No rated current is known" : "Rated " + l.rated_a + " A";
   const where = { datasheet: "within its datasheet", tested: "within what somebody tested", beyond: "more than anybody tested; the curve is only extended" }[now.range];
-  text("led-now", now.count + (now.count === 1 ? " LED" : " LEDs") + ", " + fixed(now.per_led_a, 2) + " A each: " + where + ". " + rated + (now.over_rated ? ", so this is too much. A real LED may die; here nothing breaks." : "."));
+  text("led-now", now.count + (now.count === 1 ? " LED" : " LEDs") + ", " + fixed(now.per_led_a, 2) + (now.count === 1 ? " A: " : " A each: ") + where + ". " + rated + (now.over_rated ? ", so this is too much. A real LED may die; here nothing breaks." : "."));
   const key = JSON.stringify(l.sources);
   if ($("led-sources").dataset.key !== key) {
     $("led-sources").dataset.key = key;
@@ -349,8 +352,8 @@ function paintLED() {
       return li;
     }));
   }
-  text("led-note", otherLED() ? "The light was never measured with this LED: light, current and heat are estimates, and the recordings are left out because they show the light with its own LED. Whether the LED fits under the optic is not checked."
-    : "This is the light's own LED.");
+  text("led-note", (l.house_brand ? l.type + " is a house brand of " + l.maker + ": who makes the LED is not known, and there is no known datasheet. " : "") + (otherLED() ? "The light was never measured with this LED: light, current and heat are estimates, and the recordings are left out because they show the light with its own LED. Whether the LED fits under the optic is not checked."
+    : "This is the light's own LED."));
 }
 
 // paintUI names the UI that is on, and what the sequence keys mean in it.
@@ -743,7 +746,7 @@ $("led").addEventListener("change", () => {
   }
   change = { led };
   text("switch-yes", "CHANGE LED");
-  text("switch-title", "Change the LED to " + ledLabel(led) + "?");
+  text("switch-title", "Change the LED to " + ledName(led) + "?");
   text("switch-text", "The light starts anew, and cold. Its settings, the cell and the charge stay." + (ledOf(led).default ? "" : " It was never measured with this LED: what you see then rests on " + (ledOf(led).datasheet_to_a ? "the LED's datasheet and tests." : "a test of the LED.")));
   $("switch").showModal();
 });

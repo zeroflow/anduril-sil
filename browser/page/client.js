@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The light in this browser as a source of the page, with the methods of ui/web/js/client.js, which this file takes the
 // place of (browser/page.sh). The worker runs the light; here are the firmware files and the dialog for them.
+import { fillLights } from "./names.js";
 import { CATALOGUE, Catalogue, examine, imageFor, MAX_FILE } from "./bench/image.mjs";
 
 const DEFAULT = "0125";
@@ -216,7 +217,7 @@ class FirmwareDialog {
 
   ready(light) {
     if (!this.pick.options.length) {
-      for (const { target, name } of this.c.data.lights[0].catalog.lights) this.pick.append(new Option(name, target));
+      fillLights(this.pick, this.c.data.lights[0].catalog.lights);
     }
     this.pick.value = light.target;
     this.key.disabled = false;

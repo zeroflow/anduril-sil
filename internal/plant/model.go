@@ -165,7 +165,8 @@ type BatterySlot struct {
 type Light struct {
 	ID     string `toml:"-" json:"id"`
 	Schema int    `toml:"schema" json:"-"`
-	// Name is what people call the light. For display only.
+	// Brand and Name are what people call the light. For display only.
+	Brand  string         `toml:"brand" json:"brand,omitempty"`
 	Name   string         `toml:"name" json:"name,omitempty"`
 	Target string         `toml:"target" json:"target"`
 	Driver string         `toml:"driver" json:"driver"`
@@ -401,9 +402,14 @@ const (
 type LED struct {
 	ID     string `toml:"-" json:"id"`
 	Schema int    `toml:"schema" json:"-"`
-	Name   string `toml:"name" json:"name"`
+	// Maker is who makes the LED, or sells it under this name. Nothing else spells it.
+	Maker string `toml:"maker" json:"maker"`
+	// HouseBrand says that Maker only sells the LED under its own brand: who makes it is not known, and there is no datasheet.
+	HouseBrand bool `toml:"house_brand" json:"house_brand,omitempty"`
 	// Type is the LED as people order it; several files can have the same one.
 	Type string `toml:"type" json:"type"`
+	// Variant is the rest of the name: colour, bin, and for a fitted file the light.
+	Variant string `toml:"variant" json:"variant,omitempty"`
 	// VoltageV is the nominal voltage of one LED: 3, 6 or 12.
 	VoltageV float64 `toml:"voltage_v" json:"voltage_v"`
 	// FluxAt says whether FluxLm is the light of the bare LED or that in front of a light.

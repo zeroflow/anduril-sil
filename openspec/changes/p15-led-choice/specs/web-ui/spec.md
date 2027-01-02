@@ -18,6 +18,16 @@ With another LED it SHALL NOT offer recordings of the real light.
 - **WHEN** the current per LED is above the rated one
 - **THEN** the page shows a mark with both currents
 
+#### Scenario: One LED
+
+- **WHEN** the light has a single LED
+- **THEN** no text speaks of several ("6.87 A", not "6.87 A each")
+
+#### Scenario: Narrow list
+
+- **WHEN** a name is too long for the list of lights or LEDs
+- **THEN** it loses what stands in brackets, as long as it stays clear which one it is, and never the brand or the maker
+
 #### Scenario: Recordings
 
 - **WHEN** a measured light runs with another LED

@@ -2,8 +2,9 @@
 # than 3 A. nichia-519a.toml is the same LED from the datasheet, up to 2.4 A, for the
 # lights fitted to it. Schema: plant/README.md.
 schema = 1
-name = "Nichia 519A 5000K R9080 (D4v2 boost)"
+maker = "Nichia"
 type = "519A"
+variant = "5000K R9080 (D4v2 boost)"
 voltage_v = 3
 flux_at = "front"
 rated_a = 2.2

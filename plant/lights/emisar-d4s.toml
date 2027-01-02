@@ -1,7 +1,8 @@
 # Emisar D4S (Anduril model 0131): one 26650 cell, 4 LEDs in parallel, fed by
 # three 7135 regulators and, for the upper levels, by a FET. Schema: plant/README.md.
 schema = 1
-name = "Emisar D4S"
+brand = "Emisar"
+name = "D4S"
 target = "hank/emisar-d4s"
 driver = "linear-pwm"
 source = "hw/hank/emisar-d4s/anduril.h, hw/hank/emisar-d4/hwdef.h (fork commit in anduril.lock); three 7135 and a FET: budgetlightforum.com/t/52204"

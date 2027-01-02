@@ -49,7 +49,7 @@ func TestTablesFollowFromTheirPoints(t *testing.T) {
 }
 
 const rawLED = `schema = 1
-name = "N"
+maker = "N"
 type = "T"
 voltage_v = 3
 rated_a = 1
@@ -92,7 +92,7 @@ func TestTable(t *testing.T) {
 			t.Errorf("no %s in\n%s", want, out)
 		}
 	}
-	for _, bad := range [][2]string{{"schema = 1", "schema = 2"}, {"i_a = [0.5, 1.0]", "i_a = [0.5]"}, {"i_a = [0.5, 1.5, 2.0]", "i_a = [0.5]"}, {`name = "N"`, `nam = "N"`}} {
+	for _, bad := range [][2]string{{"schema = 1", "schema = 2"}, {"i_a = [0.5, 1.0]", "i_a = [0.5]"}, {"i_a = [0.5, 1.5, 2.0]", "i_a = [0.5]"}, {`maker = "N"`, `make = "N"`}} {
 		if _, err := compute("x", []byte(strings.Replace(rawLED, bad[0], bad[1], 1))); err == nil {
 			t.Errorf("%s is accepted", bad[1])
 		}
@@ -111,8 +111,9 @@ func TestHeat(t *testing.T) {
 }
 
 // The points were read from charts; the same datasheets also have tables of the light in each flux bin, and a typical
-// voltage. Both must agree with what was read. 4 %: chart and table of the SFT-40 themselves differ by 3.5 % at 0.7 A, all
-// other points are within 2 %.
+// voltage. Both must agree with what was read. The one exception is where a
+// datasheet contradicts itself: Luminus' SFT-40 has 312 lm on its chart and 323 lm in its table at 0.7 A, 3.5 % apart.
+// The file follows the chart.
 func TestReadingsMeetTheDatasheets(t *testing.T) {
 	for _, c := range []struct {
 		id     string
@@ -138,7 +139,11 @@ func TestReadingsMeetTheDatasheets(t *testing.T) {
 		}
 		d := r.Datasheet
 		for k, i := range c.ia {
-			if got := at(d.IA, d.Flux, i) * c.lm; math.Abs(got/c.row[k]-1) > 0.04 {
+			limit := 0.03
+			if c.id == "luminus-sft40-n5" && i == 0.7 {
+				limit = 0.04
+			}
+			if got := at(d.IA, d.Flux, i) * c.lm; math.Abs(got/c.row[k]-1) > limit {
 				t.Errorf("%s at %g A: %.0f lm read from the chart, %g in the datasheet's table", c.id, i, got, c.row[k])
 			}
 		}

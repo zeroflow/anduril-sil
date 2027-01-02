@@ -1,4 +1,4 @@
-# Hardware check: FireflyLite X4 Stellar (0461)
+# Hardware check: FireFlies X4 Stellar (0461)
 
 Bench predictions for `fireflies/lume-x1/attiny1616`, with a column for the
 real light. The predictions come from `asil run` traces on the commit in

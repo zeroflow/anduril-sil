@@ -10,13 +10,13 @@ const LIGHTS = {
   "emisar-d4k-3ch": { name: "Emisar D4K (3 channels)", target: "hank/emisar-d4k-3ch", led: "nichia-519a", n: 4, max: 8, lm: 2300, aux: "front", cells: ["samsung-50s", "sony-vtc6"], head: 45, body: 120 },
   "emisar-d4s": { name: "Emisar D4S", target: "hank/emisar-d4s", led: "nichia-519a", n: 4, max: 14.5, lm: 3600, aux: "front", cells: ["samsung-50s", "sony-vtc6"], head: 65, body: 130 },
   "noctigon-dm11-boost": { name: "Emisar D4v2 (boost)", target: "hank/noctigon-dm11/boost", led: "nichia-519a-sm503", n: 4, max: 9, lm: 2600, aux: "front", cells: ["sony-vtc6"], head: 17, body: 60 },
-  "x4-stellar": { name: "FireflyLite X4 Stellar", target: "fireflies/lume-x1/attiny1616", led: "ffl351a", n: 4, max: 12, lm: 3400, aux: "front", cells: ["samsung-50s", "sony-vtc6"], head: 43, body: 80 },
+  "x4-stellar": { name: "FireFlies X4 Stellar", target: "fireflies/lume-x1/attiny1616", led: "ffl351a", n: 4, max: 12, lm: 3400, aux: "front", cells: ["samsung-50s", "sony-vtc6"], head: 43, body: 80 },
   "emisar-d3aa": { name: "Emisar D3AA", target: "hank/emisar-d3aa", led: "nichia-519a", n: 3, max: 4, lm: 1500, aux: "front", cells: ["li-ion-14500", "nimh-aa", "alkaline-aa"], head: 30, body: 40 },
 };
 // Two LEDs to choose from: how much of the light and the current of the light's own they give is made up.
 const LEDS = {
-  "demo-a": { type: "LED A", lm: 1, max: 1, rated_a: 5, datasheet_to_a: 5, tested_to_a: 8 },
-  "demo-b": { type: "LED B", lm: 0.8, max: 1.15, rated_a: 2, datasheet_to_a: 3, tested_to_a: 4 },
+  "demo-a": { maker: "Made-up", type: "LED A", lm: 1, max: 1, rated_a: 5, datasheet_to_a: 5, tested_to_a: 8 },
+  "demo-b": { maker: "Made-up", type: "LED B", lm: 0.8, max: 1.15, rated_a: 2, datasheet_to_a: 3, tested_to_a: 4 },
 };
 const CELLS = {
   "sony-vtc6": { form_factor: "18650", capacity_ah: 3, full_v: 4.175, empty: 3.0, ri: 0.03 },
@@ -323,7 +323,7 @@ export class Demo {
 
   ledState(a) {
     const o = LEDS[this.led];
-    return { model: this.led, name: "made-up " + o.type, count: this.l.n, channels: [], per_led_a: a, rated_a: o.rated_a, over_rated: a > o.rated_a, range: a <= o.datasheet_to_a ? "datasheet" : a <= o.tested_to_a ? "tested" : "beyond" };
+    return { model: this.led, name: o.maker + " " + o.type, count: this.l.n, channels: [], per_led_a: a, rated_a: o.rated_a, over_rated: a > o.rated_a, range: a <= o.datasheet_to_a ? "datasheet" : a <= o.tested_to_a ? "tested" : "beyond" };
   }
 
   // --- what the page sends ---
@@ -418,10 +418,10 @@ export class Demo {
         aux: l.aux ? { place: l.aux } : null, aux1: { place: "button" },
         fresh_ui: "advanced", lumens: { estimate: true, basis: "a guess made for this demo" }, measured: this.id === "emisar-d1v2-nofet" ? { sensor_offset_c: -8.1, source: "docs/hardware-checks/d1v2.md" } : null,
       },
-      leds: Object.entries(LEDS).map(([id, o]) => ({ id, name: "made-up " + o.type, type: o.type, voltage_v: 3, rated_a: o.rated_a, datasheet_to_a: o.datasheet_to_a, tested_to_a: o.tested_to_a, default: id === "demo-a",
+      leds: Object.entries(LEDS).map(([id, o]) => ({ id, name: o.maker + " " + o.type, maker: o.maker, house_brand: false, type: o.type, voltage_v: 3, rated_a: o.rated_a, datasheet_to_a: o.datasheet_to_a, tested_to_a: o.tested_to_a, default: id === "demo-a",
         sources: [{ kind: "estimate", document: "made up for this demo", from_a: 0, to_a: o.tested_to_a }] })),
       cells: l.cells.map((id, i) => ({ id, form_factor: CELLS[id].form_factor, capacity_ah: CELLS[id].capacity_ah, full_v: CELLS[id].full_v, default: i === 0 })),
-      lights: Object.entries(LIGHTS).map(([id, o]) => ({ id, name: o.name, target: o.target, running: [{ instance: "demo", url: "?demo=" + id }], command: "" })),
+      lights: Object.entries(LIGHTS).map(([id, o]) => ({ id, name: o.name, brand: o.name.split(" ")[0], target: o.target, running: [{ instance: "demo", url: "?demo=" + id }], command: "" })),
       recordings: this.led !== "demo-a" ? [] : [{ id: "demo-turbo", title: "made-up turbo run", date: "", level: 150, start_s: 0, end_s: 300, note: "computed, not measured" }],
     };
   }

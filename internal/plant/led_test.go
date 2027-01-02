@@ -16,7 +16,7 @@ const general519A = "nichia-519a-5000k-r9080"
 
 func TestLEDFileErrors(t *testing.T) {
 	for _, c := range []struct{ old, new, param string }{
-		{`name = "Test LED"`, ``, "name"},
+		{`maker = "Test"`, ``, "maker"},
 		{`type = "T"`, ``, "type"},
 		{`voltage_v = 3`, ``, "voltage_v"},
 		{`voltage_v = 3`, `voltage_v = 9`, "voltage_v"},
@@ -100,10 +100,10 @@ func TestLEDFits(t *testing.T) {
 			}
 		}
 	}
-	six := LED{ID: "x6", Name: "Big One", VoltageV: 6}
+	six := LED{ID: "x6", Maker: "Big", Type: "One", VoltageV: 6}
 	for target, want := range map[string]string{
-		"hank/emisar-d1v2/nofet":       "the Big One is a 6 V LED; the Emisar D1 (linear) feeds 3 V LEDs straight from one cell",
-		"fireflies/lume-x1/attiny1616": "the Big One is a 6 V LED; the board of the FireflyLite X4 Stellar has places for 3 V LEDs",
+		"hank/emisar-d1v2/nofet":       "the Big One is a 6 V LED; the Emisar D1 (linear) feeds a 3 V LED straight from one cell",
+		"fireflies/lume-x1/attiny1616": "the Big One is a 6 V LED; the board of the FireFlies X4 Stellar takes 3 V LEDs",
 	} {
 		l, _, err := lib.Light(target)
 		if err != nil {
@@ -257,6 +257,45 @@ func TestPerLED(t *testing.T) {
 	} {
 		if got := light(c.target).PerLED(c.total, c.channels); math.Abs(got-c.want) > 1e-9 {
 			t.Errorf("%s with %g A, %v: %g A per LED, want %g", c.target, c.total, c.channels, got, c.want)
+		}
+	}
+}
+
+// What people read: the maker first, from its own field, and the brand in front of each light.
+func TestNames(t *testing.T) {
+	lib := Library{Root: fwtest.RepoRoot(t)}
+	leds, err := lib.LEDs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	house := []string{}
+	labels := map[string]string{}
+	for i := range leds {
+		m := &leds[i]
+		labels[m.ID] = m.Label()
+		if m.HouseBrand {
+			house = append(house, m.ID)
+		}
+		if strings.Contains(m.Type+m.Variant, m.Maker) || !strings.HasPrefix(m.Name(), m.Maker+" "+m.Type) {
+			t.Errorf("%s: maker %q, type %q, name %q", m.ID, m.Maker, m.Type, m.Name())
+		}
+	}
+	for id, want := range map[string]string{"luminus-sft40-6500k": "Luminus SFT-40", "nichia-519a-sm503": "Nichia 519A", "osram-cslnm1": "ams Osram W1 (CSLNM1.TG)",
+		"cree-xhp70-3-hi-6v": "Cree XHP70.3 HI", "ffl351a": "FireFlies FFL351A"} {
+		if labels[id] != want {
+			t.Errorf("%s is called %q, want %q", id, labels[id], want)
+		}
+	}
+	if !slices.Equal(house, []string{"ffl351a", "ffl351a-3700k"}) {
+		t.Errorf("house brands: %v", house)
+	}
+	lights, err := lib.Lights()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range lights {
+		if (l.Brand != "Emisar" && l.Brand != "FireFlies") || strings.Contains(l.Name, l.Brand) || l.FullName() != l.Brand+" "+l.Name {
+			t.Errorf("%s: brand %q, name %q", l.ID, l.Brand, l.Name)
 		}
 	}
 }

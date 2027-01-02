@@ -4,8 +4,9 @@
 # No light of the bench has a place for it.
 # lm_per_w, the usual value for this colour and CRI, is an estimate.
 schema = 1
-name = "Cree XHP70.3 HI 5000K (6 V)"
+maker = "Cree"
 type = "XHP70.3 HI"
+variant = "5000K (6 V)"
 voltage_v = 6
 rated_a = 7.2
 source = "Datasheet to 7.2 A, group N4; above that the shape of a test"

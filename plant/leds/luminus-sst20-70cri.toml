@@ -9,8 +9,9 @@
 # UNCONFIRMED: the bins of our LEDs. Assumed: flux bin L4 (585 to 620 lm at 1.5 A and
 # Tj 85 C, the lowest that Luminus sells at 5000 K), voltage as measured (VK).
 schema = 1
-name = "Luminus SST-20 70 CRI (Emisar D4v2)"
+maker = "Luminus"
 type = "SST-20"
+variant = "70 CRI (Emisar D4v2)"
 voltage_v = 3
 flux_at = "front"
 rated_a = 3.0

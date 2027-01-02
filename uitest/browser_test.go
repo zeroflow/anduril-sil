@@ -241,6 +241,12 @@ func TestBrowserChangeLED(t *testing.T) {
 	p := openPage(t, b.url+"&light=0113")
 	p.wait(browserLive)
 	p.phone(390, 844)
+	if got := p.eval(`[...document.querySelectorAll("#light optgroup")].map((g) => g.label + ": " + [...g.children].map((o) => o.textContent).join(", ")).join("; ")`); got != "Emisar: Emisar D1 (linear), Emisar D3AA, Emisar D4K (3 channels), Emisar D4S, Emisar D4v2 (FET+1), Emisar D4v2 (boost); FireFlies: FireFlies X4 Stellar" {
+		t.Errorf("lights: %v", got)
+	}
+	if got := p.eval(`asil.catalog.leds.map((l) => l.maker + " " + l.type).join(", ")`); got != "Luminus SST-20, FireFlies FFL351A, Luminus SFT-25R, Luminus SFT-40, Nichia 519A, ams Osram W1 (CSLNM1.TG)" {
+		t.Errorf("LEDs: %v", got)
+	}
 	p.sequence("10H") // advanced UI, kept in the EEPROM
 	p.wait(`asil.state.light.lumens === 0`)
 	p.eval(`asil.source.op("cell", { body: { soc: 0.9 } })`)
@@ -362,5 +368,57 @@ func TestBrowserPhoneLayout(t *testing.T) {
 	p := openPage(t, b.url) // the D1 has two lamps at its button
 	p.wait(browserLive)
 	p.layouts()
+	p.clean()
+}
+
+// The names of all lights and LEDs fit on a desk screen and in the dialog for the firmware, with both fonts.
+func TestBrowserNames(t *testing.T) {
+	b := startBrowserPage(t)
+	p := openPage(t, b.url+"&light=0113")
+	p.wait(browserLive)
+	p.eval(`document.querySelector("#fw-key").click()`)
+	p.give("mine.hex", b.images["0113"])
+	p.wait(`document.querySelector("#fw-run").checkVisibility() && document.querySelector("#fw-run").textContent === "RUN ON EMISAR D4V2 (FET+1)"`)
+	for _, font := range []string{"", "Roboto, 'Liberation Sans', Arial, sans-serif"} {
+		for _, size := range [][2]int{{1240, 720}, {1280, 760}, {1920, 1080}, {360, 640}, {667, 375}} {
+			p.phone(size[0], size[1])
+			if font != "" {
+				p.eval(fmt.Sprintf(`document.documentElement.style.setProperty("--narrow", %q)`, font))
+			}
+			p.eval(`new Promise((r) => { dispatchEvent(new Event("resize")); setTimeout(r, 200); })`)
+			for _, s := range p.eval(`(() => {
+				const out = [];
+				for (const s of [document.querySelector("#light"), document.querySelector("#led"), document.querySelector("#fw-light")]) {
+					if (!s.checkVisibility()) continue;
+					const c = s.cloneNode(false);
+					c.style.cssText = "position: fixed; visibility: hidden; width: max-content; min-width: 0; flex: none";
+					s.after(c);
+					for (const o of s.options) {
+						c.replaceChildren(new Option(o.textContent));
+						if (c.offsetWidth > s.offsetWidth) out.push(o.textContent + " needs " + c.offsetWidth + " of " + s.offsetWidth);
+					}
+					c.remove();
+				}
+				const run = document.querySelector("#fw-run"), r = run.getBoundingClientRect(), box = document.querySelector("#fw").getBoundingClientRect();
+				for (const l of asil.catalog.lights) {
+					run.textContent = "RUN ON " + l.name.toUpperCase();
+					if (run.scrollWidth > run.clientWidth || run.getBoundingClientRect().right > box.right) out.push(run.textContent + " does not fit");
+				}
+				if (innerWidth >= 1240) for (const l of asil.catalog.leds) for (const count of [1, 4]) {
+					const light = { ...asil.catalog.light, led: { model: l.id, count } };
+					asil.section.show({ state: asil.state, catalog: { ...asil.catalog, light }, stale: false });
+					const edge = document.querySelector("#section").getBoundingClientRect();
+					const texts = [...document.querySelectorAll("#section text")].filter((e) => e.textContent).map((e) => [e.textContent, e.getBoundingClientRect()]);
+					const at = texts.find(([t]) => t.includes(l.maker));
+					if (!at) { out.push("no caption with " + l.maker); continue; }
+					if (at[1].right > edge.right || at[1].left < edge.left) out.push(at[0] + " is cut");
+					for (const [t, q] of texts) if (t !== at[0] && Math.min(at[1].right, q.right) - Math.max(at[1].left, q.left) > 1 && Math.min(at[1].bottom, q.bottom) - Math.max(at[1].top, q.top) > 5) out.push(at[0] + " on " + t);
+				}
+				return out;
+			})()`).([]any) {
+				t.Errorf("%dx%d %s: %v", size[0], size[1], font, s)
+			}
+		}
+	}
 	p.clean()
 }

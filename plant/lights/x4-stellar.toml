@@ -1,8 +1,9 @@
-# FireflyLite X4 Stellar (Anduril model 0461): one 21700 cell, Lume X1 boost
+# FireFlies X4 Stellar (Anduril model 0461): one 21700 cell, Lume X1 boost
 # driver by loneoceans, 4 LEDs, DAC current control with three current paths
 # (UDR). Schema: plant/README.md.
 schema = 1
-name = "FireflyLite X4 Stellar"
+brand = "FireFlies"
+name = "X4 Stellar"
 target = "fireflies/lume-x1/attiny1616"
 driver = "dac-ranges"
 source = "hw/fireflies/lume-x1/attiny1616/anduril.h, hwdef.h, hwdef.c (fork commit in anduril.lock); loneoceans, Lume X1 driver, budgetlightforum.com/t/65319; reviews: zeroair.org 2024-10-18, budgetlightforum.com/t/233192"

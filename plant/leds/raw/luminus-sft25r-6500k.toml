@@ -5,8 +5,9 @@
 # Flux: the middle of bin F8 (610 to 640 lm).
 # lm_per_w, the usual value for this colour and CRI, is an estimate.
 schema = 1
-name = "Luminus SFT-25R 6500K"
+maker = "Luminus"
 type = "SFT-25R"
+variant = "6500K"
 voltage_v = 3
 rated_a = 5.0
 source = "Datasheet to 7.5 A, bin F8; above that the shape of a test"

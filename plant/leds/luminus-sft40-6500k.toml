@@ -1,7 +1,8 @@
 # Luminus SFT-40-W, 6500 K, 70 CRI, one LED. Schema: plant/README.md.
 schema = 1
-name = "Luminus SFT-40 6500K (Emisar D1)"
+maker = "Luminus"
 type = "SFT-40"
+variant = "6500K (Emisar D1)"
 voltage_v = 3
 flux_at = "front"
 rated_a = 8.0

@@ -195,7 +195,7 @@ func TestLumensBasis(t *testing.T) {
 		if (l.OutputFactor != nil) != has || (has && *l.OutputFactor != want) {
 			t.Errorf("%s: output_factor %v, want %g", l.ID, l.OutputFactor, want)
 		}
-		if l.ID == "noctigon-dm11-boost" && l.Name != "Emisar D4v2 (boost)" {
+		if l.ID == "noctigon-dm11-boost" && l.FullName() != "Emisar D4v2 (boost)" {
 			t.Errorf("the 0273 is called %q", l.Name)
 		}
 	}

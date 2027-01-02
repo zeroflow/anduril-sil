@@ -202,7 +202,7 @@ func NewDriver(cfg DriverConfig) *Driver {
 	}
 	if cfg.Plant != nil {
 		sum := cfg.Plant.Summary()
-		d.st.Plant = &control.PlantStatus{Light: sum.Light, LED: sum.LED, Battery: sum.Battery, Ambient: sum.Ambient}
+		d.st.Plant = &control.PlantStatus{Light: sum.Light, LightName: sum.LightName, LED: sum.LED, LEDName: sum.LEDName, Battery: sum.Battery, Ambient: sum.Ambient}
 	}
 	return d
 }

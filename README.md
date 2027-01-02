@@ -6,7 +6,7 @@ target as an x86-64 Linux program against a simulated MCU, and drives it
 from Go in deterministic virtual time. A scenario of button presses,
 battery voltage and temperature runs in milliseconds and gives the same
 trace every time. Seven targets have a suite and a plant model: the Emisar
-D3AA (`hank/emisar-d3aa`, avr32dd20), the FireflyLite X4 Stellar
+D3AA (`hank/emisar-d3aa`, avr32dd20), the FireFlies X4 Stellar
 (`fireflies/lume-x1/attiny1616`, model 0461), the Emisar D4K with the
 3-channel driver (`hank/emisar-d4k-3ch`, attiny1634, model 0151), the Emisar
 D4S (`hank/emisar-d4s`, attiny85, model 0131), the Emisar D4v2 with the
@@ -375,7 +375,7 @@ lost, the bench lets go of a button the page held, within about 3 s.
 same instance and at the same address; each light keeps its own EEPROM there
 (`--fresh-eeprom` erases only that of the light it starts), and speed, room temperature and a pause stay. The present
 light runs until the other firmware is built, and comes back as it was set, but cold, if that one does not start.
-`asil light --led nichia-519a-5000k-r9080` changes only the LED: the light starts anew and cold, with its settings, cell
+`asil light --led nichia-519a-5000k-r9080` changes only the LED and answers with its full name: the light starts anew and cold, with its settings, cell
 and charge. `asil catalog` names the LEDs that fit (`leds`).
 
 **The LED** is chosen beside the cell (on a phone below CELL, LED). INFO says what its values come from, and where it is now. The

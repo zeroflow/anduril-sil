@@ -26,6 +26,7 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | Key | Unit | Meaning |
 |---|---|---|
 | `target` | | firmware target, e.g. `hank/emisar-d3aa` |
+| `brand`, `name` | | what people read, in this order: the brand that the light is sold as, and its name ("Emisar D4v2 (FET+1)"). The brand is written here only. Both or none; without them the id is shown |
 | `driver` | | driver kind: `dac-ranges` (DAC, sense resistors, boost converter; keys `dac`, `enable`, `ranges`, `boost`) or `linear-pwm` (current sinks set by PWM; key `channels`). A key of the other kind is an error |
 | `dac.data_ch`, `dac.shift`, `dac.bits` | | sim-bus channel of the DAC data register; the value is `bits` wide, `shift` bits up |
 | `dac.vref_ch`, `dac.vref_mask`, `dac.vref_v` | V | reference register channel, the mask of its selector bits, and the volts per masked value (keys are register values: `{ "0" = 1.024 }`) |
@@ -53,7 +54,7 @@ without one runs without a plant (`--plant none`, or `no_light_model` with
 | `thermal.sensor_delay_s` | s | optional: time constant with which the MCU's temperature sensor follows the driver board, for a board whose hot part is not next to the MCU. `plant.t_driver` stays the board; only the firmware's reading lags |
 | `battery.default`, `battery.form_factors` | | default battery id and the form factors the light takes |
 | `[aux] r/g/b = { ch, out, bit, pull }` | | optional: passive aux RGB pins, `ch` the port direction channel (`reg.port<x>_dir`, or `reg.ddr<x>` on the attiny1634), `out` the same port's output channel (`reg.port<x>_out` or `reg.port<x>`), `bit` 0 to 7; output low = off, input with pull-up = low, output high = high; `pull` is the pull-up register `reg.pue<x>` on the attiny1634, where an input without pull-up is off (sil-invariants aux colour) |
-| `name`, `led.count`, `aux.place` | | optional, for display only: what people call the light; the number of LEDs, where the channels of a `linear-pwm` driver do not all feed the same ones; `front` (default) or `button` |
+| `led.count`, `aux.place` | | optional, for display only: the number of LEDs, where the channels of a `linear-pwm` driver do not all feed the same ones; `front` (default) or `button` |
 | `[aux1] pin = { ch, out, bit, pull }`, `place` | | optional: the single extra LED (the firmware's `AUX1_LED`) with its place, `front` or `button`. Levels as for `[aux]`. On the attiny85, which has no pull-up register, `pull` is the same channel as `out` |
 | `output_factor` | | optional, 0.5 to 2, default 1: corrects the lumens that the plant reports (`plant.lumens`) for this light, where optic, flux bin or the scale of the sources are off. Heat, currents, percent and the firmware's inputs do not change: the optical power for the heat keeps using the flux of the LED model. An estimate; the comment names source and spread |
 | `lumens_basis` | | optional, for display only: in a few words, what the absolute light rests on |
@@ -79,7 +80,8 @@ One LED.
 
 | Key | Unit | Meaning |
 |---|---|---|
-| `name`, `type` | | the name to show, and the type, which several files can share (`519A`) |
+| `maker`, `type`, `variant` | | what people read, in this order: who makes the LED, the type, which several files can share (`519A`), and optionally what tells this file from others. The maker is written here only; the pages show maker and type ("Nichia 519A") |
+| `house_brand` | | optional, true: `maker` is the shop that sells the LED under its own brand. Who makes it is not known, and there is no datasheet |
 | `voltage_v` | V | voltage class of one LED: 3, 6 or 12 |
 | `i_a`, `vf_v`, `flux_lm` | A, V, lm | tables over the current: from 0, increasing; read in straight lines and extended beyond the last point; neither voltage nor flux may decrease |
 | `lm_per_w` | lm/W | lumens per optical watt: gives the optical power, which does not heat the head |
@@ -126,17 +128,18 @@ The LEDs for every light, from datasheets and tests:
 | `luminus-sst20-6500k` | Luminus SST-20, 6500 K | 3 A | 6.8 A | 3 A |
 | `luminus-sft25r-6500k` | Luminus SFT-25R, 6500 K | 7.5 A | 8.2 A | 5 A |
 | `luminus-sft40-n5` | Luminus SFT-40, 6500 K | 8 A | 14.2 A | 8 A |
-| `osram-cslnm1` | ams OSRAM CSLNM1.TG ("W1") | 3.3 A | 5.6 A | 3 A |
-| `ffl351a-3700k` | Fireflies FFL351A, 3700 K | none known | 8.4 A | not known |
+| `osram-cslnm1` | ams Osram W1 (CSLNM1.TG) | 3.3 A | 5.6 A | 3 A |
+| `ffl351a-3700k` | FireFlies FFL351A, 3700 K, a house brand: its maker is not known | none known | 8.4 A | not known |
 | `cree-xhp70-3-hi-6v` | Cree XHP70.3 HI, 5000 K, wired for 6 V | 7.2 A | 19.8 A | 7.2 A |
 
 The Cree needs 6 V, and no light here has a place for it: each refuses it. It is there for a later light.
 
 The charts of the SFT-25R and the W1 were read twice, by following the curve and by eye. The two differ by at most 9 mV and
 1 % (SFT-25R) and by 5 mV and 1 % (W1). What was read meets the tables in the datasheets within 2 %, but for the SFT-40
-at 0.7 A, where its own chart and table differ by 3.5 %.
+at 0.7 A, where its own chart and table differ by 3.5 %: the test allows 3 %, and 4 % at this one point.
 
-**Missing:** NTG35. Neither its datasheet nor a test with numbers was found, so there is no file. It is to be researched
+**Missing:** NTG35, a house brand of the shop of Emisar and Noctigon; who makes it is not known. Neither a datasheet nor a
+test with numbers was found, so there is no file. It is to be researched
 later.
 
 The recordings measured the light in percent only, so absolute lumens are an estimate for every light.

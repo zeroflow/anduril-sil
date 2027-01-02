@@ -27,8 +27,10 @@ import (
 // raw is plant/leds/raw/ID.toml.
 type raw struct {
 	Schema       int       `toml:"schema"`
-	Name         string    `toml:"name"`
+	Maker        string    `toml:"maker"`
+	HouseBrand   bool      `toml:"house_brand"`
 	Type         string    `toml:"type"`
+	Variant      string    `toml:"variant"`
 	VoltageV     float64   `toml:"voltage_v"`
 	RatedA       *float64  `toml:"rated_a"`
 	Source       string    `toml:"source"`
@@ -172,7 +174,15 @@ func compute(id string, text []byte) ([]byte, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "# Computed from raw/%s.toml by `go run ./cmd/ledtable`: change that file, not this one.\n", id)
 	b.WriteString("# One LED, bare, with the head at 25 C. The points at 0 and 1 mA are estimates.\n")
-	fmt.Fprintf(&b, "schema = %d\nname = %q\ntype = %q\nvoltage_v = %g\nflux_at = %q\n", plant.Schema, r.Name, r.Type, r.VoltageV, plant.FluxAtLED)
+	fmt.Fprintf(&b, "schema = %d\nmaker = %q\n", plant.Schema, r.Maker)
+	if r.HouseBrand {
+		b.WriteString("house_brand = true\n")
+	}
+	fmt.Fprintf(&b, "type = %q\n", r.Type)
+	if r.Variant != "" {
+		fmt.Fprintf(&b, "variant = %q\n", r.Variant)
+	}
+	fmt.Fprintf(&b, "voltage_v = %g\nflux_at = %q\n", r.VoltageV, plant.FluxAtLED)
 	if r.RatedA != nil {
 		fmt.Fprintf(&b, "rated_a = %g\n", *r.RatedA)
 	}

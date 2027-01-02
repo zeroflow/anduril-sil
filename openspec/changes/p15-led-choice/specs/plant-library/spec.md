@@ -2,6 +2,22 @@
 
 ## ADDED Requirements
 
+### Requirement: Names start with who makes or sells it
+
+An LED model SHALL name its maker, and a light model with a name SHALL name its brand, each in a field of its own. Every text that
+people read SHALL put it in front: "Nichia 519A", "Emisar D1 (linear)". An LED sold under a shop's own brand SHALL be marked as
+a house brand, whose real maker and datasheet are not known. Ids, file names and targets SHALL NOT follow these names.
+
+#### Scenario: House brand
+
+- **WHEN** the sources of the FFL351A are shown
+- **THEN** it is called "FireFlies FFL351A", and the page says that its maker and a datasheet are not known
+
+#### Scenario: Missing maker
+
+- **WHEN** an LED model has no maker
+- **THEN** loading fails and names the field
+
 ### Requirement: LED models name their sources and range
 
 An LED model SHALL name its type, its voltage class (3, 6 or 12 V), its sources, whether its light is that of the bare LED

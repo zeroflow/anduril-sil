@@ -427,6 +427,10 @@ func (c *checker) linearPWM(m *Light) {
 func validateLight(file string, m *Light) error {
 	c := &checker{file: file}
 	c.schema(m.Schema)
+	if m.Name != "" || m.Brand != "" {
+		c.str("brand", m.Brand)
+		c.str("name", m.Name)
+	}
 	c.str("target", m.Target)
 	c.str("source", m.Source)
 	switch m.Driver {
@@ -575,9 +579,12 @@ func (c *checker) ledSources(m *LED) {
 func validateLED(file string, m *LED) error {
 	c := &checker{file: file}
 	c.schema(m.Schema)
-	c.str("name", m.Name)
+	c.str("maker", m.Maker)
 	c.str("type", m.Type)
 	c.ledVoltage("voltage_v", m.VoltageV)
+	if m.HouseBrand && m.DatasheetToA() > 0 {
+		c.fail("house_brand", "a house brand has no datasheet, but a source is one")
+	}
 	switch {
 	case m.FluxAt != FluxAtLED && m.FluxAt != FluxAtFront:
 		c.fail("flux_at", "must be %s or %s, got %q", FluxAtLED, FluxAtFront, m.FluxAt)

@@ -22,7 +22,7 @@ Approved 2027-01-02: all three steps, as local commits. **[user OK]** marks what
 ## 2. The LEDs (medium; result: six more LEDs, each with its sources)
 
 - [x] 2.1 SST-20 6500K, SFT-40 and XHP70.3 HI (6 V). Verify: as 1.5; flux at the currents of the datasheet's bin table within
-      4 %, voltage within 30 mV of the chart.
+      3 % (4 % at the one point where the SFT-40 datasheet contradicts itself: 0.7 A), voltage within 30 mV of the chart.
 - [x] 2.2 SFT-25R and W1, charts read twice, by program and by eye. Verify: both readings within 20 mV and 2 %; otherwise the limits of 2.1.
 - [x] 2.3 FFL351A from the test, marked as without datasheet. Verify: the file names no rated current.
 - [x] 2.4 XHP70.3 HI: valid, and refused by each of the seven lights with the clear message (D4). Verify: unit test.
@@ -40,7 +40,10 @@ Approved 2027-01-02: all three steps, as local commits. **[user OK]** marks what
 - [x] 3.4 CI runs the comparison of 3.2. Verify: run time before and after is noted, at most one minute more. On two cores: 5:09 before, 5:03
       after, so the seven short runs are lost in the noise.
 - [x] 3.5 `README.md` and the page's help. Verify: every command in them was run.
-- [ ] 3.6 **[user OK]** Look at the pages, then merge step 3.
+- [x] 3.6 After the maintainer tried the page: no "each" with one LED; the maker in front of each LED and the brand in front of each
+      light, each written once, in its model file; lists shorten the rest first. Verify: page tests with every light and LED,
+      narrow and wide fonts.
+- [ ] 3.7 **[user OK]** Look at the pages, then merge step 3.
 
 ## Workflow follow-up
 

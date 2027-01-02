@@ -7,7 +7,8 @@
 # prediction written down before held for a fourth, the same turbo again. Checked
 # independently is only that: turbo, full cell, about 25 C. The currents are not verified.
 schema = 1
-name = "Emisar D4v2 (FET+1)"
+brand = "Emisar"
+name = "D4v2 (FET+1)"
 target = "hank/emisar-d4v2"
 driver = "linear-pwm"
 source = "pins and duties: hw/hank/emisar-d4v2/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); FET resistance and heat values: fitted to docs/hardware-checks/data/d4v2-2026-12-29*.csv; the rest is estimated, see the comments"

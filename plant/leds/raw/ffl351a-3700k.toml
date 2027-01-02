@@ -1,10 +1,12 @@
-# Fireflies FFL351A, 3700 K, 95 CRI. Schema: plant/README.md.
-# No datasheet is known; the shop names 2.88 V and 3 A. All of it is one test, read from its chart.
+# FireFlies FFL351A, 3700 K, 95 CRI. Schema: plant/README.md.
+# A house brand of FireFlies: who makes it, and a datasheet, are not known; the shop names 2.88 V and 3 A. All of it is one test, read from its chart.
 # lm_per_w, the usual value for this colour and CRI, is an estimate.
 # flux_drop_per_k is an estimate too.
 schema = 1
-name = "Fireflies FFL351A 3700K"
+maker = "FireFlies"
+house_brand = true
 type = "FFL351A"
+variant = "3700K"
 voltage_v = 3
 source = "No datasheet is known: one test. The shop names at most 3 A"
 lm_per_w = 290.0

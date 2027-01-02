@@ -126,7 +126,7 @@ func (p *page) layouts() {
 	p.t.Helper()
 	p.layout("")
 	p.t.Log("this machine has no narrow font: ", p.eval(`asil.section.brief`))
-	p.eval(`document.documentElement.style.setProperty("--narrow", "Roboto, 'Liberation Sans', Arial, sans-serif")`)
+	p.eval(`document.documentElement.style.setProperty("--narrow", "Roboto, 'Liberation Sans', Arial, sans-serif"); dispatchEvent(new Event("resize"))`)
 	p.layout("wide font, ")
 }
 
@@ -174,8 +174,23 @@ func (p *page) layout(font string) {
 					if (r.height < 43.5 || r.width < 43.5) out.push(name(e) + " is " + r.width.toFixed() + "x" + r.height.toFixed());
 					if (e.tagName !== "BUTTON" && parseFloat(getComputedStyle(e).fontSize) < 16) out.push(name(e) + " would zoom");
 				}
-				for (const e of document.querySelectorAll("#softkeys button, .group-cell button")) {
+				for (const e of document.querySelectorAll("#softkeys button, .group-cell button, #sequences button")) {
 					if (seen(e) && (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)) out.push(name(e) + " does not hold its text");
+				}
+				// Each name in the lists of lights and LEDs fits, and starts with the brand or the maker.
+				for (const [s, all] of [[document.querySelector("#light"), asil.catalog.lights.map((l) => [l.target, l.brand, l.name])], [document.querySelector("#led"), asil.catalog.leds.map((l) => [l.id, l.maker, l.maker + " " + l.type])]]) {
+					if (!seen(s)) continue;
+					const c = s.cloneNode(false), texts = [...s.options].map((o) => o.textContent);
+					c.style.cssText = "position: fixed; visibility: hidden; width: max-content; min-width: 0; flex: none";
+					s.after(c);
+					for (const o of s.options) {
+						c.replaceChildren(new Option(o.textContent));
+						const [, first, full] = all.find((l) => l[0] === o.value);
+						if (c.offsetWidth > s.offsetWidth) out.push(o.textContent + " needs " + c.offsetWidth + " of " + s.offsetWidth);
+						if (!o.textContent.startsWith(first + " ") || !full.startsWith(first + " ")) out.push(o.textContent + " does not start with " + first);
+					}
+					c.remove();
+					if (new Set(texts).size < texts.length) out.push("two names are the same: " + texts.join("|"));
 				}
 				const edge = document.querySelector("#section").getBoundingClientRect();
 				for (const e of document.querySelectorAll("#section text")) {
