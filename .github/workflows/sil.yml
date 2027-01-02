@@ -194,7 +194,7 @@ jobs:
           path: |
             build/browser/site
             build/browser/page
-            build/browser/replay.cjs
+            build/browser/replay.*
           if-no-files-found: error
           retention-days: 7
 
