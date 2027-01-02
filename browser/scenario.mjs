@@ -28,7 +28,7 @@ export function play(bench, sc, image, symbols) {
   const flush = () => { for (const e of bench.events()) lines.push(text(e)); };
   const ended = (end) => { flush(); lines.push(`{"t":${bench.now},"k":"end","reason":"${end.reason}","status":${end.status}}`); return lines; };
   const p = sc.plant;
-  if (p) bench.plant({ cell: p.battery || undefined, soc: p.soc ?? undefined, ambient: p.ambient ?? undefined, sensorOffset: p.sensor_offset ?? 0 });
+  if (p) bench.plant({ led: p.led || undefined, cell: p.battery || undefined, soc: p.soc ?? undefined, ambient: p.ambient ?? undefined, sensorOffset: p.sensor_offset ?? 0 });
   let end = bench.boot(image, symbols, sc.env && { lsb: sc.env.adc_noise_lsb ?? 0, seed: sc.env.seed ?? 0 });
   if (end) return ended(end);
   const boot = bench.events();

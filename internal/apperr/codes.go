@@ -18,6 +18,7 @@ var Registry = map[string]int{
 	"button_busy":           ExitFailed,
 	"firmware_ended":        ExitFailed, // asil run: the firmware ended with a reason other than bye
 	"halted":                ExitFailed,
+	"led_incompatible":      ExitFailed, // the light cannot run the LED
 	"battery_incompatible":  ExitFailed, // the light does not take the battery's form factor
 	"instance_ambiguous":    ExitFailed,
 	"instance_busy":         ExitFailed,

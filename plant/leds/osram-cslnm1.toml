@@ -1,0 +1,33 @@
+# Computed from raw/osram-cslnm1.toml by `go run ./cmd/ledtable`: change that file, not this one.
+# One LED, bare, with the head at 25 C. The points at 0 and 1 mA are estimates.
+schema = 1
+maker = "Osram"
+type = "W1 (CSLNM1.TG)"
+voltage_v = 3
+flux_at = "led"
+rated_a = 3
+source = "Datasheet to 3.3 A, middle of its flux groups; above that the shape of a test"
+i_a = [0.0, 0.001, 0.04, 0.1, 0.2, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0, 2.5, 3.0, 3.3, 3.6, 4.0, 4.4, 4.8, 5.2, 5.6]
+vf_v = [2.35, 2.45, 2.652, 2.705, 2.76, 2.821, 2.868, 2.921, 2.987, 3.076, 3.152, 3.218, 3.282, 3.313, 3.354, 3.405, 3.456, 3.506, 3.555, 3.594]
+flux_lm = [0.0, 0.5, 21.5, 49.3, 92.0, 150.2, 204.9, 271.5, 363.9, 509.0, 638.5, 754.2, 860.5, 916.7, 962.4, 1018.6, 1060.7, 1093.3, 1113.7, 1120.6]
+flux_drop_per_k = 0.0012
+lm_per_w = 320
+
+[[sources]]
+kind = "datasheet"
+document = "ams OSRAM KW CSLNM1.TG"
+revision = "v1.8, 2025-07-25"
+url = "https://look.ams-osram.com/m/57ff2d5cec104d4e/original/KW-CSLNM1-TG.pdf"
+from_a = 0
+to_a = 3.3
+conditions = "Tj 25 C"
+bin = "middle of 5N to 8N"
+
+[[sources]]
+kind = "test"
+document = "koef3, test of one KW CSLNM1.TG"
+url = "https://budgetlightforum.com/t/72144"
+date = "2023-01-01"
+from_a = 3.3
+to_a = 5.6
+conditions = "LED on a copper board at 25 C solder point, integrating sphere"

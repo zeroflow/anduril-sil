@@ -66,3 +66,12 @@ The core SHALL give the plant the PWM registers where a light's level has no sym
 
 - **WHEN** an image of the D4K runs without symbols and goes to turbo
 - **THEN** lumens and head temperature after a minute are within 1 % of those with symbols
+
+### Requirement: Same trace with another LED
+
+For every light the core SHALL give the same trace as `asil run` with at least one LED other than its own.
+
+#### Scenario: Another LED for every light
+
+- **WHEN** the comparison runs a plant scenario of each of the seven lights with another LED
+- **THEN** every trace is byte-identical to that of `asil run`

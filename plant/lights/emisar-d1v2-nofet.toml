@@ -4,8 +4,11 @@
 # Schema: plant/README.md. Each value is marked: sourced, measured, fitted or
 # estimate. The fit, its checks and what it leaves open: docs/hardware-checks/d1v2.md.
 schema = 1
-name = "Emisar D1 (linear)"
+brand = "Emisar"
+name = "D1 (linear)"
 target = "hank/emisar-d1v2/nofet"
+tier = "measured"
+tier_source = "docs/hardware-checks/d1v2.md"
 driver = "linear-pwm"
 source = "pins and duties: hw/hank/noctigon-kr4/hwdef.h, nofet/hwdef.c, nofet/anduril.h (fork commit in anduril.lock); LED: Luminus PDS-003134 and budgetlightforum.com/t/67043; current: budgetlightforum.com/t/57210 post 3957 and t/69864 post 10; current, resistance and heat: fitted to recordings of 2026-12-31; see the comments"
 # Estimate, for the reported lumens only: turbo 1900 lm instead of 1761. The LED model takes 8 % off its source, which puts

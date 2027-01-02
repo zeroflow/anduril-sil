@@ -184,6 +184,9 @@ func TestUpValidation(t *testing.T) {
 		// the D3AA has a light model: the plant is on by default
 		{func(o *UpOptions) { o.Target = d3aa }, "invalid_argument"}, // with --vbat
 		{func(o *UpOptions) { o.Target, o.VBat, o.Temp, o.Battery = d3aa, nil, nil, "nimh" }, "unknown_model"},
+		{func(o *UpOptions) { o.Target, o.VBat, o.Temp, o.LED = d3aa, nil, nil, "nope" }, "unknown_model"},
+		{func(o *UpOptions) { o.Target, o.VBat, o.Temp, o.LED = d3aa, nil, nil, "luminus-sft40-6500k" }, "led_incompatible"}, // fitted to the D1
+		{func(o *UpOptions) { o.Plant, o.LED = PlantNone, "nichia-519a-5000k-r9080" }, "invalid_argument"},
 		{func(o *UpOptions) { o.Speed = 1001 }, "invalid_argument"},
 		{func(o *UpOptions) { o.FW = "/nonexistent" }, "invalid_argument"},
 	} {

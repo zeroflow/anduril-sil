@@ -1,0 +1,36 @@
+# Computed from raw/luminus-sst20-6500k.toml by `go run ./cmd/ledtable`: change that file, not this one.
+# One LED, bare, with the head at 25 C. The points at 0 and 1 mA are estimates.
+schema = 1
+maker = "Luminus"
+type = "SST-20"
+variant = "6500K"
+voltage_v = 3
+flux_at = "led"
+rated_a = 3
+source = "Datasheet to 3 A, bin L4; above that the shape of a test"
+i_a = [0.0, 0.001, 0.1, 0.2, 0.35, 0.5, 0.7, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 3.6, 4.0, 4.4, 5.0, 5.6, 6.0, 6.4, 6.8]
+vf_v = [2.35, 2.45, 2.688, 2.724, 2.774, 2.82, 2.876, 2.951, 3.006, 3.058, 3.153, 3.245, 3.343, 3.433, 3.493, 3.543, 3.623, 3.713, 3.763, 3.833, 3.913]
+flux_lm = [0.0, 0.6, 62.9, 117.6, 196.1, 270.5, 364.5, 495.4, 592.7, 685.8, 851.3, 996.6, 1132.1, 1276.0, 1353.8, 1425.8, 1518.9, 1588.5, 1626.2, 1647.5, 1655.7]
+flux_drop_per_k = 0.0021
+lm_per_w = 320
+
+[[sources]]
+kind = "datasheet"
+document = "Luminus SST-20-WxS, PDS-002946"
+revision = "Rev 12"
+url = "https://download.luminus.com/datasheets/Luminus_SST-20-WxS_Datasheet.pdf"
+from_a = 0
+to_a = 3
+conditions = "Tj 85 C"
+bin = "L4"
+
+[[sources]]
+kind = "test"
+document = "maukka, test of one SST-20-WCS-A120-L2651"
+url = "https://budgetlightforum.com/t/52520"
+date = "2018-08-03"
+from_a = 3
+to_a = 6.8
+conditions = "heatsink, integrating sphere; stopped on purpose"
+bin = "L2, VK"
+destroyed = false

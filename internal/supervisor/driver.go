@@ -194,14 +194,15 @@ func NewDriver(cfg DriverConfig) *Driver {
 	}
 	if cfg.Record {
 		var light *plant.Light
+		var led *plant.LED
 		if cfg.Plant != nil {
-			light = &cfg.Plant.Light
+			light, led = &cfg.Plant.Light, &cfg.Plant.LED
 		}
-		d.rec = newRecorder(light)
+		d.rec = newRecorder(light, led)
 	}
 	if cfg.Plant != nil {
 		sum := cfg.Plant.Summary()
-		d.st.Plant = &control.PlantStatus{Light: sum.Light, Battery: sum.Battery, Ambient: sum.Ambient}
+		d.st.Plant = &control.PlantStatus{Light: sum.Light, LightName: sum.LightName, LED: sum.LED, LEDName: sum.LEDName, Tier: sum.Tier, Battery: sum.Battery, Ambient: sum.Ambient}
 	}
 	return d
 }

@@ -12,6 +12,7 @@ export const SAMPLE_US = 20000;
 const KEEP_ROWS = 3600 * 50, KEEP_MARKS = 200, LIVE_MARKS = 20, LIVE_CLICKS = 10, LIVE_ROWS = 250;
 const HOLD_US = 384000, RELEASE_US = 288000; // how the firmware reads the button (fsm/events.h)
 const MAX_LAG_US = 2e6;
+const SLACK = 1.01; // how far above a limit still counts as at it
 const RANGES = { ambient: [-40, 60], sensor_offset: [-10, 10] };
 
 export class OpError extends Error {
@@ -47,19 +48,24 @@ export class Session {
   // start begins a new run with a light and its image, cold and with a full cell. about is shown as the backend.
   // ready: sim time in us that passes before anybody can press. A light that just got its power misses the button for up to
   // 0.1 s, which nobody who opens a page expects.
-  // What can go wrong goes wrong before the run of before is given up.
-  async start(target, image, { eeprom = null, symbols = "", about = "", cell, soc = this.#data.soc, ambient = this.#data.ambient, ready = 0 } = {}) {
+  // What can go wrong goes wrong before the run of before is given up. keep: what the light of before has by now of cell,
+  // charge, room, sensor error and settings goes over.
+  async start(target, image, { eeprom = null, symbols = "", about = "", led, cell, soc = this.#data.soc, ambient = this.#data.ambient, sensorOffset = 0, keep = false, ready = 0 } = {}) {
     const light = this.#data.lights.find((l) => l.target === target);
     if (!light) throw new OpError("unknown_target", "There is no light " + target + ".");
-    await this.#try(light, image, symbols);
+    led ??= light.catalog.light.led.model;
+    if (!light.catalog.leds.some((l) => l.id === led)) throw new OpError("led_incompatible", `The light does not take the LED ${led}.`);
+    await this.#try(light, image, symbols, led);
+    if (keep) ({ cell, ambient, sensor_offset: sensorOffset = 0 } = { ...this.inputs, cell: this.cell }), eeprom = this.eeprom, soc = this.#bench.charge();
     this.#light = light;
     this.#image = image;
     this.#symbols = symbols;
     this.about = about;
     this.runs++;
     Object.assign(this, { now: 0, boots: 0, open: false, halted: false, lastEnd: null, skipped: 0, queue: [], presses: [], holding: false, edge: null });
-    this.inputs = { button: 0, ambient };
+    this.inputs = { button: 0, ambient, sensor_offset: sensorOffset };
     this.out = {};
+    this.led = led;
     this.cell = cell ?? light.cell;
     this.#rec();
     this.#bench = null;
@@ -69,11 +75,16 @@ export class Session {
     this.#reach();
   }
 
+  // changeLED starts the same light and image with another LED: cold, but settings, cell, charge, room and sensor error stay.
+  changeLED(led, options = {}) {
+    return this.start(this.target, this.#image, { led, symbols: this.#symbols, about: this.about, keep: true, ...options });
+  }
+
   // #try runs an image for a second of sim time, in slices so that messages still come through.
-  async #try(light, image, symbols) {
+  async #try(light, image, symbols, led) {
     const chip = light.mcu;
     const bench = await this.#make(light);
-    bench.plant({});
+    bench.plant({ led });
     let end = bench.boot(image, symbols);
     for (let t = 1, resets = 0; !end && t <= 100; t++) {
       end = bench.run(t * 10000);
@@ -106,7 +117,7 @@ export class Session {
   async #boot(state, eeprom, soc = 1) {
     const offset = this.inputs.sensor_offset ?? 0;
     const bench = await this.#make(this.#light);
-    bench.plant({ cell: this.cell, soc, ambient: this.inputs.ambient, sensorOffset: offset });
+    bench.plant({ led: this.led, cell: this.cell, soc, ambient: this.inputs.ambient, sensorOffset: offset });
     bench.resume({ state, eeprom, base: this.now, button: this.inputs.button });
     this.#bench = bench;
     const end = bench.boot(this.#image, this.#symbols);
@@ -406,7 +417,7 @@ export class Session {
         state: known ? this.fwState : null, level: known ? o["dbg.level"] ?? 0 : null, volts_v: known && "dbg.voltage" in o ? num(o["dbg.voltage"] / 50) : null,
         temp_c: known ? num(o["dbg.temperature"]) : null, sleep: on ? o.sleep ?? 0 : null, ui: null,
       },
-      light: { lumens: num(o["plant.lumens"]), lumens_peak: this.peak || null, i_led_a: num(o["plant.i_led"] / 1000), i_led_cmd_a: num(o["plant.i_led_cmd"] / 1000), channels },
+      light: { lumens: num(o["plant.lumens"]), lumens_peak: this.peak || null, i_led_a: num(o["plant.i_led"] / 1000), i_led_cmd_a: num(o["plant.i_led_cmd"] / 1000), channels, leds: [this.#leds(num(o["plant.i_led"] / 1000) ?? 0, channels)] },
       heat: { head_c: num(o["plant.t_head"]), driver_c: num(o["plant.t_driver"]), sensor_c: num(this.inputs.temp), ambient_c: num(this.inputs.ambient), sensor_offset_c: this.inputs.sensor_offset ?? 0 },
       cell: { id: this.cell, soc: num(o["plant.soc"]), volts_v: num(o["plant.vbat"]), i_a: num(o["plant.i_bat"] / 1000) },
       aux: l.aux && { r: level(l.aux.r), g: level(l.aux.g), b: level(l.aux.b),
@@ -416,7 +427,32 @@ export class Session {
     };
   }
 
-  catalog() { return this.#light.catalog; }
+  // #leds says what the LEDs carry and what is known of them there: PerLED, Range and OverRated of internal/plant/led.go.
+  #leds(total, currents) {
+    const { light, leds } = this.#light.catalog, m = leds.find((l) => l.id === this.led), n = light.led.count;
+    const channels = light.channels.map((c) => c.name), sum = channels.reduce((s, name) => s + currents[name], 0);
+    let a = total / (this.#light.strings || n);
+    if (!this.#light.strings && sum > 0) {
+      let all = 0, own = 0;
+      for (const c of light.channels) {
+        const part = total * (currents[c.name] / sum);
+        if (c.leds === n) all += part / n; else own = Math.max(own, part / c.leds);
+      }
+      a = all + own;
+    }
+    a = num(a);
+    return { model: m.id, name: m.name, tier: m.tier, count: n, channels, per_led_a: a,
+      range: m.datasheet_to_a && a <= m.datasheet_to_a * SLACK ? "datasheet" : a <= m.tested_to_a * SLACK ? "tested" : "beyond",
+      rated_a: m.rated_a, over_rated: m.rated_a === null ? null : a > m.rated_a * SLACK };
+  }
+
+  // catalog with another LED: no recordings, as they show the light with its own one.
+  catalog() {
+    const c = this.#light.catalog, other = this.#light.other_leds[this.led];
+    if (!other) return c;
+    const light = { ...c.light, led: { ...c.light.led, model: this.led }, leds: c.light.leds.map((l) => ({ ...l, model: this.led })), lumens: { ...c.light.lumens, basis: other.basis } };
+    return { ...c, light, recordings: [] };
+  }
 
   // rowsSince gives the rows from number n on, thinned out, and the next number.
   rowsSince(n) {

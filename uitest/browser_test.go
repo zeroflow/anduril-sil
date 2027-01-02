@@ -235,6 +235,46 @@ func TestBrowserChangeLight(t *testing.T) {
 	p.clean()
 }
 
+// Another LED in the light of this page: the same light and settings, cold; it gives what asil gives for that LED.
+func TestBrowserChangeLED(t *testing.T) {
+	b := startBrowserPage(t)
+	p := openPage(t, b.url+"&light=0113")
+	p.wait(browserLive)
+	p.phone(390, 844)
+	if got := p.eval(`[...document.querySelectorAll("#light optgroup")].map((g) => g.label + ": " + [...g.children].map((o) => o.textContent).join("; ")).join(" | ")`); got != "Emisar: Emisar D1 (linear), measured; Emisar D3AA, estimated; Emisar D4K (3 channels), derived; Emisar D4S, derived; Emisar D4v2 (FET+1), measured; Emisar D4v2 (boost), measured | FireFlies: FireFlies X4 Stellar, measured" {
+		t.Errorf("lights: %v", got)
+	}
+	if got := p.eval(`asil.catalog.leds.map((l) => l.maker + " " + l.type + " " + l.tier).join(", ")`); got != "Luminus SST-20 measured, FireFlies FFL351A derived, Luminus SFT-25R derived, Luminus SFT-40 derived, Nichia 519A derived, Osram W1 (CSLNM1.TG) derived" {
+		t.Errorf("LEDs: %v", got)
+	}
+	p.sequence("10H") // advanced UI, kept in the EEPROM
+	p.wait(`asil.state.light.lumens === 0`)
+	p.eval(`asil.source.op("cell", { body: { soc: 0.9 } })`)
+	p.eval(`(() => { const l = document.querySelector("#led"); l.value = "nichia-519a-5000k-r9080"; l.dispatchEvent(new Event("change")); })()`)
+	p.click("#switch-yes")
+	p.wait(`asil.state.light.leds[0].model === "nichia-519a-5000k-r9080" && asil.catalog?.light.led.model === "nichia-519a-5000k-r9080" && ` + browserLive)
+	if p.eval(`asil.state.target === "hank/emisar-d4v2" && asil.state.cell.soc > 0.89 && asil.state.cell.soc < 0.91 && asil.catalog.recordings.length === 0 && asil.catalog.light.lumens.basis.includes("not measured with this LED") && location.search.includes("led=nichia-519a-5000k-r9080")`) != true {
+		t.Error("light, charge, recordings, basis or address are wrong")
+	}
+	p.wait(`asil.state.t > 2e6`)
+	p.sequence("2C")
+	p.sequence("2C") // turbo, in the advanced UI only
+	p.wait(`asil.state.light.i_led_a > 15 && asil.state.light.leds[0].over_rated && document.querySelector("#section .sub.over") !== null`)
+	p.sequence("1C")
+
+	// The address brings the LED back, another firmware keeps it, and its own LED goes back into the address as nothing.
+	p.call("Page.reload", map[string]any{}, nil)
+	p.wait(browserLive + ` && asil.state.light.leds[0].model === "nichia-519a-5000k-r9080"`)
+	p.eval(`document.querySelector("#fw-key").click()`) // on a phone it is behind SIM
+	p.give("mine.hex", b.images["0113"])
+	p.wait(`document.querySelector("#fw-run").checkVisibility()`)
+	p.click("#fw-run")
+	p.wait(`asil.state.backend === "mine.hex" && asil.state.light.leds[0].model === "nichia-519a-5000k-r9080" && !document.querySelector("#fw").open && ` + browserLive)
+	p.eval(`asil.source.op("light", { body: { led: asil.catalog.leds[0].id } })`)
+	p.wait(`asil.catalog?.recordings.length > 0 && !location.search.includes("led=")`)
+	p.clean()
+}
+
 func TestBrowserOwnFile(t *testing.T) {
 	b := startBrowserPage(t)
 	p := openPage(t, b.url)
@@ -328,5 +368,61 @@ func TestBrowserPhoneLayout(t *testing.T) {
 	p := openPage(t, b.url) // the D1 has two lamps at its button
 	p.wait(browserLive)
 	p.layouts()
+	p.clean()
+}
+
+// The names of all lights and LEDs fit on a desk screen and in the dialog for the firmware, with both fonts.
+func TestBrowserNames(t *testing.T) {
+	b := startBrowserPage(t)
+	p := openPage(t, b.url+"&light=0113")
+	p.wait(browserLive)
+	p.eval(`document.querySelector("#fw-key").click()`)
+	p.give("mine.hex", b.images["0113"])
+	p.wait(`document.querySelector("#fw-run").checkVisibility() && document.querySelector("#fw-run").textContent === "RUN ON EMISAR D4V2 (FET+1)"`)
+	for _, font := range []string{"", "Roboto, 'Liberation Sans', Arial, sans-serif"} {
+		for _, size := range [][2]int{{1240, 720}, {1280, 760}, {1920, 1080}, {360, 640}, {667, 375}} {
+			p.phone(size[0], size[1])
+			if font != "" {
+				p.eval(fmt.Sprintf(`document.documentElement.style.setProperty("--narrow", %q)`, font))
+			}
+			p.eval(`new Promise((r) => { dispatchEvent(new Event("resize")); setTimeout(r, 200); })`)
+			for _, s := range p.eval(`(() => {
+				const out = [];
+				for (const s of [document.querySelector("#light"), document.querySelector("#led"), document.querySelector("#fw-light")]) {
+					if (!s.checkVisibility() || s.nextElementSibling?.matches(".face") && s.nextElementSibling.checkVisibility()) continue; // the face: TestBrowserPhoneLayout
+					const c = s.cloneNode(false);
+					c.style.cssText = "position: fixed; visibility: hidden; width: max-content; min-width: 0; flex: none";
+					s.after(c);
+					for (const o of s.options) {
+						c.replaceChildren(new Option(o.textContent));
+						if (c.offsetWidth > s.offsetWidth) out.push(o.textContent + " needs " + c.offsetWidth + " of " + s.offsetWidth);
+					}
+					c.remove();
+				}
+				for (const e of document.querySelectorAll("#header > *, #strip > section *")) {
+					const r = e.getBoundingClientRect(), box = e.closest("#header, #strip > section").getBoundingClientRect();
+					if (e.checkVisibility() && r.width > 0 && r.right > box.right + 0.5) out.push((e.id || e.className || e.textContent) + " sticks out by " + (r.right - box.right).toFixed(1));
+				}
+				const run = document.querySelector("#fw-run"), r = run.getBoundingClientRect(), box = document.querySelector("#fw").getBoundingClientRect();
+				for (const l of asil.catalog.lights) {
+					run.textContent = "RUN ON " + l.name.toUpperCase();
+					if (run.scrollWidth > run.clientWidth || run.getBoundingClientRect().right > box.right) out.push(run.textContent + " does not fit");
+				}
+				if (innerWidth >= 1240) for (const l of asil.catalog.leds) for (const count of [1, 4]) {
+					const light = { ...asil.catalog.light, led: { model: l.id, count } };
+					asil.section.show({ state: asil.state, catalog: { ...asil.catalog, light }, stale: false });
+					const edge = document.querySelector("#section").getBoundingClientRect();
+					const texts = [...document.querySelectorAll("#section text")].filter((e) => e.textContent).map((e) => [e.textContent, e.getBoundingClientRect()]);
+					const at = texts.find(([t]) => t.includes(l.maker));
+					if (!at) { out.push("no caption with " + l.maker); continue; }
+					if (at[1].right > edge.right || at[1].left < edge.left) out.push(at[0] + " is cut");
+					for (const [t, q] of texts) if (t !== at[0] && Math.min(at[1].right, q.right) - Math.max(at[1].left, q.left) > 1 && Math.min(at[1].bottom, q.bottom) - Math.max(at[1].top, q.top) > 5) out.push(at[0] + " on " + t);
+				}
+				return out;
+			})()`).([]any) {
+				t.Errorf("%dx%d %s: %v", size[0], size[1], font, s)
+			}
+		}
+	}
 	p.clean()
 }

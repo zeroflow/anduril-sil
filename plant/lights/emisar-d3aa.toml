@@ -1,8 +1,10 @@
 # Emisar D3AA: one AA/14500 cell, MP3432 boost, 3 LEDs in series, DAC
 # current control with two sense ranges (HDR). Schema: plant/README.md.
 schema = 1
-name = "Emisar D3AA"
+brand = "Emisar"
+name = "D3AA"
 target = "hank/emisar-d3aa"
+tier = "estimated"
 driver = "dac-ranges"
 source = "hw/hank/emisar-d3aa/anduril.h, hwdef.h, hwdef.c (fork commit in anduril.lock); thefreeman, Emisar D3AA driver technical information, budgetlightforum.com/t/223513; MP3432 datasheet Rev 1.0 2019-03-05; reviews: 1lumen.com/review/emisar-d3aa, zeroair.org 2025-02-21 and 2025-03-14"
 lumens_basis = "maker's value, confirmed by a review; turbo 1380 to 1600 lm is plausible"

@@ -126,7 +126,7 @@ func (p *page) layouts() {
 	p.t.Helper()
 	p.layout("")
 	p.t.Log("this machine has no narrow font: ", p.eval(`asil.section.brief`))
-	p.eval(`document.documentElement.style.setProperty("--narrow", "Roboto, 'Liberation Sans', Arial, sans-serif")`)
+	p.eval(`document.documentElement.style.setProperty("--narrow", "Roboto, 'Liberation Sans', Arial, sans-serif"); dispatchEvent(new Event("resize"))`)
 	p.layout("wide font, ")
 }
 
@@ -147,8 +147,9 @@ func (p *page) layout(font string) {
 			p.wait(fmt.Sprintf(`document.body.dataset.view === %q`, view))
 			p.eval(`new Promise((r) => setTimeout(r, 120))`)
 			problems := p.eval(`(() => {
-				// the longest words of the lamps, whatever they do just now; no frame comes between this and the checks
-				asil.section.show({ state: { ...asil.state, aux: { r: "high", g: "off", b: "high", pwm: null }, aux1: asil.state.aux1 && "high" }, catalog: asil.catalog, stale: false });
+				// the longest words of the lamps and the longest mark at the LED, whatever they do just now; no frame comes between this and the checks
+				asil.section.show({ state: { ...asil.state, aux: { r: "high", g: "off", b: "high", pwm: null }, aux1: asil.state.aux1 && "high",
+					light: { ...asil.state.light, leds: [{ ...asil.state.light.leds[0], per_led_a: 16.87, rated_a: 2.2, over_rated: true }] } }, catalog: asil.catalog, stale: false });
 				const out = [], W = innerWidth, H = innerHeight, name = (e) => e.id || e.className || e.textContent || e.tagName;
 				if (document.documentElement.scrollWidth > W || scrollX || scrollY) out.push("the page scrolls");
 				const seen = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
@@ -172,6 +173,29 @@ func (p *page) layout(font string) {
 					if (!seen(e) || e.id === "hundred") continue; // that one has a larger area around it
 					if (r.height < 43.5 || r.width < 43.5) out.push(name(e) + " is " + r.width.toFixed() + "x" + r.height.toFixed());
 					if (e.tagName !== "BUTTON" && parseFloat(getComputedStyle(e).fontSize) < 16) out.push(name(e) + " would zoom");
+				}
+				for (const e of document.querySelectorAll("#softkeys button, .group-cell button, #sequences button")) {
+					if (seen(e) && (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)) out.push(name(e) + " does not hold its text");
+				}
+				// Each name in the lists of lights and LEDs fits, and starts with the brand or the maker.
+				for (const [s, all] of [[document.querySelector("#light"), asil.catalog.lights.map((l) => [l.target, l.brand, l.name, l.target === asil.state.target ? asil.catalog.leds.find((m) => m.id === asil.state.light.leds[0].model).tier : l.tier])], [document.querySelector("#led"), asil.catalog.leds.map((l) => [l.id, l.maker, l.maker + " " + l.type, l.tier])]]) {
+					if (!seen(s)) continue;
+					const face = s.nextElementSibling, c = s.cloneNode(false), texts = [...s.options].map((o) => o.textContent);
+					c.style.cssText = "position: fixed; visibility: hidden; width: max-content; min-width: 0; flex: none";
+					s.after(c);
+					// A handheld has the name on the face, the tier below it, and the whole of both in the open list.
+					const two = seen(face);
+					for (const o of s.options) {
+						const [, first, full, tier] = all.find((l) => l[0] === o.value), shown = two ? o.dataset.name : o.textContent;
+						c.replaceChildren(new Option(shown));
+						if (c.offsetWidth > s.offsetWidth) out.push(shown + " needs " + c.offsetWidth + " of " + s.offsetWidth);
+						if (two ? o.textContent !== full + ", " + tier : !o.textContent.endsWith(", " + tier)) out.push(o.textContent + " is not " + full + ", " + tier);
+						if (!shown.startsWith(first + " ") || !full.startsWith(first + " ")) out.push(shown + " does not start with " + first);
+						if (two && o.selected && [...face.children].map((e) => e.textContent).join("|") !== shown + "|" + tier) out.push("the face says " + face.textContent);
+					}
+					if (two && (face.scrollWidth > face.clientWidth || face.scrollHeight > face.clientHeight)) out.push(face.textContent + " does not fit its list");
+					c.remove();
+					if (new Set(texts).size < texts.length) out.push("two names are the same: " + texts.join("|"));
 				}
 				const edge = document.querySelector("#section").getBoundingClientRect();
 				for (const e of document.querySelectorAll("#section text")) {

@@ -2,6 +2,7 @@
 // The light as a section drawing. Everything is computed in mm from the axis (x) and the front of the
 // light (y) and drawn at one pixel per user unit, so lines stay one pixel wide at every size.
 // Metal is hatched, and parts that touch are hatched in opposite directions, as in a workshop drawing.
+import { ledLabel, plain } from "./names.js";
 import { DASH, fixed, known } from "./format.js";
 import { cellSize, shapeOf } from "./lights.js";
 
@@ -115,11 +116,11 @@ export class Section {
     const l = catalog.light || {};
     const has = (place) => [l.aux, l.aux1].some((a) => a && a.place === place);
     const light = {
-      id: l.id || "", formFactors: cells.map((c) => c.form_factor), leds: l.led ? l.led.count : 1, ledName: l.led ? l.led.model : "",
+      id: l.id || "", formFactors: cells.map((c) => c.form_factor), leds: l.led ? l.led.count : 1, ledName: ledType(catalog, l.led),
       estimate: !(l.lumens && l.lumens.estimate === false),
       front: has("front"), aux: l.aux, aux1: l.aux1,
     };
-    const key = [w, h, light.id, ff].join("|");
+    const key = [w, h, light.id, ff, light.ledName].join("|");
     if (key !== this.key) {
       this.key = key;
       this.build(w, h, { light }, ff);
@@ -532,7 +533,11 @@ export class Section {
     this.el("path", { class: "thin", d: `M${cx - r - 9} ${cy + 0.5}H${cx - r + 5}M${cx + Math.max(R, sh.button.top) * k + 2} ${cy + 0.5}h9` }, g);
     const text = (y) => this.el("text", { class: "sub", x: cx, y, "text-anchor": "middle" }, g);
     if (!this.narrow) {
-      text(cy + r + 18).textContent = st.light.leds + " \u00d7 " + (st.light.ledName || "LED");
+      const t = text(cy + r + 18), count = st.light.leds > 1 ? st.light.leds + " \u00d7 " : "";
+      t.textContent = count + (st.light.ledName || "LED");
+      if (t.getComputedTextLength() > this.col + 8) {
+        t.textContent = count + plain(st.light.ledName);
+      }
     }
     p.frontText = text(cy + r + (this.narrow ? 15 : 33));
   }
@@ -611,7 +616,9 @@ export class Section {
 
     const lm = light.lumens;
     setText(p.led, fixed(lm, !known(lm) || lm === 0 || lm >= 100 ? 0 : lm >= 10 ? 1 : 2) + " lm");
-    setText(p.ledSub, "LED " + ampere(light.i_led_a));
+    const mark = ledMark(light, this.brief);
+    setText(p.ledSub, mark || "LED " + ampere(light.i_led_a));
+    p.ledSub.classList.toggle("over", mark !== "");
     setText(p.tHead, fixed(heat.head_c, 1) + " \u00b0C");
     setText(p.tHeadSub, "room " + fixed(heat.ambient_c, 1) + " \u00b0C");
     setText(p.tDriver, fixed(heat.driver_c, 1) + " \u00b0C");
@@ -633,6 +640,25 @@ export class Section {
     setText(p.tailSub, open ? "no power" : "");
     setText(p.frontText, front.length === 1 ? named("aux ", front[0]) : front.length || !this.brief ? lampText("aux ", front) : "no aux");
   }
+}
+
+// ledType is the name of the LED: maker and type, or the model where the bench does not say it.
+export function ledType(catalog, led) {
+  const m = led && (catalog.leds || []).find((l) => l.id === led.model);
+  return m ? ledLabel(m) : led ? led.model : "";
+}
+
+// ledMark says that one LED carries more than it is rated for, or more than anybody tested; "" when it does not.
+function ledMark(light, brief) {
+  const m = (light.leds || []).find((l) => l.over_rated || l.range === "beyond");
+  if (!m) {
+    return "";
+  }
+  const a = fixed(m.per_led_a, 2), each = m.count === 1 ? "" : " each";
+  if (m.over_rated) {
+    return brief ? a + " > " + m.rated_a + " A" : a + " A" + each + ", rated " + m.rated_a;
+  }
+  return a + (brief ? " A untested" : " A" + each + ", untested");
 }
 
 function ampere(v) {

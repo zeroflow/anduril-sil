@@ -1,5 +1,13 @@
-# Fireflies FFL351A (3535), one LED. Schema: plant/README.md.
+# FireFlies FFL351A (3535), one LED. Schema: plant/README.md.
+# A house brand of FireFlies: who makes it, and a datasheet, are not known.
 schema = 1
+maker = "FireFlies"
+house_brand = true
+type = "FFL351A"
+variant = "(Stellar X4)"
+voltage_v = 3
+flux_at = "front"
+only_for = ["x4-stellar"]
 source = "No datasheet found; a bench test was found later and is not used (koef3, budgetlightforum.com/t/224065, 2024: 802 lm and 3.28 V at 3.0 A, bare). Shape of the flux curve from 0.8 to 2.75 A and the flux drop: light of an X4 Stellar on 2026-12-26, two runs (docs/hardware-checks/x4-stellar.md); absolute flux: 2083 lm at turbo with 4 LEDs, zeroair.org's X4 Stellar review of 2024-10-18; forward voltage estimated"
 # Estimate: a 3535 LED of about 3 V class. koef3 has about 3.25 V at 2.75 A, 0.2 V less than here. The top is at the high
 # end of what such LEDs show, because the review's battery current (11.8 A at
@@ -22,3 +30,23 @@ flux_lm = [0.0, 0.27, 25.8, 88.2, 167.7, 187.8, 227.6, 257.2, 289.9, 334.3, 401.
 flux_drop_per_k = 0.003
 # Estimate, as for the nichia-519a.
 lm_per_w = 290.0
+
+[[sources]]
+kind = "estimate"
+document = "typical 3535 LED"
+from_a = 0
+to_a = 0.798
+
+[[sources]]
+kind = "recording"
+document = "docs/hardware-checks/x4-stellar.md"
+date = "2026-12-26"
+from_a = 0.798
+to_a = 2.75
+conditions = "light relative; voltage estimated"
+
+[[sources]]
+kind = "estimate"
+document = "straight on"
+from_a = 2.75
+to_a = 3.5

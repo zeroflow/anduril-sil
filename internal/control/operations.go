@@ -236,7 +236,7 @@ func opBody[Req interface{ Validate() error }, Res any](want string, call func(C
 var (
 	opTailcap = opBody(`{"closed": true}`, Control.Tailcap)
 	opCell    = opBody(`{"battery": "ID", "soc": 0.8}`, Control.Cell)
-	opLight   = opBody(`{"target": "..."}`, Control.Light)
+	opLight   = opBody(`{"target": "..."} or {"led": "..."}`, Control.Light)
 	opSpeed   = opBody(`{"speed": N}`, Control.Speed)
 )
 

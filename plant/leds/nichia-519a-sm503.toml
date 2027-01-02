@@ -2,6 +2,14 @@
 # than 3 A. nichia-519a.toml is the same LED from the datasheet, up to 2.4 A, for the
 # lights fitted to it. Schema: plant/README.md.
 schema = 1
+maker = "Nichia"
+type = "519A"
+variant = "5000K R9080 (D4v2 boost)"
+voltage_v = 3
+flux_at = "front"
+rated_a = 2.2
+rated_from = "Nichia STS-DA1-6102D"
+only_for = ["noctigon-dm11-boost"]
 source = "koef3, budgetlightforum.com/t/223258, 2024-03-14: sm503 on a copper board at 25 C, read from the charts; optic and the points at 0 and 1 mA are estimates"
 # Forward voltage read by eye, about 0.01 V. The source has it at 25 C board temperature.
 i_a = [0.0, 0.001, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8, 2.0, 2.2, 2.4, 2.6, 3.0]
@@ -15,3 +23,13 @@ flux_lm = [0.0, 0.3, 69.0, 127.0, 188.0, 240.0, 294.0, 342.0, 394.0, 438.0, 485.
 flux_drop_per_k = 0.0009
 # Estimate, as in nichia-519a.toml.
 lm_per_w = 290.0
+
+[[sources]]
+kind = "test"
+document = "koef3, test of one 519A sm503"
+url = "https://budgetlightforum.com/t/223258"
+date = "2024-03-14"
+from_a = 0
+to_a = 3.0
+conditions = "copper board at 25 C; taken beyond its peak at 7.6 A"
+bin = "sm503"

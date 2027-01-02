@@ -1,0 +1,24 @@
+# Computed from raw/ffl351a-3700k.toml by `go run ./cmd/ledtable`: change that file, not this one.
+# One LED, bare, with the head at 25 C. The points at 0 and 1 mA are estimates.
+schema = 1
+maker = "FireFlies"
+house_brand = true
+type = "FFL351A"
+variant = "3700K"
+voltage_v = 3
+flux_at = "led"
+source = "No datasheet is known: one test. The shop names at most 3 A"
+i_a = [0.0, 0.001, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 2.0, 2.4, 2.8, 3.0, 3.4, 4.0, 4.6, 5.0, 5.6, 6.0, 6.6, 7.0, 7.6, 8.0, 8.4]
+vf_v = [2.35, 2.45, 2.713, 2.789, 2.855, 2.909, 2.96, 3.002, 3.042, 3.078, 3.143, 3.201, 3.252, 3.277, 3.324, 3.386, 3.447, 3.483, 3.534, 3.57, 3.617, 3.649, 3.693, 3.721, 3.75]
+flux_lm = [0.0, 0.4, 70.9, 137.9, 203.6, 265.0, 323.5, 379.3, 435.8, 487.5, 585.6, 676.8, 761.9, 802.7, 877.9, 982.8, 1076.9, 1131.5, 1205.2, 1245.7, 1299.4, 1328.4, 1360.1, 1375.9, 1384.7]
+flux_drop_per_k = 0.002
+lm_per_w = 290
+
+[[sources]]
+kind = "test"
+document = "koef3, test of one FFL351A"
+url = "https://budgetlightforum.com/t/224065"
+date = "2024-05-09"
+from_a = 0
+to_a = 8.4
+conditions = "LED on a copper board at 25 C solder point, integrating sphere"

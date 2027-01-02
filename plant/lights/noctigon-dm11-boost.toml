@@ -4,8 +4,11 @@
 # Schema: plant/README.md. Each value is marked: sourced, measured, fitted or estimate.
 # [thermal] is fitted to three recordings of one light, docs/hardware-checks/dm11b.md.
 schema = 1
-name = "Emisar D4v2 (boost)"
+brand = "Emisar"
+name = "D4v2 (boost)"
 target = "hank/noctigon-dm11/boost"
+tier = "measured"
+tier_source = "docs/hardware-checks/dm11b.md"
 driver = "dac-ranges"
 source = "pins and levels: hw/hank/noctigon-dm11/boost/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); LEDs and current: budgetlightforum.com/t/57210, posts 4717, 4874 and 5286; heat: fitted, docs/hardware-checks/dm11b.md; the rest is estimated, see the comments"
 lumens_basis = "LED bench test of koef3 (BLF), less the optic; turbo 1850 to 2250 lm is plausible"

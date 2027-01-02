@@ -98,7 +98,10 @@ input {
 .cell-backend { width: 100px; }
 .cell-firmware { width: 170px; }
 .cell-link { width: 132px; border-right: 0; border-left: 1px solid var(--edge); }
-#light { width: 178px; }
+#light { width: 264px; }
+#light, #led { text-overflow: ellipsis; }
+.pick { display: contents; }
+.face { display: none; }
 #message { flex: 1; min-width: 60px; display: flex; align-items: center; padding: 0 12px; overflow: hidden; }
 #message.error, .bad { color: var(--error); }
 
@@ -124,6 +127,8 @@ dialog p { margin: 10px 0 16px; line-height: 1.45; }
 #section .cap { fill: var(--dim); font-family: var(--narrow); font-stretch: 75%; font-size: 13px; letter-spacing: .03em; }
 #section .sub { fill: var(--dim); font-family: var(--narrow); font-stretch: 75%; font-size: 13px; }
 #section .val { font-size: 20px; }
+#section .sub.over { fill: var(--error); cursor: pointer; }
+.stale #section .sub.over { fill: #5d656d; }
 #section .est { cursor: pointer; }
 #section .est text { fill: var(--dim); font-family: var(--narrow); font-stretch: 75%; font-size: 12px; }
 #section .est .box { fill: var(--screen); stroke: #69717a; stroke-width: 1; }
@@ -191,7 +196,7 @@ button.chip[aria-pressed="false"] { background: transparent; }
 .group-seq { flex: 1 1 0; min-width: 0; }
 #sequences { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-top: 5px; }
 #sequences button { height: 50px; padding: 0 2px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 17px; line-height: 1.15; overflow: hidden; }
-#sequences small { font-size: 12px; color: var(--dim); letter-spacing: 0; }
+#sequences small { font-size: 12px; line-height: 1.05; color: var(--dim); letter-spacing: 0; white-space: normal; text-align: center; }
 .group-clicks { width: 176px; }
 #clicks { list-style: none; margin: 3px 0 0; padding: 0; }
 #clicks li { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; line-height: 20px; color: var(--dim); }
@@ -199,8 +204,13 @@ button.chip[aria-pressed="false"] { background: transparent; }
 #clicks li:first-child span:last-child { font-size: 13px; }
 .group-cell { width: 356px; }
 .fields { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
+.group-cell .fields { margin-top: 5px; }
 .field { display: inline-flex; align-items: center; gap: 5px; }
-#cell-type { flex: 1; min-width: 0; }
+#cell-type, #led { flex: 1; min-width: 0; }
+#led-about.over { color: var(--error); border-color: var(--error); }
+#led-sources { margin: 0 0 16px; padding: 0 0 0 18px; line-height: 1.45; }
+#led-sources a { color: inherit; }
+#led-box p, #led-sources li { overflow-wrap: anywhere; }
 .group-cell input { width: 46px; padding: 0 6px; }
 .group-room { width: 170px; }
 #sensor { margin-top: 7px; }
@@ -210,7 +220,11 @@ button.chip[aria-pressed="false"] { background: transparent; }
 
 @media (max-width: 1500px) {
   .cell { padding: 0 9px; }
-  #light { width: 164px; }
+  #light { width: 240px; }
+  #light, #led { padding: 0 4px; letter-spacing: 0; }
+  .cell-actual { width: 108px; }
+  #message { min-width: 20px; }
+  #sensor button { padding: 0 5px; }
   .group-press { width: 140px; }
   .group-clicks { width: 150px; }
   .group-cell { width: 336px; }
@@ -250,6 +264,15 @@ button.chip[aria-pressed="false"] { background: transparent; }
   select, .bar select, .cell select { font-size: 16px; }
   .keys output, .ch-keys output { line-height: 42px; }
 
+  /* The closed lists of lights and LEDs in two lines: the name, and its tier below. */
+  .pick { display: block; position: relative; flex: 1; min-width: 0; }
+  .cell-light .pick { flex: none; }
+  #light, #led { width: 100%; -webkit-text-fill-color: transparent; } /* the arrow keeps its colour */
+  .pick option, .pick optgroup { -webkit-text-fill-color: var(--text); }
+  .face { display: flex; flex-direction: column; justify-content: center; position: absolute; inset: 0 0 0 7px; pointer-events: none; white-space: nowrap; overflow: hidden; font-family: var(--narrow); font-stretch: 75%; font-size: 16px; line-height: 18px; }
+  .face small { font-size: 13px; line-height: 15px; color: var(--dim); }
+  .pick :disabled + .face { opacity: .45; }
+
   /* status line; the SIM softkey opens the rest of it */
   #header { grid-area: head; position: relative; z-index: 3; align-self: start; display: grid; grid-template-columns: minmax(0, 1fr) 108px auto; height: auto; background: var(--bezel); }
   .cell { padding: 0 8px; border: 0; width: auto; }
@@ -257,7 +280,7 @@ button.chip[aria-pressed="false"] { background: transparent; }
   .cell-light, .cell-link { grid-row: 1 / 3; }
   .cell-light { padding: 0; }
   .cell-light { min-width: 0; }
-  #light { width: 100%; }
+  #light { width: 100%; padding: 0 2px; }
   .cell-time, .cell-firmware { grid-column: 2; align-self: center; justify-content: flex-start; gap: 0; }
   .cell-time { grid-row: 1; }
   .cell-firmware { grid-row: 2; align-self: start; }
@@ -295,11 +318,11 @@ button.chip[aria-pressed="false"] { background: transparent; }
   #sensor:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
   #sensor button { height: 44px; }
   .group-cell input, .group-room input { width: 62px; }
-  .group-cell .fields + .fields .label { margin-right: auto; }
+  .group-cell .fields + .fields:not(.led-row) .label { margin-right: auto; }
 
   /* softkeys */
   #softkeys { grid-area: soft; display: flex; }
-  #softkeys button { flex: 1; min-width: 0; padding: 0; }
+  #softkeys button { flex: 1; min-width: 0; padding: 0 1px; white-space: normal; line-height: 1.15; }
   #softkeys button + button { margin-left: -1px; }
 
   /* the key, and the last clicks beside it */
@@ -372,8 +395,15 @@ button.chip[aria-pressed="false"] { background: transparent; }
 @media (max-width: 1239.98px) and (orientation: portrait) and (max-height: 699.98px) {
   body { grid-template-rows: auto minmax(0, 1fr) auto auto 46px 76px; }
   #strip > section { padding: 5px 8px; }
+  .group-cell > .label { display: none; }
+  .group-cell .fields:first-of-type { margin-top: 0; }
+  /* three rows for cell, LED and tailcap: the drawing keeps its values all the same */
+  body[data-view="cell"] { grid-template-rows: auto minmax(0, 1fr) auto auto 46px 66px; }
+  [data-view="cell"] #strip > .group-cell, [data-view="cell"] #strip > .group-room { padding: 3px 8px; }
+  [data-view="cell"] #strip > .group-room { row-gap: 3px; }
+  [data-view="cell"] .group-cell .fields + .fields { margin-top: 3px; }
   #clicks li:nth-child(n+3) { display: none; }
-  #sequences button { height: 44px; }
+  #sequences button { height: 48px; }
 }
 
 @media (max-width: 1239.98px) and (orientation: landscape) {
@@ -412,12 +442,25 @@ button.chip[aria-pressed="false"] { background: transparent; }
 /* Small phones sideways: the panel is too narrow for two things in a row. */
 @media (max-width: 759.98px) and (orientation: landscape) {
   body { grid-template-columns: var(--draw) minmax(0, 1fr) 56px 104px; }
+  #sequences { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .ch { grid-template: 17px 27px 46px / 44px minmax(0, 1fr) 44px; }
   .ch-keys .keys:first-child { grid-area: 3 / 1 / 4 / 4; }
   #clicks li span:last-child { display: none; }
   #strip > .group-cell, #strip > .group-room { padding: 4px 8px; }
-  .group-cell > .label { display: none; }
-  .group-cell .fields:first-of-type { margin-top: 0; }
+  /* cell and SWAP, charge and tailcap, LED: three rows, and no room for more */
+  [data-view="cell"] #strip > .group-cell { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 5px 6px; }
+  .group-cell .fields:not(.led-row) { display: contents; }
+  .group-cell > .label, .group-cell .fields:not(.led-row) .label { display: none; }
+  .group-cell .led-row { order: 1; width: 100%; margin: 0; }
+  .led-row .label { display: none; }
+  #led { padding: 0; }
+  #led-about { padding: 0 2px; }
+  .group-cell .led-row { gap: 4px; }
+  #cell-type { min-width: 100px; flex: 1 1 100px; }
+  #swap { order: -1; padding: 0 8px; }
+  #cell-type { order: -2; }
+  .group-cell .keys { margin-left: auto; }
+  .group-cell .keys button { padding: 0 8px; }
   [data-view="sim"] .cell-speed { top: 136px; left: calc(var(--draw) + 6px); }
   [data-view="sim"] .cell-backend, [data-view="sim"] .cell-actual { top: 212px; }
   [data-view="sim"] .cell-actual { left: calc(var(--draw) + 100px); }

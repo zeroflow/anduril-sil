@@ -108,10 +108,14 @@ type LEDRef struct {
 	Model    string `toml:"model" json:"model"`
 	Series   int    `toml:"series" json:"series"`
 	Parallel *int   `toml:"parallel" json:"parallel,omitempty"`
+	// VoltageV is the nominal voltage of the LED that one place of the board takes (default 3).
+	VoltageV *float64 `toml:"voltage_v" json:"voltage_v,omitempty"`
 	// Count is the number of LEDs of a linear-pwm light whose channels do not all feed
 	// the same LEDs. For display only.
 	Count int `toml:"count" json:"count,omitempty"`
 }
+
+func (r LEDRef) voltage() float64 { return orElse(r.VoltageV, 3) }
 
 // strings is the number of equal LED strings in parallel.
 func (r LEDRef) strings() int {
@@ -161,15 +165,20 @@ type BatterySlot struct {
 type Light struct {
 	ID     string `toml:"-" json:"id"`
 	Schema int    `toml:"schema" json:"-"`
-	// Name is what people call the light. For display only.
-	Name   string         `toml:"name" json:"name,omitempty"`
-	Target string         `toml:"target" json:"target"`
-	Driver string         `toml:"driver" json:"driver"`
-	Source string         `toml:"source" json:"source"`
-	DAC    DAC            `toml:"dac" json:"dac"`
-	Enable map[string]Pin `toml:"enable" json:"enable"`
-	Ranges []Range        `toml:"ranges" json:"ranges"`
-	Boost  Boost          `toml:"boost" json:"boost"`
+	// Brand and Name are what people call the light. For display only.
+	Brand  string `toml:"brand" json:"brand,omitempty"`
+	Name   string `toml:"name" json:"name,omitempty"`
+	Target string `toml:"target" json:"target"`
+	// Tier says how far the model with its own LED was checked: TierMeasured, TierDerived or TierEstimated. TierSource
+	// is the hardware check behind the first. With another LED: TierWith.
+	Tier       string         `toml:"tier" json:"tier,omitempty"`
+	TierSource string         `toml:"tier_source" json:"tier_source,omitempty"`
+	Driver     string         `toml:"driver" json:"driver"`
+	Source     string         `toml:"source" json:"source"`
+	DAC        DAC            `toml:"dac" json:"dac"`
+	Enable     map[string]Pin `toml:"enable" json:"enable"`
+	Ranges     []Range        `toml:"ranges" json:"ranges"`
+	Boost      Boost          `toml:"boost" json:"boost"`
 	// Channels are the channels of a linear-pwm driver, which has no DAC,
 	// enable, ranges or boost.
 	Channels []PWMChannel `toml:"channels" json:"channels,omitempty"`
@@ -190,6 +199,9 @@ type Light struct {
 	OutputFactor *float64 `toml:"output_factor" json:"output_factor,omitempty"`
 	// LumensBasis says in a few words what the absolute light rests on. For display only.
 	LumensBasis string `toml:"lumens_basis" json:"lumens_basis,omitempty"`
+	// Optic is the share of a bare LED's light that leaves the light (default DefaultOptic). Only an LED that is
+	// not the light's own needs it: the file of the own one has the loss in its flux.
+	Optic *float64 `toml:"optic" json:"optic,omitempty"`
 	// Measured, when present, is what the recordings say about the one light they were taken from.
 	// The simulation does not use it: it is for people who want to compare with that light.
 	Measured *Measured `toml:"measured" json:"measured,omitempty"`
@@ -392,9 +404,29 @@ const (
 // flux of one LED over its current, and the luminous efficacy of its
 // radiation (lm per optical W) to turn flux into optical power.
 type LED struct {
-	ID     string    `toml:"-" json:"id"`
-	Schema int       `toml:"schema" json:"-"`
-	Source string    `toml:"source" json:"source"`
+	ID     string `toml:"-" json:"id"`
+	Schema int    `toml:"schema" json:"-"`
+	// Maker is who makes the LED, or sells it under this name. Nothing else spells it.
+	Maker string `toml:"maker" json:"maker"`
+	// HouseBrand says that Maker only sells the LED under its own brand: who makes it is not known, and there is no datasheet.
+	HouseBrand bool `toml:"house_brand" json:"house_brand,omitempty"`
+	// Type is the LED as people order it; several files can have the same one.
+	Type string `toml:"type" json:"type"`
+	// Variant is the rest of the name: colour, bin, and for a fitted file the light.
+	Variant string `toml:"variant" json:"variant,omitempty"`
+	// VoltageV is the nominal voltage of one LED: 3, 6 or 12.
+	VoltageV float64 `toml:"voltage_v" json:"voltage_v"`
+	// FluxAt says whether FluxLm is the light of the bare LED or that in front of a light.
+	FluxAt string `toml:"flux_at" json:"flux_at"`
+	// RatedA is the highest continuous current of the datasheet; nil: none is known.
+	RatedA *float64 `toml:"rated_a" json:"rated_a,omitempty"`
+	// RatedFrom is the document of RatedA where no part of the table comes from it.
+	RatedFrom string `toml:"rated_from" json:"rated_from,omitempty"`
+	// OnlyFor are the lights (ids) whose fitted values the file belongs to; empty: for all.
+	OnlyFor []string    `toml:"only_for" json:"only_for,omitempty"`
+	Sources []LEDSource `toml:"sources" json:"sources"`
+	Source  string      `toml:"source" json:"source"`
+
 	IA     []float64 `toml:"i_a" json:"i_a"`
 	VfV    []float64 `toml:"vf_v" json:"vf_v"`
 	FluxLm []float64 `toml:"flux_lm" json:"flux_lm"`
@@ -403,6 +435,32 @@ type LED struct {
 	// lost per kelvin of the head above 25 C.
 	FluxDropPerK *float64 `toml:"flux_drop_per_k" json:"flux_drop_per_k,omitempty"`
 }
+
+// LEDSource is where the table comes from between two currents.
+type LEDSource struct {
+	Kind       string  `toml:"kind" json:"kind"`
+	Document   string  `toml:"document" json:"document"`
+	Revision   string  `toml:"revision" json:"revision,omitempty"`
+	URL        string  `toml:"url" json:"url,omitempty"`
+	Date       string  `toml:"date" json:"date,omitempty"`
+	FromA      float64 `toml:"from_a" json:"from_a"`
+	ToA        float64 `toml:"to_a" json:"to_a"`
+	Conditions string  `toml:"conditions" json:"conditions,omitempty"`
+	Bin        string  `toml:"bin" json:"bin,omitempty"`
+	// Destroyed says for a test whether it damaged the LED; nil: the source does not say.
+	Destroyed *bool `toml:"destroyed" json:"destroyed,omitempty"`
+}
+
+// Kinds of a source, and where a flux was measured.
+const (
+	SourceDatasheet = "datasheet"
+	SourceTest      = "test"      // by a third party
+	SourceRecording = "recording" // of one of the real lights
+	SourceEstimate  = "estimate"
+
+	FluxAtLED   = "led"
+	FluxAtFront = "front"
+)
 
 // Battery is a cell model (plant/batteries/ID.toml): open-circuit voltage
 // over state of charge, internal resistance (a scalar or a table over the

@@ -115,6 +115,7 @@ func TestD4KEmptyCell(t *testing.T) {
 
 const linearLight = `schema = 1
 target = "test/linear"
+tier = "estimated"
 driver = "linear-pwm"
 source = "test"
 

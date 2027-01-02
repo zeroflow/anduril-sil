@@ -235,6 +235,95 @@ func TestWebLightSwitch(t *testing.T) {
 	}
 }
 
+// Another LED in the same light: it starts anew and cold with its EEPROM, cell, charge, room and sensor error, the
+// state says what is known of the LED, and the way back is the light's own LED, with its recordings.
+func TestWebLEDSwitch(t *testing.T) {
+	isolateAsil(t)
+	const target, own, other = "hank/emisar-d1v2/nofet", "luminus-sft40-6500k", "nichia-519a-5000k-r9080"
+	Up(t, "a", "--target", target, "--soc", "0.8", "--ambient", "20", "--sensor-offset=-3", "--web", "--speed", "10")
+	clk := clock.NewReal()
+	ctx, cancel := clock.WithTimeout(context.Background(), clk, time.Minute)
+	defer cancel()
+	ready := func(session string) obj {
+		t.Helper()
+		for {
+			l := Asil(t, 0, "live")
+			if l["session"] != session && l["phase"] == "ready" && l["switching"] == nil {
+				return l
+			}
+			if clk.Sleep(ctx, 20*time.Millisecond) != nil {
+				t.Fatalf("no new run: %v", l)
+			}
+		}
+	}
+	led := func(l obj) obj { return l["light"].(obj)["leds"].([]any)[0].(obj) }
+	l := ready("")
+	if led(l)["model"] != own || Asil(t, 0, "status")["plant"].(obj)["led"] != own {
+		t.Errorf("the LED is %v", led(l))
+	}
+	if n := len(Asil(t, 0, "catalog")["recordings"].([]any)); n == 0 {
+		t.Error("no recordings with the light's own LED")
+	}
+	until := func(what string, ok func(l obj) bool) obj {
+		t.Helper()
+		for {
+			l := Asil(t, 0, "live")
+			if ok(l) {
+				return l
+			}
+			if clk.Sleep(ctx, 20*time.Millisecond) != nil {
+				t.Fatalf("%s: %v", what, l)
+			}
+		}
+	}
+	ui := func(l obj) any { return l["firmware"].(obj)["ui"] }
+	was := ui(l)
+	Asil(t, 0, "press", "10H", "--hold", "1200ms") // the other UI, saved in the EEPROM
+	until("the other UI", func(l obj) bool { return ui(l) != was && ui(l) != nil })
+	Asil(t, 0, "press", "2C") // the ceiling heats the head
+	until("a warm head", func(l obj) bool { return l["heat"].(obj)["head_c"].(float64) > 22 })
+
+	if v := Asil(t, 1, "light", "--led", "luminus-sst20-70cri"); v["error"].(obj)["code"] != "led_incompatible" {
+		t.Errorf("an LED model of another light: %v", v)
+	}
+	l = Asil(t, 0, "live")
+	if l["switch_error"].(obj)["led"] != "luminus-sst20-70cri" {
+		t.Errorf("switch_error: %v", l["switch_error"])
+	}
+	session, soc := l["session"].(string), l["cell"].(obj)["soc"].(float64)
+	if v := Asil(t, 0, "light", "--led", other); v["light"] != "Emisar D1 (linear)" || v["led"] != other || v["led_name"] != "Nichia 519A 5000K R9080" || v["tier"] != "derived" {
+		t.Errorf("asil light answers %v", v)
+	}
+	l = ready(session)
+	heat, cell := l["heat"].(obj), l["cell"].(obj)
+	if l["target"] != target || l["switch_error"] != nil || ui(l) == was || l["speed"] != 10.0 {
+		t.Errorf("after the change: %v", l)
+	}
+	if heat["head_c"].(float64) > 21 || heat["ambient_c"] != 20.0 || heat["sensor_offset_c"] != -3.0 {
+		t.Errorf("heat %v", heat)
+	}
+	if got := cell["soc"].(float64); got > soc || got < soc-0.01 {
+		t.Errorf("charge %v, was %v", got, soc)
+	}
+	until("the firmware has booted", func(l obj) bool { return l["t"].(float64) > 2e6 })
+	Asil(t, 0, "press", "2C")
+	l = until("light", func(l obj) bool { return l["light"].(obj)["i_led_a"].(float64) > 3 })
+	if m := led(l); m["model"] != other || m["count"] != 1.0 || m["range"] != "tested" || m["over_rated"] != true || m["rated_a"] != 2.2 {
+		t.Errorf("one 519A with more than 3 A: %v", m)
+	}
+	cat := Asil(t, 0, "catalog")
+	leds := cat["leds"].([]any)
+	if leds[0].(obj)["id"] != own || leds[0].(obj)["default"] != true || len(cat["recordings"].([]any)) != 0 ||
+		!strings.Contains(cat["light"].(obj)["lumens"].(obj)["basis"].(string), "not measured with this LED") {
+		t.Errorf("catalog with another LED: %v", cat)
+	}
+	session = l["session"].(string)
+	Asil(t, 0, "light", "--led", own)
+	if l = ready(session); led(l)["model"] != own || len(Asil(t, 0, "catalog")["recordings"].([]any)) == 0 {
+		t.Errorf("back to its own LED: %v", led(l))
+	}
+}
+
 // Which UI is on, as the page shows it: read from the EEPROM, and confirmed by what the light does.
 // Momentary turbo (2H from off) stops at the ceiling of the simple UI and goes above it in the other.
 func TestWebWhichUI(t *testing.T) {

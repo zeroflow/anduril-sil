@@ -2,8 +2,10 @@
 # 4 LEDs, three linear channels (LEDs 1 and 2, LED 3, LED 4).
 # Schema: plant/README.md.
 schema = 1
-name = "Emisar D4K (3 channels)"
+brand = "Emisar"
+name = "D4K (3 channels)"
 target = "hank/emisar-d4k-3ch"
+tier = "derived"
 driver = "linear-pwm"
 source = "hw/hank/emisar-d4k-3ch/hwdef.h, hwdef.c, anduril.h (fork commit in anduril.lock); currents: estimate after budgetlightforum.com/t/220557"
 lumens_basis = "maker's value for the D3AA with the same LED; current and LED type are assumptions"

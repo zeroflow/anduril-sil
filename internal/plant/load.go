@@ -427,7 +427,23 @@ func (c *checker) linearPWM(m *Light) {
 func validateLight(file string, m *Light) error {
 	c := &checker{file: file}
 	c.schema(m.Schema)
+	if m.Name != "" || m.Brand != "" {
+		c.str("brand", m.Brand)
+		c.str("name", m.Name)
+	}
 	c.str("target", m.Target)
+	switch m.Tier {
+	case TierMeasured:
+		if !strings.HasPrefix(m.TierSource, DirHardwareChecks+"/") {
+			c.fail("tier_source", "%s needs its report in %s, got %q", TierMeasured, DirHardwareChecks, m.TierSource)
+		}
+	case TierDerived, TierEstimated:
+		if m.TierSource != "" {
+			c.fail("tier_source", "only a measured light has one")
+		}
+	default:
+		c.fail("tier", "must be %s, %s or %s, got %q", TierMeasured, TierDerived, TierEstimated, m.Tier)
+	}
 	c.str("source", m.Source)
 	switch m.Driver {
 	case DriverDACRanges:
@@ -443,6 +459,12 @@ func validateLight(file string, m *Light) error {
 	}
 	if m.LED.Count < 0 || (m.LED.Count > 0 && m.Driver != DriverLinearPWM) {
 		c.fail("led.count", "must be positive and needs driver %s", DriverLinearPWM)
+	}
+	if v := m.LED.VoltageV; v != nil {
+		c.ledVoltage("led.voltage_v", *v)
+	}
+	if o := m.Optic; o != nil && !(*o >= 0.3 && *o <= 1) {
+		c.fail("optic", "must be 0.3 to 1, got %g", *o)
 	}
 	if p := m.LED.Parallel; p != nil && *p < 1 {
 		c.fail("led.parallel", "must be at least 1, got %d", *p)
@@ -528,9 +550,59 @@ func validateLight(file string, m *Light) error {
 	return c.err
 }
 
+func (c *checker) ledVoltage(param string, v float64) {
+	if v != 3 && v != 6 && v != 12 {
+		c.fail(param, "must be 3, 6 or 12, got %g", v)
+	}
+}
+
+// ledSources: in order, without a gap, from 0 to the end of the table.
+func (c *checker) ledSources(m *LED) {
+	if len(m.Sources) == 0 {
+		c.fail("sources", "missing")
+		return
+	}
+	at, last := 0.0, m.IA[len(m.IA)-1]
+	for i, s := range m.Sources {
+		p := fmt.Sprintf("sources[%d]", i)
+		if !slices.Contains([]string{SourceDatasheet, SourceTest, SourceRecording, SourceEstimate}, s.Kind) {
+			c.fail(p+".kind", "must be %s, %s, %s or %s, got %q", SourceDatasheet, SourceTest, SourceRecording, SourceEstimate, s.Kind)
+		}
+		c.str(p+".document", s.Document)
+		if s.Kind == SourceDatasheet || s.Kind == SourceTest {
+			c.str(p+".url", s.URL)
+		}
+		if s.Destroyed != nil && s.Kind != SourceTest {
+			c.fail(p+".destroyed", "belongs to a %s", SourceTest)
+		}
+		if s.FromA != at {
+			c.fail(p+".from_a", "no source, or two, for %g to %g A", min(at, s.FromA), max(at, s.FromA))
+		}
+		if !finite(s.ToA) || s.ToA <= s.FromA {
+			c.fail(p+".to_a", "must be above from_a, got %g", s.ToA)
+		}
+		at = s.ToA
+	}
+	if at != last {
+		c.fail("sources", "no source for %g to %g A", min(at, last), max(at, last))
+	}
+}
+
 func validateLED(file string, m *LED) error {
 	c := &checker{file: file}
 	c.schema(m.Schema)
+	c.str("maker", m.Maker)
+	c.str("type", m.Type)
+	c.ledVoltage("voltage_v", m.VoltageV)
+	if m.HouseBrand && m.DatasheetToA() > 0 {
+		c.fail("house_brand", "a house brand has no datasheet, but a source is one")
+	}
+	switch {
+	case m.FluxAt != FluxAtLED && m.FluxAt != FluxAtFront:
+		c.fail("flux_at", "must be %s or %s, got %q", FluxAtLED, FluxAtFront, m.FluxAt)
+	case m.FluxAt == FluxAtFront && len(m.OnlyFor) == 0:
+		c.fail("only_for", "missing: light in front of a light belongs to that light")
+	}
 	c.str("source", m.Source)
 	c.axis("i_a", m.IA)
 	if c.err == nil && m.IA[0] != 0 {
@@ -544,6 +616,15 @@ func validateLED(file string, m *LED) error {
 	c.positive("lm_per_w", m.LmPerW)
 	if m.FluxDropPerK != nil {
 		c.nonNegative("flux_drop_per_k", *m.FluxDropPerK)
+	}
+	if c.err == nil {
+		c.ledSources(m)
+	}
+	if m.RatedA != nil {
+		c.positive("rated_a", *m.RatedA)
+		if c.err == nil && !slices.ContainsFunc(m.Sources, func(s LEDSource) bool { return s.Kind == SourceDatasheet }) && m.RatedFrom == "" {
+			c.fail("rated_from", "missing: no source is a datasheet")
+		}
 	}
 	return c.err
 }
@@ -579,6 +660,7 @@ func validateBattery(file string, m *Battery) error {
 // temperature.
 type Choice struct {
 	Battery string
+	LED     string // "" for the light's own
 	SOC     float64
 	Ambient float64
 	// SensorOffset is the error of the MCU's temperature sensor in one light,
@@ -615,7 +697,7 @@ func (l Library) Resolve(target string, ch Choice) (cfg *Config, found bool, err
 	if err != nil || !found {
 		return nil, found, err
 	}
-	led, err := l.LED(light.LED.Model)
+	light, led, err := l.chooseLED(light, ch.LED)
 	if err != nil {
 		return nil, true, err
 	}

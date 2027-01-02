@@ -9,6 +9,14 @@
 # UNCONFIRMED: the bins of our LEDs. Assumed: flux bin L4 (585 to 620 lm at 1.5 A and
 # Tj 85 C, the lowest that Luminus sells at 5000 K), voltage as measured (VK).
 schema = 1
+maker = "Luminus"
+type = "SST-20"
+variant = "70 CRI (Emisar D4v2)"
+voltage_v = 3
+flux_at = "front"
+rated_a = 3.0
+rated_from = "Luminus PDS-002946 Rev 12"
+only_for = ["emisar-d4v2"]
 source = "budgetlightforum.com/t/52520, table of a measured SST-20-WCS-A120-L2651 VK (0.2 to 6.8 A, integrating sphere); Luminus PDS-002946 Rev 12 for bins, temperature and the point at 0.1 A"
 # Vf measured. The datasheet has 3.06 V at 1.5 A and 3.36 V at 3 A for Tj 25 C, within
 # 0.03 V of it. The points at 0 and 1 mA are estimates.
@@ -22,3 +30,14 @@ flux_lm = [0.0, 0.4, 50.0, 97.0, 185.0, 267.0, 343.0, 414.0, 482.0, 546.0, 608.0
 flux_drop_per_k = 0.0021
 # Estimate, as for the other white LEDs, somewhat higher for 70 CRI.
 lm_per_w = 320.0
+
+[[sources]]
+kind = "test"
+document = "maukka, test of one SST-20-WCS-A120-L2651"
+url = "https://budgetlightforum.com/t/52520"
+date = "2018-08-03"
+from_a = 0
+to_a = 6.8
+conditions = "heatsink, integrating sphere"
+bin = "L2, VK"
+destroyed = false

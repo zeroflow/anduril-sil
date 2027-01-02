@@ -16,3 +16,5 @@
   .blind .cell-firmware { display: none; }
   .blind .cell-time { grid-row: 1 / 3; padding-top: 0; }
 }
+#fw-run { height: auto; min-height: 28px; padding: 5px 12px; white-space: normal; }
+@media (max-width: 1239.98px) { #fw-run { min-height: 44px; } }

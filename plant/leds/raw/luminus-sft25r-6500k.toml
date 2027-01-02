@@ -1,0 +1,42 @@
+# Luminus SFT-25R-WES-A (3535), 6500 K, 70 CRI. Schema: plant/README.md.
+# Charts on page 8 of the datasheet, read twice: by following the curve in the embedded images (used here), and by eye.
+# The readings differ by at most 9 mV and 1 %; the light also meets the table of bin F8 in the datasheet within 1 %.
+# The voltage chart shows the change against 1.5 A only, so the level rests on the typical 2.9 V.
+# Flux: the middle of bin F8 (610 to 640 lm).
+# lm_per_w, the usual value for this colour and CRI, is an estimate.
+schema = 1
+maker = "Luminus"
+type = "SFT-25R"
+variant = "6500K"
+voltage_v = 3
+rated_a = 5.0
+source = "Datasheet to 7.5 A, bin F8; above that the shape of a test"
+lm_per_w = 320.0
+flux_drop_per_k = 0.0019
+
+[datasheet]
+document = "Luminus SFT-25R-WES-A, PDS-003372"
+revision = "Rev 02"
+url = "https://download.luminus.com/datasheets/Luminus_SFT-25R-WES-A_3535_Datasheet.pdf"
+conditions = "Tj 85 C; 7.5 A is allowed up to Tj 130 C"
+bin = "F8, typical voltage"
+tj_c = 85.0
+rth_k_per_w = 0.8
+i_a = [0.1, 0.2, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.0, 7.5]
+vf_v = [-0.2804, -0.2593, -0.2258, -0.1942, -0.1535, -0.094, -0.0029, 0.0782, 0.1528, 0.2213, 0.3446, 0.4564, 0.565, 0.6793, 0.7448]
+vf_offset_v = 2.9
+flux = [0.0943, 0.1629, 0.267, 0.3692, 0.5032, 0.6945, 0.9953, 1.2643, 1.5164, 1.7475, 2.1509, 2.4961, 2.7918, 3.0569, 3.1876]
+flux_lm = 625.0
+temp_c = [25.0, 40.0, 60.0, 85.0, 100.0, 120.0]
+vf_shift_v = [0.1047, 0.0817, 0.0456, 0.0002, -0.0236, -0.0499]
+flux_share = [1.1289, 1.099, 1.0572, 1.0003, 0.9628, 0.9061]
+
+[test]
+document = "koef3, test of one SFT-25R from before its release"
+url = "https://budgetlightforum.com/t/225143"
+date = "2024-08-10"
+conditions = "LED on a copper board at 25 C solder point, integrating sphere"
+# Read from the chart to the peak.
+i_a = [7.0, 7.5, 7.8, 8.0, 8.2]
+vf_v = [3.704, 3.762, 3.795, 3.818, 3.839]
+flux_lm = [1916.2, 1968.7, 1995.5, 2007.0, 2014.0]

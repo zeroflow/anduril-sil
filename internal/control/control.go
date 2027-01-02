@@ -96,17 +96,21 @@ type Status struct {
 // status"): the models, the ambient temperature and the latest value of
 // every plant.* channel.
 type PlantStatus struct {
-	Light   string  `json:"light"`
-	Battery string  `json:"battery"`
-	Ambient float64 `json:"ambient"`
-	ILedCmd float64 `json:"i_led_cmd"`
-	ILed    float64 `json:"i_led"`
-	Lumens  float64 `json:"lumens"`
-	VBat    float64 `json:"vbat"`
-	IBat    float64 `json:"i_bat"`
-	SOC     float64 `json:"soc"`
-	THead   float64 `json:"t_head"`
-	TDriver float64 `json:"t_driver"`
+	Light     string  `json:"light"`
+	LightName string  `json:"light_name"`
+	LED       string  `json:"led"`
+	LEDName   string  `json:"led_name"`
+	Tier      string  `json:"tier"` // measured, derived or estimated: how much of the light with this LED was measured
+	Battery   string  `json:"battery"`
+	Ambient   float64 `json:"ambient"`
+	ILedCmd   float64 `json:"i_led_cmd"`
+	ILed      float64 `json:"i_led"`
+	Lumens    float64 `json:"lumens"`
+	VBat      float64 `json:"vbat"`
+	IBat      float64 `json:"i_bat"`
+	SOC       float64 `json:"soc"`
+	THead     float64 `json:"t_head"`
+	TDriver   float64 `json:"t_driver"`
 }
 
 // Fold sets the field of a plant.* channel (others are ignored).

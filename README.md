@@ -6,7 +6,7 @@ target as an x86-64 Linux program against a simulated MCU, and drives it
 from Go in deterministic virtual time. A scenario of button presses,
 battery voltage and temperature runs in milliseconds and gives the same
 trace every time. Seven targets have a suite and a plant model: the Emisar
-D3AA (`hank/emisar-d3aa`, avr32dd20), the FireflyLite X4 Stellar
+D3AA (`hank/emisar-d3aa`, avr32dd20), the FireFlies X4 Stellar
 (`fireflies/lume-x1/attiny1616`, model 0461), the Emisar D4K with the
 3-channel driver (`hank/emisar-d4k-3ch`, attiny1634, model 0151), the Emisar
 D4S (`hank/emisar-d4s`, attiny85, model 0131), the Emisar D4v2 with the
@@ -286,19 +286,19 @@ build/asil run e2e/testdata/d3aa-click.json --trace build/click.ndjson
 
 | Command | What it does |
 |---|---|
-| `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, for `--backend host\|avr\|simavr\|yasimavr`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--fresh-eeprom`, `--wall-limit` (10s); `--plant auto\|on\|none` (below); with the plant `--battery` (the light's default cell), `--soc` (0–1, default 1) and `--ambient` (−40–60 C, default 25); without it `--vbat` (3.7) and `--temp` (25). `--web` serves a page ("Web UI" below), with `--listen`, `--web-port`, `--allow-host` and `--ui-dir`. |
+| `up NAME` | Resolve the firmware (build `--target`, default `hank/emisar-d3aa`, for `--backend host\|avr\|simavr\|yasimavr`, or use `--fw BINARY`), start the supervisor and return after the firmware's handshake. Flags: `--manual`, `--speed`, `--fresh-eeprom`, `--wall-limit` (10s); `--plant auto\|on\|none` (below); with the plant `--battery` (the light's default cell), `--led` (the light's own LED), `--soc` (0–1, default 1) and `--ambient` (−40–60 C, default 25); without it `--vbat` (3.7) and `--temp` (25). `--web` serves a page ("Web UI" below), with `--listen`, `--web-port`, `--allow-host` and `--ui-dir`. |
 | `down [NAME]` | Stop the instance; `stopped:false` when it was not running. |
-| `status [NAME]` | Phase (`starting`, `ready`, `off` with an open tailcap, `halted`, `stopping`), sim time, inputs, last outputs, boots, the last firmware end, real-time lag, and `plant` (light, battery, ambient and the last `plant.*` values; `null` without a plant). `paused`, `tailcap` and `web` are there only when they apply. |
+| `status [NAME]` | Phase (`starting`, `ready`, `off` with an open tailcap, `halted`, `stopping`), sim time, inputs, last outputs, boots, the last firmware end, real-time lag, and `plant` (light, LED, `tier`, battery, ambient and the last `plant.*` values; `null` without a plant). `paused`, `tailcap` and `web` are there only when they apply. |
 | `list` | The live instances. |
 | `set CH=V...` | Set `button` (0/1), and without a plant `vbat` (0–10 V) and `temp` (−40–150 C), with one `ambient` (−40–60 C), at one sim time. The other mode's channels fail with `wrong_mode`. |
 | `press SEQ` | Press the button in click notation (below). |
 | `step DURATION` | Manual mode, or while paused: advance sim time by a Go duration (`100ms`, `8s`). |
 | `tailcap open\|closed` | Cut the power or give it back: the firmware ends on the spot (`power_cut`) and boots anew with its EEPROM. Sim time and the heat of the light go on. Also brings a halted instance back. |
-| `light TARGET` | Go on with another light in the same instance (see Web UI). |
+| `light [TARGET]` | Go on with another light in the same instance (see Web UI), or with `--led ID` and no target in the same light with another LED. The answer names both, with their `tier`. |
 | `cell [ID]` | Swap the cell for a type that fits (default: the same again) with `--soc` (default 1): power cut, new cell, boot, all at one sim time. With an open tailcap the light stays off. Needs the plant. |
 | `pause`, `resume`, `speed N` | Real-time mode: stop time, let it go on, change `--speed` while the instance runs. A `press` while paused fails with `paused`. |
 | `live`, `history` | What the page sees (`up --web` only): the whole light as one object with decoded aux LEDs and the last clicks; and the recent past, `--window 60s` (up to 1h), `--points 2000`. |
-| `catalog`, `recording ID` | The lights, the cells that fit and the recordings of the running light; one recording with its time counted from the start of the run. |
+| `catalog`, `recording ID` | The lights, the LEDs and cells that fit and the recordings of the running light; one recording with its time counted from the start of the run. |
 | `watch [NAME]` | A `snapshot` line, then one line per event (`in`, `out`, `boot`, `end`, `phase`), then a `stopped` line. `--kind in,out`, `--ch PATTERN` (shell pattern), `--count N`. |
 | `check` | Run a target's suite (below): `--target` (default `hank/emisar-d3aa`), `--backend host\|avr\|simavr\|yasimavr`, `--out DIR` (required), `--update-golden`, `--only NAME` (one scenario with its replays, or one replay). Exits 0 when every check passes or is a known issue, else 1 with `checks_failed`; a target without a suite fails with `no_suite`. |
 | `compare` | Run a target's scenarios on two backends and compare the traces ("Comparing the two backends"): `--target` and `--out DIR` (both required), `--only NAME`, `--backends A,B` (default: the host build and the AVR image, else the two emulators). Exits 1 with `backends_differ` when a scenario is beyond the tolerance, and with `backend_unavailable` for a backend the target does not have. |
@@ -375,6 +375,21 @@ lost, the bench lets go of a button the page held, within about 3 s.
 same instance and at the same address; each light keeps its own EEPROM there
 (`--fresh-eeprom` erases only that of the light it starts), and speed, room temperature and a pause stay. The present
 light runs until the other firmware is built, and comes back as it was set, but cold, if that one does not start.
+`asil light --led nichia-519a-5000k-r9080` changes only the LED and answers with its full name: the light starts anew and cold, with its settings, cell
+and charge. `asil catalog` names the LEDs that fit (`leds`).
+
+**The LED** is chosen beside the cell (on a phone below CELL, LED). INFO says what its values come from, and where it is now. The
+value under the lumens turns red when one LED gets more than it is rated for, or more than anybody tested. Nobody
+measured the lights with another LED than their own, so there are no recordings to compare with then.
+
+**How far to trust it** stands behind each light and LED in the lists, in INFO, and as `tier` in `asil status`, `asil light` and
+`asil catalog`. It belongs to the light together with its LED:
+
+| `tier` | What was measured | With its own LED |
+|---|---|---|
+| `measured` | This light with this LED. Brightness in percent and head temperature are fitted to it; lumens are still an estimate. | D4v2 (FET+1), D4v2 (boost), D1 (linear), X4 Stellar |
+| `derived` | The type of driver, but not this combination: either the light was measured with another LED, or only another light was. | D4K, D4S |
+| `estimated` | Nothing. Everything comes from sources and estimates. | D3AA |
 
 **Lumens are estimates**, for every light: the recordings know the light in percent only. The
 page marks them `EST` and says what they rest on (`lumens_basis` in `plant/lights/`).
@@ -408,12 +423,14 @@ WebAssembly module per chip. The page below runs on it.
   symbols the core counts it from the PWM registers (`[dither]` in the light's model), exact once a level stands.
 - **Use.** `bench.mjs` boots one light and runs it, in Node or in a page; `scenario.mjs` plays a scenario file.
 - **The comparison** (`compare.mjs`) plays each scenario in the core and in `asil run` and compares the traces
-  as text. There is no tolerance. A difference names light, scenario and line; both traces are in
+  as text. There is no tolerance. Then each light plays a short turbo with another LED than its own; with `--leds` it
+  plays one with every LED that fits. A difference names light, scenario and line; both traces are in
   `build/browser/traces`.
 
 ```bash
 make browser-check
 node browser/compare.mjs hank/emisar-d4v2       # one light, after make asil browser
+node browser/compare.mjs --leds hank/emisar-d4v2   # with every LED that fits
 ```
 
 ## The page without a bench
@@ -435,7 +452,7 @@ python3 -m http.server -d build/browser/page 8000
 - **Parts.** `session.mjs` does what the supervisor does: pace, presses, tailcap, cell, clicks, samples.
   `operations.mjs` plays one script in it and in `asil` and compares everything. `worker.mjs` runs it beside the page,
   `image.mjs` reads files and catalogue, and `page/client.js` takes the place of `ui/web/js/client.js`.
-- **Address.** `?light=0151` opens a light by its model number. `?catalogue=PATH` takes another catalogue, on the same
+- **Address.** `?light=0151` opens a light by its model number, `&led=osram-cslnm1` with that LED. `?catalogue=PATH` takes another catalogue, on the same
   server.
 - **Tested** in Chrome, also with the sizes and touch events of phones. The page was tried on a real Android phone: buttons, hold and layout work. Not tested: Safari and Firefox.
 
@@ -807,7 +824,7 @@ built yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
   The five suites in simavr do not run in CI; `compare` covers the same scenarios.
 - `browser-build`, `browser-check`, `browser`: `make browser-check` in parts. The first builds core and page once; the
   second compares half of the lights in each of two entries (`browser/compare.mjs --part`), and runs the session and the page's tests in two
-  more; the last fails unless all of them succeeded and every scenario was compared exactly once. No other job waits
+  more; the last fails unless all of them succeeded and every scenario, and one turbo with another LED per light, was compared exactly once. No other job waits
   for these: when Emscripten cannot be fetched, the firmware jobs still give their results. The traces of a difference are
   the artifacts `browser-traces-*`.
 - `compare`: `asil compare` for `fireflies/lume-x1/attiny1616`,
@@ -835,9 +852,11 @@ state as `out` events on the `plant.*` channels, only on change:
 Lights, LEDs and cells are TOML files under [`plant/`](plant/README.md),
 read when an instance starts: a new cell is one new file, no rebuild.
 `--battery` takes a file name from `plant/batteries/` that the light
-accepts (`battery_incompatible` otherwise). A scenario file takes the same
-choice as an optional block, `"plant": {"battery": "nimh-aa", "soc": 0.5,
-"ambient": 25}`; it then may not set `vbat` or `temp` but may change
+accepts (`battery_incompatible` otherwise), `--led` one from `plant/leds/`
+(`led_incompatible`). With another LED the light's own corrections from recordings no longer hold: the
+lumens then rest on the LED's datasheet and an estimate for the optic ("Another LED" in [`plant/README.md`](plant/README.md)). A scenario file takes the same
+choice as an optional block, `"plant": {"battery": "nimh-aa", "led": "nichia-519a-5000k-r9080",
+"soc": 0.5, "ambient": 25}`; it then may not set `vbat` or `temp` but may change
 `ambient`, and without it `asil run` behaves as before. `sensor_offset` (C, -10
 to 10, default 0) in the block is for comparisons with one real light: the
 error of its temperature sensor, added to `temp` but not to `plant.t_driver`.

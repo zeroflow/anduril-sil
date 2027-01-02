@@ -216,4 +216,8 @@ func TestPlantBlockValidation(t *testing.T) {
 	if err != nil || sc.Plant.Choice() != (plant.Choice{SOC: 0.5, Ambient: 25}) {
 		t.Errorf("Parse = %+v, %v", sc, err)
 	}
+	sc, err = Parse([]byte(`{"plant": {"led": "nichia-519a-5000k-r9080"}, "initial": [], "events": [], "end_ms": 10}`))
+	if err != nil || sc.Plant.Choice() != (plant.Choice{LED: "nichia-519a-5000k-r9080", SOC: 1, Ambient: 25}) {
+		t.Errorf("Parse with an LED = %+v, %v", sc, err)
+	}
 }

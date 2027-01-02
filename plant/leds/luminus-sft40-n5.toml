@@ -1,0 +1,34 @@
+# Computed from raw/luminus-sft40-n5.toml by `go run ./cmd/ledtable`: change that file, not this one.
+# One LED, bare, with the head at 25 C. The points at 0 and 1 mA are estimates.
+schema = 1
+maker = "Luminus"
+type = "SFT-40"
+variant = "6500K"
+voltage_v = 3
+flux_at = "led"
+rated_a = 8
+source = "Datasheet to 8 A, bin N5; above that the shape of a test"
+i_a = [0.0, 0.001, 0.1, 0.2, 0.35, 0.5, 0.7, 1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0, 10.0, 13.0, 14.0, 14.2]
+vf_v = [2.35, 2.45, 2.656, 2.672, 2.696, 2.722, 2.754, 2.804, 2.883, 2.959, 3.032, 3.103, 3.236, 3.358, 3.47, 3.571, 3.66, 3.739, 3.819, 4.062, 4.146, 4.163]
+flux_lm = [0.0, 0.6, 63.6, 110.4, 187.8, 263.5, 362.9, 504.9, 728.8, 937.4, 1128.5, 1304.2, 1623.6, 1899.9, 2142.6, 2361.4, 2563.1, 2749.3, 2908.1, 3217.2, 3257.4, 3261.5]
+flux_drop_per_k = 0.0019
+lm_per_w = 320
+
+[[sources]]
+kind = "datasheet"
+document = "Luminus SFT-40-WxS, PDS-003134"
+revision = "Rev 05"
+url = "https://download.luminus.com/datasheets/Luminus_SFT-40-WxS_Datasheet.pdf"
+from_a = 0
+to_a = 8
+conditions = "Tj 85 C"
+bin = "N5, typical voltage"
+
+[[sources]]
+kind = "test"
+document = "koef3, test of one SFT-40 6500K"
+url = "https://budgetlightforum.com/t/220791"
+date = "2023-10-24"
+from_a = 8
+to_a = 14.2
+conditions = "LED on a copper board at 25 C solder point, integrating sphere"

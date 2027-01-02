@@ -52,7 +52,9 @@ WebSocket and, complete each time, in every later `live` message. There are no d
   "button": {"down": false, "since_t": 83001200},
   "firmware": {"state": "steady_state", "level": 130, "volts_v": 4.06, "temp_c": 31, "sleep": 0, "ui": "simple"},
   "light": {"lumens": 1266.8, "lumens_peak": 1836.1, "i_led_a": 4.176, "i_led_cmd_a": 4.176,
-            "channels": {"linear": 4.176}},
+            "channels": {"linear": 4.176},
+            "leds": [{"model": "luminus-sft40-6500k", "name": "Luminus SFT-40 6500K (Emisar D1)", "tier": "measured", "count": 1, "channels": ["linear"],
+                      "per_led_a": 4.176, "range": "tested", "rated_a": 8, "over_rated": false}]},
   "heat": {"head_c": 38.4, "driver_c": 44.1, "sensor_c": 41.7, "ambient_c": 25, "sensor_offset_c": 0},
   "cell": {"id": "sony-vtc6", "soc": 0.9412, "volts_v": 3.98, "i_a": 4.176},
   "aux": {"r": "off", "g": "high", "b": "off", "pwm": null},
@@ -71,8 +73,8 @@ WebSocket and, complete each time, in every later `live` message. There are no d
 | `paused` | sim time stands still until `resume`; `step` still works |
 | `speed`, `rate` | wanted factor, and the one reached over about the last second of wall time (0 while paused, null while not known) |
 | `lag_us`, `behind_us` | how far sim time is behind the wanted pace now, and by how much in total the pace was missed. **Nothing is lost by it, and it is no error.** When the backend is slower than `speed`, sim time simply runs as fast as the backend can: no sim time is jumped, and heat, firmware timers and samples are complete. Show `rate` next to `speed` ("x14 of x20"); asking for a high speed is the way to run as fast as possible |
-| `switching` | null, or `{"target": "hank/emisar-d4v2", "phase": "building"}` while another light is being prepared (see "light"). `building`: its firmware is built, this light goes on. `starting`: this light has ended, the other one boots |
-| `switch_error` | null, or `{"target", "code", "message", "detail"}`, as in the error of the request (`detail` can be missing; `detail.tail` is the end of the build log): the last switch failed and this is still, or again, the old light. It stays until the next switch |
+| `switching` | null, or `{"target": "hank/emisar-d4v2", "phase": "building"}` while another light, or the same one with another LED (then with `led`), is being prepared (see "light"). `building`: its firmware is built, this light goes on. `starting`: this light has ended, the other one boots |
+| `switch_error` | null, or `{"target", "led", "code", "message", "detail"}`, as in the error of the request (`led` and `detail` can be missing; `detail.tail` is the end of the build log): the last switch failed and this is still, or again, the old light. It stays until the next switch |
 | `last_end` | `{"reason", "t", "status"}` of the last firmware end, or null. Reasons: `power_cut` (tailcap or swap), `reset`, `crash`, `wall_limit`, `no_progress`, `dead_sleep`, `error`, `lost`, ... |
 | `tailcap` | `closed` or `open` |
 | `button.down`, `button.since_t` | the button as the light has it, whoever pressed it; since when |
@@ -85,6 +87,7 @@ WebSocket and, complete each time, in every later `live` message. There are no d
 | `light.lumens_peak` | the highest value since `session` began: a usable 100 % for a %-scale, once the light was at full power. null while still 0. The firmware's own flash at boot counts too |
 | `light.i_led_a`, `i_led_cmd_a` | LED current, and what the driver asks for |
 | `light.channels` | commanded current in A per channel of the driver, by the names in `catalog`. A light with one channel has one entry, `main` with a boost driver |
+| `light.leds` | per LED type of the light (today one): what one LED carries now, as a mean over time (`per_led_a`, of the one with the most), and what is known there: `range` is `datasheet`, `tested` (somebody measured above the datasheet) or `beyond` (nobody did; the curve goes straight on). `over_rated`: above `rated_a`; null when no rated current is known. Show both as a mark: the bench goes on, and simulates no damage |
 | `heat.head_c`, `driver_c` | the two parts to colour |
 | `heat.sensor_c` | what the MCU's temperature sensor is given (lag and offset of the light included) |
 | `heat.sensor_offset_c` | the error of the sensor that is simulated, 0 is an exact one; null without a plant. `set sensor_offset` changes it |
@@ -221,17 +224,24 @@ What there is to choose from. It does not change while the instance runs, except
   "light": {
     "id": "emisar-d1v2-nofet", "name": "Emisar D1 (linear)", "target": "hank/emisar-d1v2/nofet",
     "led": {"model": "luminus-sft40-6500k", "count": 1},
+    "leds": [{"model": "luminus-sft40-6500k", "count": 1, "channels": ["linear"]}],
     "channels": [{"name": "linear", "leds": 1}],
     "aux": {"place": "button"}, "aux1": {"place": "button"},
     "fresh_ui": "simple",
     "lumens": {"estimate": true, "basis": "LED bench tests and reviews of similar lights; turbo 1700 to 2050 lm is plausible"},
     "measured": {"sensor_offset_c": -8.1, "source": "docs/hardware-checks/d1v2.md"}
   },
+  "leds": [
+    {"id": "luminus-sft40-6500k", "name": "Luminus SFT-40 6500K (Emisar D1)", "maker": "Luminus", "house_brand": false, "type": "SFT-40", "voltage_v": 3, "rated_a": 8,
+     "datasheet_to_a": null, "tested_to_a": 10, "default": true,
+     "tier": "measured", "tier_note": "Measured: this light was measured with this LED; ...",
+     "sources": [{"kind": "test", "document": "...", "url": "https://...", "from_a": 0, "to_a": 10}]}
+  ],
   "cells": [
     {"id": "sony-vtc6", "form_factor": "18650", "capacity_ah": 3.0, "full_v": 4.175, "default": true}
   ],
   "lights": [
-    {"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "target": "hank/emisar-d4v2",
+    {"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "brand": "Emisar", "tier": "measured", "target": "hank/emisar-d4v2",
      "running": [{"instance": "d4", "url": "http://127.0.0.1:8055/"}],
      "command": "asil up NAME --target hank/emisar-d4v2 --web"}
   ],
@@ -242,15 +252,26 @@ What there is to choose from. It does not change while the instance runs, except
 }
 ```
 
-- `light` is null without a light model; `cells` is then empty. A boost driver has one channel,
+`tier` is `measured`, `derived` or `estimated` ("How far to trust it" in `README.md`). In `leds` it is that of this light with the
+LED, and `tier_note` is the sentence to show for it. In `lights` it is that of the light with its own LED.
+
+- `light` is null without a light model; `cells` and `leds` are then empty. A boost driver has one channel,
   `main`. `light.channels` of the state uses the same names.
 - `led.count` is the number of LEDs of the light. `channels[].leds` is how many of them the channel feeds; when
   the sum is above `count`, channels share LEDs.
+- `light.leds` has one entry per LED type in the light, with the channels that feed it. Today that is one entry with all
+  LEDs and channels; a page should not rely on it. `light.led` is the first of them.
+- `leds` are the LEDs to choose from: those that fit this light, its own one (`default`) first. Choosing one is `light`,
+  below. `datasheet_to_a`: up to this current the values come from the maker's datasheet, null when none was used.
+  `tested_to_a`: up to here somebody measured. `rated_a`: null when no rated current is known. `sources` says where each
+  part comes from; `kind` is `datasheet`, `test`, `recording` or `estimate`, `destroyed` whether the LED died in the test
+  (missing: not said).
 - `aux.place` and `aux1.place`: `front` or `button`. null: the light has no such LED.
 - `cells` has only cells that fit this light. `full_v` is the voltage at rest at 100 %.
 - `fresh_ui`: the UI that this light starts in on a blank EEPROM (a new instance, `--fresh-eeprom`). `simple`
   for every light of the bench. null: not known.
-- `lumens`: what the absolute light rests on. `estimate` is true for every light: the recordings know the light in
+- `lumens`: what the absolute light rests on; with another LED it names that LED's sources and says that the light was
+  not measured with it. `estimate` is true for every light: the recordings know the light in
   percent only. So never show a value in lm as measured: label it, for example "EST" beside the unit, and show
   `basis` as its explanation (a short text with the plausible range where one is known, or null). Percent of a start value does not depend on it.
 - `measured` is null, or what the recordings say about the one real light they were taken from, with the document
@@ -258,7 +279,8 @@ What there is to choose from. It does not change while the instance runs, except
   measured light"; to compare with a recording, take the latter, or the firmware steps down at another moment.
 - `lights` has every light of the bench, the running one included. Choosing another one is `light`, below.
   `running` are all instances with it, `command` starts it in an instance of its own.
-- `recordings` has only real recordings of this light. Predictions are not offered.
+- `recordings` has only real recordings of this light. Predictions are not offered. With another LED than its own it is
+  empty: they show another light.
 
 ### recording
 
@@ -338,7 +360,8 @@ What happens, and what the page sees:
 1. The firmware is built if it was not yet: up to a minute, otherwise about a second. The old light goes on and can be
    used; `switching.phase` is `building`, for every page that is open.
    If this fails, the request answers the error, `switch_error` holds it, and nothing else has changed.
-2. The old light ends. The stream sends `stopped` with `restart`; the request answers `{"target": "...", "t": 83120000}`
+2. The old light ends. The stream sends `stopped` with `restart`; the request answers
+   `{"target": "...", "light": "Emisar D4v2 (FET+1)", "led": "osram-cslnm1", "led_name": "Osram W1 (CSLNM1.TG)", "tier": "derived", "t": 83120000}`
    (`t` is where the old run ended). The reply can get lost with the connection: rely on the stream.
 3. For about a second nothing answers. Then the page connects again and finds a new `session` with the new `target`
    (`phase` is `starting` until the firmware has booted): load `catalog` and `history` anew, clear the scope.
@@ -346,8 +369,14 @@ What happens, and what the page sees:
    EEPROM kept, cold), and `switch_error` says why. It has the speed, pause, cell with its charge, ambient temperature
    and sensor error that it had at the moment of the change.
 
+`{"led": "nichia-519a-5000k-r9080"}`, an `id` of `catalog.leds`, is the same light with another LED. It goes the same way,
+so the light starts anew and **cold** (ask first here too), with its EEPROM. Cell, charge and sensor error stay as well.
+No firmware is built. Changing back is the same request with the light's own LED. Target and LED can also be given
+together. Another light without `led` starts with its own LED.
+
 Errors: `no_light_model` (not in the catalog), `light_switching` (another switch is under way), `build_failed` (500),
-`invalid_argument`.
+`unknown_model` (no such LED; `detail` names the ones that fit), `led_incompatible` (it does not fit this light: wrong
+voltage, or a model fitted to another light), `invalid_argument`.
 
 ### step
 

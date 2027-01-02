@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The light in this browser as a source of the page, with the methods of ui/web/js/client.js, which this file takes the
 // place of (browser/page.sh). The worker runs the light; here are the firmware files and the dialog for them.
+import { fillLights } from "./names.js";
 import { CATALOGUE, Catalogue, examine, imageFor, MAX_FILE } from "./bench/image.mjs";
 
 const DEFAULT = "0125";
@@ -92,6 +93,7 @@ export class Client {
   }
 
   async op(name, { body, query } = {}) {
+    if (name === "light" && !body.target) return this.changeLED(body.led);
     if (name === "light") return this.official(this.data.lights.find((l) => l.target === body.target));
     if (name === "recording") {
       const res = await fetch("recordings/" + encodeURIComponent(query.id) + ".json").catch(() => null);
@@ -108,6 +110,32 @@ export class Client {
       return { image, about: tag };
     });
   }
+
+  // want is the LED of the address, for the first light only.
+  want(light) {
+    const led = this.running ? null : params.get("led");
+    return light.catalog.leds.some((l) => l.id === led) ? led : light.catalog.light.led.model;
+  }
+  // The address names light and LED, so that it can be passed on.
+  address() {
+    const { light, led } = this.running, url = new URL(location.href);
+    url.searchParams.set("light", light.model_number);
+    if (led === light.catalog.light.led.model) url.searchParams.delete("led"); else url.searchParams.set("led", led);
+    history.replaceState(null, "", url);
+  }
+
+  // The same light and firmware with another LED.
+  async changeLED(led) {
+    if (this.busy) throw new ApiError("switch_running", "Another firmware is being loaded.");
+    this.busy = true;
+    try {
+      await this.ask("led", { led });
+      this.running.led = led;
+      this.address();
+    } finally {
+      this.busy = false;
+    }
+  }
   own(light, file, name) { return this.start(light, async () => ({ image: imageFor(file, light), about: name })); }
 
   // start changes light and firmware. Until all is there and has run on trial, the present light goes on.
@@ -117,12 +145,12 @@ export class Client {
     try {
       if (this.running) await this.ask("switching", { switching: { target: light.target, phase: "building" }, error: null });
       const { image, about } = await get();
-      await this.ask("start", { target: light.target, image, about });
-      this.running = { light, about };
+      // Another firmware for the same light: it keeps its LED.
+      const led = this.running?.light === light ? this.running.led : this.want(light);
+      await this.ask("start", { target: light.target, image, about, led });
+      this.running = { light, about, led };
       this.dialog.ready(light);
-      const url = new URL(location.href);
-      url.searchParams.set("light", light.model_number);
-      history.replaceState(null, "", url);
+      this.address();
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError(e.code ?? "", e.message);
       if (this.running && !this.dead) await this.ask("switching", { switching: null, error: { target: light.target, code: err.code, message: err.message } });
@@ -189,7 +217,7 @@ class FirmwareDialog {
 
   ready(light) {
     if (!this.pick.options.length) {
-      for (const { target, name } of this.c.data.lights[0].catalog.lights) this.pick.append(new Option(name, target));
+      fillLights(this.pick, this.c.data.lights[0].catalog.lights);
     }
     this.pick.value = light.target;
     this.key.disabled = false;
