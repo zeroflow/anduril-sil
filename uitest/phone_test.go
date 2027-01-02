@@ -120,8 +120,18 @@ func TestPhoneLayout(t *testing.T) {
 	p.clean()
 }
 
-// layouts goes through all sizes and softkeys: nothing is cut, covered or too small, and the page does not scroll.
+// layouts checks the layout with the fonts of this machine and with one that is not narrow: most phones have none of
+// the narrow ones that the page asks for.
 func (p *page) layouts() {
+	p.t.Helper()
+	p.layout("")
+	p.t.Log("this machine has no narrow font: ", p.eval(`asil.section.brief`))
+	p.eval(`document.documentElement.style.setProperty("--narrow", "Roboto, 'Liberation Sans', Arial, sans-serif")`)
+	p.layout("wide font, ")
+}
+
+// layout goes through all sizes and softkeys: nothing is cut, covered or too small, and the page does not scroll.
+func (p *page) layout(font string) {
 	p.t.Helper()
 	for _, size := range phones {
 		p.phone(size[0], size[1])
@@ -137,6 +147,8 @@ func (p *page) layouts() {
 			p.wait(fmt.Sprintf(`document.body.dataset.view === %q`, view))
 			p.eval(`new Promise((r) => setTimeout(r, 120))`)
 			problems := p.eval(`(() => {
+				// the longest words of the lamps, whatever they do just now; no frame comes between this and the checks
+				asil.section.show({ state: { ...asil.state, aux: { r: "high", g: "off", b: "high", pwm: null }, aux1: asil.state.aux1 && "high" }, catalog: asil.catalog, stale: false });
 				const out = [], W = innerWidth, H = innerHeight, name = (e) => e.id || e.className || e.textContent || e.tagName;
 				if (document.documentElement.scrollWidth > W || scrollX || scrollY) out.push("the page scrolls");
 				const seen = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
@@ -161,9 +173,10 @@ func (p *page) layouts() {
 					if (r.height < 43.5 || r.width < 43.5) out.push(name(e) + " is " + r.width.toFixed() + "x" + r.height.toFixed());
 					if (e.tagName !== "BUTTON" && parseFloat(getComputedStyle(e).fontSize) < 16) out.push(name(e) + " would zoom");
 				}
+				const edge = document.querySelector("#section").getBoundingClientRect();
 				for (const e of document.querySelectorAll("#section text")) {
 					const r = e.getBoundingClientRect();
-					if (seen(e) && e.textContent && !inside(r)) out.push("drawing: " + e.textContent + " is cut");
+					if (seen(e) && e.textContent && (!inside(r) || r.left < edge.left || r.right > edge.right)) out.push("drawing: " + e.textContent + " is cut");
 				}
 				const rects = [...document.querySelectorAll("#section text")].filter((e) => seen(e) && e.textContent).map((e) => [e.textContent, e.getBoundingClientRect()]);
 				for (let i = 0; i < rects.length; i++) for (let j = 0; j < i; j++) {
@@ -182,10 +195,28 @@ func (p *page) layouts() {
 				const d = document.querySelector("#light-panel").getBoundingClientRect();
 				const scopeOnly = document.body.dataset.view === "scope" && H > W;
 				if (!scopeOnly && (d.height < 150 || !inside(d))) out.push("the drawing is " + d.height + " high");
+				// What the scope writes on its canvas: nothing is cut, and the texts above and below keep clear of each other.
+				const cv = document.querySelector("#screen canvas");
+				if (seen(cv)) {
+					const proto = CanvasRenderingContext2D.prototype, fill = proto.fillText, texts = [];
+					proto.fillText = function (txt, x, y) {
+						const w = this.measureText(txt).width, l = x - (this.textAlign === "right" ? w : this.textAlign === "center" ? w / 2 : 0);
+						texts.push({ txt, l, r: l + w, y });
+						fill.call(this, txt, x, y);
+					};
+					try { asil.scope.draw(); } finally { proto.fillText = fill; }
+					const box = cv.getBoundingClientRect(), g = asil.scope.g, b = document.querySelector("#hundred").getBoundingClientRect();
+					const above = texts.filter((t) => t.y < g.y0).concat({ txt: "the 100 % key", l: b.left - box.left, r: b.right - box.left });
+					for (const t of texts.concat(above)) if (t.l < 0 || t.r > box.width) out.push("scope: " + t.txt + " is cut");
+					for (const row of [above, texts.filter((t) => t.y > g.y0 + g.h + 34)]) {
+						row.sort((a, b) => a.l - b.l).forEach((t, i) => i && t.l < row[i - 1].r + 4 && out.push("scope: " + row[i - 1].txt + " runs into " + t.txt));
+					}
+					if (texts.length < 5) out.push("scope: only " + texts.length + " texts");
+				}
 				return out;
 			})()`).([]any)
 			for _, s := range problems {
-				p.t.Errorf("%dx%d, %s: %v", size[0], size[1], view, s)
+				p.t.Errorf("%s%dx%d, %s: %v", font, size[0], size[1], view, s)
 			}
 		}
 	}
