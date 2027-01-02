@@ -53,7 +53,7 @@
   <button type="button" data-view="light" aria-pressed="true">LIGHT</button>
   <button type="button" data-view="scope" aria-pressed="false">SCOPE</button>
   <button type="button" data-view="keys" aria-pressed="false">CLICKS</button>
-  <button type="button" data-view="cell" aria-pressed="false">CELL</button>
+  <button type="button" data-view="cell" aria-pressed="false">CELL, LED</button>
   <button type="button" data-view="sim" aria-pressed="false">SIM</button>
 </nav>
 <footer id="strip">
@@ -75,6 +75,7 @@
       <span class="field"><input id="cell-soc" type="text" inputmode="decimal" autocomplete="off" aria-label="Charge of the new cell in percent" value="100" disabled><span class="unit">%</span></span>
       <button id="swap" type="button" disabled>SWAP CELL</button>
     </div>
+    <div class="fields led-row"><label class="label" for="led">LED</label><select id="led" disabled></select><button id="led-about" type="button" aria-label="About this LED: its sources and limits" disabled>INFO</button></div>
     <div class="fields"><span class="label">Tailcap</span>
       <span class="keys"><button id="tail-closed" type="button" disabled>CLOSED</button><button id="tail-open" type="button" disabled>OPEN</button></span></div>
   </section>
@@ -94,6 +95,13 @@
   <h2 id="estimate-title">The light in lm is an estimate</h2>
   <p id="estimate-text"></p>
   <div class="answers"><button id="estimate-ok" type="button" autofocus>OK</button></div>
+</dialog>
+<dialog id="led-box" aria-labelledby="led-title">
+  <h2 id="led-title"></h2>
+  <p id="led-now"></p>
+  <ul id="led-sources"></ul>
+  <p id="led-note"></p>
+  <div class="answers"><button id="led-ok" type="button" autofocus>OK</button></div>
 </dialog>
 <dialog id="switch" aria-labelledby="switch-title">
   <h2 id="switch-title"></h2>

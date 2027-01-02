@@ -184,12 +184,21 @@ func (m *LED) Range(a float64) string {
 	return RangeBeyond
 }
 
+// Strings is the number of equal strings of LEDs on a boost driver, which share its current; 0 for a driver whose
+// channels feed LEDs in parallel.
+func (l *Light) Strings() int {
+	if l.Driver == DriverLinearPWM {
+		return 0
+	}
+	return l.LED.strings()
+}
+
 // PerLED is the largest mean current in A through one LED of the light, from the total and what each channel
 // regulates to (ChannelCurrents). Where a channel feeds all LEDs, it is shared by all of them.
 func (l *Light) PerLED(total float64, channels map[string]float64) float64 {
 	n := l.LEDCount()
-	if l.Driver != DriverLinearPWM {
-		return total / float64(l.LED.strings())
+	if s := l.Strings(); s > 0 {
+		return total / float64(s)
 	}
 	sum, all, own := 0.0, 0.0, 0.0
 	for _, c := range l.Channels {

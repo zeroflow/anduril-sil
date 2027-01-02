@@ -115,11 +115,11 @@ export class Section {
     const l = catalog.light || {};
     const has = (place) => [l.aux, l.aux1].some((a) => a && a.place === place);
     const light = {
-      id: l.id || "", formFactors: cells.map((c) => c.form_factor), leds: l.led ? l.led.count : 1, ledName: l.led ? l.led.model : "",
+      id: l.id || "", formFactors: cells.map((c) => c.form_factor), leds: l.led ? l.led.count : 1, ledName: ledType(catalog, l.led),
       estimate: !(l.lumens && l.lumens.estimate === false),
       front: has("front"), aux: l.aux, aux1: l.aux1,
     };
-    const key = [w, h, light.id, ff].join("|");
+    const key = [w, h, light.id, ff, light.ledName].join("|");
     if (key !== this.key) {
       this.key = key;
       this.build(w, h, { light }, ff);
@@ -611,7 +611,9 @@ export class Section {
 
     const lm = light.lumens;
     setText(p.led, fixed(lm, !known(lm) || lm === 0 || lm >= 100 ? 0 : lm >= 10 ? 1 : 2) + " lm");
-    setText(p.ledSub, "LED " + ampere(light.i_led_a));
+    const mark = ledMark(light, this.brief);
+    setText(p.ledSub, mark || "LED " + ampere(light.i_led_a));
+    p.ledSub.classList.toggle("over", mark !== "");
     setText(p.tHead, fixed(heat.head_c, 1) + " \u00b0C");
     setText(p.tHeadSub, "room " + fixed(heat.ambient_c, 1) + " \u00b0C");
     setText(p.tDriver, fixed(heat.driver_c, 1) + " \u00b0C");
@@ -633,6 +635,25 @@ export class Section {
     setText(p.tailSub, open ? "no power" : "");
     setText(p.frontText, front.length === 1 ? named("aux ", front[0]) : front.length || !this.brief ? lampText("aux ", front) : "no aux");
   }
+}
+
+// ledType is the short name of the LED: its type, or the model where the bench does not say it.
+export function ledType(catalog, led) {
+  const m = led && (catalog.leds || []).find((l) => l.id === led.model);
+  return m ? m.type : led ? led.model : "";
+}
+
+// ledMark says that one LED carries more than it is rated for, or more than anybody tested; "" when it does not.
+function ledMark(light, brief) {
+  const m = (light.leds || []).find((l) => l.over_rated || l.range === "beyond");
+  if (!m) {
+    return "";
+  }
+  const a = fixed(m.per_led_a, 2);
+  if (m.over_rated) {
+    return brief ? a + " > " + m.rated_a + " A" : a + " A each, rated " + m.rated_a;
+  }
+  return a + (brief ? " A untested" : " A each, untested");
 }
 
 function ampere(v) {

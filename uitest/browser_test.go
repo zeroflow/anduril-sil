@@ -235,6 +235,40 @@ func TestBrowserChangeLight(t *testing.T) {
 	p.clean()
 }
 
+// Another LED in the light of this page: the same light and settings, cold; it gives what asil gives for that LED.
+func TestBrowserChangeLED(t *testing.T) {
+	b := startBrowserPage(t)
+	p := openPage(t, b.url+"&light=0113")
+	p.wait(browserLive)
+	p.phone(390, 844)
+	p.sequence("10H") // advanced UI, kept in the EEPROM
+	p.wait(`asil.state.light.lumens === 0`)
+	p.eval(`asil.source.op("cell", { body: { soc: 0.9 } })`)
+	p.eval(`(() => { const l = document.querySelector("#led"); l.value = "nichia-519a-5000k-r9080"; l.dispatchEvent(new Event("change")); })()`)
+	p.click("#switch-yes")
+	p.wait(`asil.state.light.leds[0].model === "nichia-519a-5000k-r9080" && asil.catalog?.light.led.model === "nichia-519a-5000k-r9080" && ` + browserLive)
+	if p.eval(`asil.state.target === "hank/emisar-d4v2" && asil.state.cell.soc > 0.89 && asil.state.cell.soc < 0.91 && asil.catalog.recordings.length === 0 && asil.catalog.light.lumens.basis.includes("not measured with this LED") && location.search.includes("led=nichia-519a-5000k-r9080")`) != true {
+		t.Error("light, charge, recordings, basis or address are wrong")
+	}
+	p.wait(`asil.state.t > 2e6`)
+	p.sequence("2C")
+	p.sequence("2C") // turbo, in the advanced UI only
+	p.wait(`asil.state.light.i_led_a > 15 && asil.state.light.leds[0].over_rated && document.querySelector("#section .sub.over") !== null`)
+	p.sequence("1C")
+
+	// The address brings the LED back, another firmware keeps it, and its own LED goes back into the address as nothing.
+	p.call("Page.reload", map[string]any{}, nil)
+	p.wait(browserLive + ` && asil.state.light.leds[0].model === "nichia-519a-5000k-r9080"`)
+	p.eval(`document.querySelector("#fw-key").click()`) // on a phone it is behind SIM
+	p.give("mine.hex", b.images["0113"])
+	p.wait(`document.querySelector("#fw-run").checkVisibility()`)
+	p.click("#fw-run")
+	p.wait(`asil.state.backend === "mine.hex" && asil.state.light.leds[0].model === "nichia-519a-5000k-r9080" && !document.querySelector("#fw").open && ` + browserLive)
+	p.eval(`asil.source.op("light", { body: { led: asil.catalog.leds[0].id } })`)
+	p.wait(`asil.catalog?.recordings.length > 0 && !location.search.includes("led=")`)
+	p.clean()
+}
+
 func TestBrowserOwnFile(t *testing.T) {
 	b := startBrowserPage(t)
 	p := openPage(t, b.url)

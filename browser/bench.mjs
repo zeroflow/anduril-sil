@@ -35,10 +35,12 @@ export class Bench {
     return p;
   }
 
-  // Before boot(): the light's plant with a cell. Without it the inputs come from input() alone.
-  plant({ cell = this.#light.cell, soc = this.#data.soc, ambient = this.#data.ambient, sensorOffset = 0 } = {}) {
+  // Before boot(): the light's plant with an LED and a cell. Without it the inputs come from input() alone.
+  plant({ led = this.#light.catalog.light.led.model, cell = this.#light.cell, soc = this.#data.soc, ambient = this.#data.ambient, sensorOffset = 0 } = {}) {
     if (!this.#light.cells.includes(cell)) throw new Error(`no cell ${cell} for ${this.#light.target}`);
-    const model = this.#light.model, numbers = this.#data.cells[cell];
+    const model = led === this.#light.catalog.light.led.model ? this.#light.model : this.#light.other_leds[led]?.model;
+    if (!model) throw new Error(`no LED ${led} for ${this.#light.target}`);
+    const numbers = this.#data.cells[cell];
     if (!this.#m._core_plant(this.#numbers(model), model.length, this.#numbers(numbers), numbers.length,
       this.#text(this.#light.registers.join("\n")), soc, ambient, sensorOffset)) throw new Error("the core refuses the model");
     this.#plant = true;
@@ -89,6 +91,8 @@ export class Bench {
   }
   // The state of the plant for resume() of the next bench. This one is over then.
   save() { return this.#copy(this.#m._core_save(), this.#m._core_state_size()); }
+  // The exact charge of the cell. Like save(), which has it after the time (plant_view in plant.h), it ends this bench.
+  charge() { const s = this.save(); return new DataView(s.buffer, s.byteOffset).getFloat64(8, true); }
   get eeprom() { return this.#copy(this.#m._core_eeprom(), this.#m._core_eeprom_size()); }
   // What each channel of the driver regulates to, A. In the order of the light's channels, at most 8.
   get commanded() { const p = this.#m._core_commanded() / 8; return this.#m.HEAPF64.slice(p, p + 8); }

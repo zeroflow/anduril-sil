@@ -31,6 +31,10 @@ type light struct {
 	Model     []float64 `json:"model"`
 	Cells     []string  `json:"cells"` // those that fit
 	Cell      string    `json:"cell"`  // that it starts with
+	// Strings is the number of equal LED strings of a boost driver; 0: each channel feeds its LEDs in parallel.
+	Strings int `json:"strings"`
+	// Model is the light with its own LED, OtherLEDs with each other one that it can be given, by LED id.
+	OtherLEDs map[string]otherLED `json:"other_leds"`
 
 	plant.Anduril
 	Dither *plant.Dither `json:"dither"` // null for a light whose plant reads registers only
@@ -40,6 +44,12 @@ type light struct {
 	Aux     *plant.Aux      `json:"aux"`
 	AuxPWM  *plant.AuxPWM   `json:"aux_pwm"`
 	Aux1    *plant.Aux1     `json:"aux1"`
+}
+
+// otherLED is what changes in a light with another LED.
+type otherLED struct {
+	Model []float64 `json:"model"`
+	Basis string    `json:"basis"` // what its lumens rest on
 }
 
 type data struct {
@@ -60,6 +70,10 @@ func collect(root string) (*data, error) {
 		return nil, err
 	}
 	cells, err := lib.Batteries()
+	if err != nil {
+		return nil, err
+	}
+	leds, err := lib.LEDs()
 	if err != nil {
 		return nil, err
 	}
@@ -89,9 +103,19 @@ func collect(root string) (*data, error) {
 		if err != nil {
 			return nil, err
 		}
-		out := light{Target: l.Target, Registers: l.Outputs(), Model: l.Numbers(&led), Cell: l.Battery.Default,
+		out := light{Target: l.Target, Registers: l.Outputs(), Model: l.Numbers(&led), Cell: l.Battery.Default, Strings: l.Strings(), OtherLEDs: map[string]otherLED{},
 			Anduril: *l.Anduril, Dither: l.Dither, Aux: l.Aux, AuxPWM: l.AuxPWM, Aux1: l.Aux1,
-			Catalog: control.Catalog{Light: supervisor.Describe(l, &led), Cells: supervisor.CellsFor(l, cells), Lights: others, Recordings: recs}}
+			Catalog: control.Catalog{Light: supervisor.Describe(l, &led), LEDs: supervisor.LEDsFor(l, leds, ""), Cells: supervisor.CellsFor(l, cells), Lights: others, Recordings: recs}}
+		for _, m := range out.Catalog.LEDs {
+			if m.Default {
+				continue
+			}
+			cfg, _, err := lib.Resolve(l.Target, plant.Choice{LED: m.ID, SOC: plant.DefaultSOC, Ambient: plant.DefaultAmbient})
+			if err != nil {
+				return nil, err
+			}
+			out.OtherLEDs[m.ID] = otherLED{Model: cfg.Light.Numbers(&cfg.LED), Basis: cfg.Light.LumensBasis}
+		}
 		for _, ch := range out.Registers {
 			if strings.HasPrefix(ch, "pwm.") && l.Dither == nil {
 				return nil, fmt.Errorf("%s reads %s and has no [dither]", l.ID, ch)

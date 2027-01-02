@@ -334,6 +334,54 @@ func TestChangeLight(t *testing.T) {
 	other.clean("WebSocket", "503")
 }
 
+// The LED is chosen like a light: asked first, then the light starts anew. What is known of the LED, a current above its
+// limits and the missing recordings are shown.
+func TestChangeLED(t *testing.T) {
+	b, p := open(t)
+	p.eval(`document.querySelector("#ref-pick").value = "r1"; document.querySelector("#ref-pick").dispatchEvent(new Event("change"))`)
+	p.wait(`asil.scope.refOn`)
+	if got := p.eval(`[...document.querySelector("#led").options].map((o) => o.textContent).join("|") + "|" + document.querySelector("#led").value`); got != "SFT-40, own|519A|own-led" {
+		t.Errorf("LEDs: %v", got)
+	}
+	p.click("#led-about")
+	p.wait(`document.querySelector("#led-box").open && document.querySelector("#led-now").textContent === "1 LED, 2.90 A each: within its datasheet. Rated 3 A." && document.querySelector("#led-note").textContent === "This is the light's own LED."`)
+	if got := p.eval(`[...document.querySelectorAll("#led-sources li")].map((l) => l.textContent + (l.querySelector("a")?.href ?? "")).join("|")`); got != "0.0 to 4.0 A, datasheet: Sheet 1, Rev 2https://example.com/sheet.pdf|4.0 to 6.0 A, test: somebody's test" {
+		t.Errorf("sources: %v", got)
+	}
+	p.click("#led-ok")
+
+	pick := `(() => { const s = document.querySelector("#led"); s.value = "other-led"; s.dispatchEvent(new Event("change")); })()`
+	p.eval(pick)
+	p.wait(`document.querySelector("#switch").open && document.querySelector("#switch-title").textContent === "Change the LED to 519A?" && document.querySelector("#switch-text").textContent.includes("never measured with this LED")`)
+	p.click("#switch-no")
+	p.wait(`document.querySelector("#led").value === "own-led"`)
+	p.eval(pick)
+	p.click("#switch-yes")
+	p.wait(`document.querySelector("#notice-text").textContent === "Changing the LED." && document.querySelector("#led").disabled && document.querySelector("#led").value === "other-led"`)
+	if got, want := b.posted(), []string{`light {"led":"other-led"}`}; !reflect.DeepEqual(got, want) {
+		t.Errorf("posts = %v, want %v", got, want)
+	}
+	b.goOn("hank/emisar-d1v2/nofet")
+	b.set(func() { b.session, b.now, b.led, b.perLED, b.switchTo = "s2", 2_500_000, "other-led", 4.4, nil })
+	b.drop(false)
+	p.wait(live + ` && asil.state.session === "s2" && asil.catalog.light.led.model === "other-led" && document.querySelector("#led").value === "other-led" && document.querySelector("#notice").hidden`)
+	p.wait(`asil.scope.ref === null && document.querySelector("#ref-pick").textContent === "NONE: OTHER LED"`)
+	p.wait(`document.querySelector("#section .sub.over").textContent === "4.40 A each, rated 3" && document.querySelector("#led-about").classList.contains("over") && document.querySelector("#section").textContent.includes("1 \u00d7 519A")`)
+	p.click("#section .sub.over")
+	p.wait(`document.querySelector("#led-box").open && document.querySelector("#led-now").textContent.includes("within what somebody tested") && document.querySelector("#led-now").textContent.includes("too much") && document.querySelector("#led-note").textContent.includes("never measured")`)
+	b.set(func() { b.perLED = 7 }) // the dialog follows
+	p.wait(`document.querySelector("#led-now").textContent.includes("more than anybody tested")`)
+	p.click("#led-ok")
+
+	b.set(func() { b.perLED = 1 })
+	p.wait(`document.querySelector("#section .sub.over") === null && !document.querySelector("#led-about").classList.contains("over")`)
+	b.set(func() {
+		b.switchEr = map[string]any{"target": b.target, "led": "own-led", "code": "firmware_start_failed", "message": "it did not start"}
+	})
+	p.wait(`document.querySelector("#notice-text").textContent === "Changing the LED failed: it did not start"`)
+	p.clean("WebSocket", "503")
+}
+
 func TestChangeLightFails(t *testing.T) {
 	b, p := open(t)
 	p.eval(pickD4)

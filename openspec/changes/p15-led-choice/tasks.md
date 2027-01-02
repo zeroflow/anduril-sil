@@ -32,13 +32,13 @@ Approved 2027-01-02: all three steps, as local commits. **[user OK]** marks what
 
 ## 3. Both pages (medium; result: LED selector on the bench page and in the browser)
 
-- [ ] 3.1 `cmd/browserdata`: lists per light and LED. Verify: same LEDs as the catalogue; size noted.
-- [ ] 3.2 Browser session and scenarios take an LED. Verify: `browser/compare.mjs` with another LED for each light,
+- [x] 3.1 `cmd/browserdata`: lists per light and LED. Verify: same LEDs as the catalogue; size noted.
+- [x] 3.2 Browser session and scenarios take an LED. Verify: `browser/compare.mjs` with another LED for each light,
       `browser/operations.mjs` with a change of the LED.
-- [ ] 3.3 Selector, sources, marks and hidden recordings on both pages, and in the demo. Verify: page tests at phone and desktop
+- [x] 3.3 Selector, sources, marks and hidden recordings on both pages, and in the demo. Verify: page tests at phone and desktop
       width; an LED change in both pages.
-- [ ] 3.4 CI runs the comparison of 3.2. Verify: run time before and after is noted, at most one minute more.
-- [ ] 3.5 `README.md` and the page's help. Verify: every command in them was run.
+- [x] 3.4 CI runs the comparison of 3.2. Verify: run time before and after is noted, at most one minute more.
+- [x] 3.5 `README.md` and the page's help. Verify: every command in them was run.
 - [ ] 3.6 **[user OK]** Look at the pages, then merge step 3.
 
 ## Workflow follow-up

@@ -294,11 +294,11 @@ build/asil run e2e/testdata/d3aa-click.json --trace build/click.ndjson
 | `press SEQ` | Press the button in click notation (below). |
 | `step DURATION` | Manual mode, or while paused: advance sim time by a Go duration (`100ms`, `8s`). |
 | `tailcap open\|closed` | Cut the power or give it back: the firmware ends on the spot (`power_cut`) and boots anew with its EEPROM. Sim time and the heat of the light go on. Also brings a halted instance back. |
-| `light TARGET` | Go on with another light in the same instance (see Web UI). |
+| `light [TARGET]` | Go on with another light in the same instance (see Web UI), or with `--led ID` and no target in the same light with another LED. |
 | `cell [ID]` | Swap the cell for a type that fits (default: the same again) with `--soc` (default 1): power cut, new cell, boot, all at one sim time. With an open tailcap the light stays off. Needs the plant. |
 | `pause`, `resume`, `speed N` | Real-time mode: stop time, let it go on, change `--speed` while the instance runs. A `press` while paused fails with `paused`. |
 | `live`, `history` | What the page sees (`up --web` only): the whole light as one object with decoded aux LEDs and the last clicks; and the recent past, `--window 60s` (up to 1h), `--points 2000`. |
-| `catalog`, `recording ID` | The lights, the cells that fit and the recordings of the running light; one recording with its time counted from the start of the run. |
+| `catalog`, `recording ID` | The lights, the LEDs and cells that fit and the recordings of the running light; one recording with its time counted from the start of the run. |
 | `watch [NAME]` | A `snapshot` line, then one line per event (`in`, `out`, `boot`, `end`, `phase`), then a `stopped` line. `--kind in,out`, `--ch PATTERN` (shell pattern), `--count N`. |
 | `check` | Run a target's suite (below): `--target` (default `hank/emisar-d3aa`), `--backend host\|avr\|simavr\|yasimavr`, `--out DIR` (required), `--update-golden`, `--only NAME` (one scenario with its replays, or one replay). Exits 0 when every check passes or is a known issue, else 1 with `checks_failed`; a target without a suite fails with `no_suite`. |
 | `compare` | Run a target's scenarios on two backends and compare the traces ("Comparing the two backends"): `--target` and `--out DIR` (both required), `--only NAME`, `--backends A,B` (default: the host build and the AVR image, else the two emulators). Exits 1 with `backends_differ` when a scenario is beyond the tolerance, and with `backend_unavailable` for a backend the target does not have. |
@@ -378,6 +378,10 @@ light runs until the other firmware is built, and comes back as it was set, but 
 `asil light --led nichia-519a-5000k-r9080` changes only the LED: the light starts anew and cold, with its settings, cell
 and charge. `asil catalog` names the LEDs that fit (`leds`).
 
+**The LED** is chosen beside the cell (on a phone below CELL, LED). INFO says what its values come from, and where it is now. The
+value under the lumens turns red when one LED gets more than it is rated for, or more than anybody tested. Nobody
+measured the lights with another LED than their own, so there are no recordings to compare with then.
+
 **Lumens are estimates**, for every light: the recordings know the light in percent only. The
 page marks them `EST` and says what they rest on (`lumens_basis` in `plant/lights/`).
 
@@ -410,12 +414,14 @@ WebAssembly module per chip. The page below runs on it.
   symbols the core counts it from the PWM registers (`[dither]` in the light's model), exact once a level stands.
 - **Use.** `bench.mjs` boots one light and runs it, in Node or in a page; `scenario.mjs` plays a scenario file.
 - **The comparison** (`compare.mjs`) plays each scenario in the core and in `asil run` and compares the traces
-  as text. There is no tolerance. A difference names light, scenario and line; both traces are in
+  as text. There is no tolerance. Then each light plays a short turbo with another LED than its own; with `--leds` it
+  plays one with every LED that fits. A difference names light, scenario and line; both traces are in
   `build/browser/traces`.
 
 ```bash
 make browser-check
 node browser/compare.mjs hank/emisar-d4v2       # one light, after make asil browser
+node browser/compare.mjs --leds hank/emisar-d4v2   # with every LED that fits
 ```
 
 ## The page without a bench
@@ -437,7 +443,7 @@ python3 -m http.server -d build/browser/page 8000
 - **Parts.** `session.mjs` does what the supervisor does: pace, presses, tailcap, cell, clicks, samples.
   `operations.mjs` plays one script in it and in `asil` and compares everything. `worker.mjs` runs it beside the page,
   `image.mjs` reads files and catalogue, and `page/client.js` takes the place of `ui/web/js/client.js`.
-- **Address.** `?light=0151` opens a light by its model number. `?catalogue=PATH` takes another catalogue, on the same
+- **Address.** `?light=0151` opens a light by its model number, `&led=osram-cslnm1` with that LED. `?catalogue=PATH` takes another catalogue, on the same
   server.
 - **Tested** in Chrome, also with the sizes and touch events of phones. The page was tried on a real Android phone: buttons, hold and layout work. Not tested: Safari and Firefox.
 
@@ -809,7 +815,7 @@ built yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
   The five suites in simavr do not run in CI; `compare` covers the same scenarios.
 - `browser-build`, `browser-check`, `browser`: `make browser-check` in parts. The first builds core and page once; the
   second compares half of the lights in each of two entries (`browser/compare.mjs --part`), and runs the session and the page's tests in two
-  more; the last fails unless all of them succeeded and every scenario was compared exactly once. No other job waits
+  more; the last fails unless all of them succeeded and every scenario, and one turbo with another LED per light, was compared exactly once. No other job waits
   for these: when Emscripten cannot be fetched, the firmware jobs still give their results. The traces of a difference are
   the artifacts `browser-traces-*`.
 - `compare`: `asil compare` for `fireflies/lume-x1/attiny1616`,

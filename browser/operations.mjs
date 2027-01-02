@@ -24,7 +24,10 @@ export const SCRIPT = [
   press("1C"), ["step", 1500], press("1C"), ["step", 500], press("4C"), ["step", 1500], press("4C"), ["step", 1000], press("1C"), ["step", 2000],
   press("13H", 6000), ["step", 4000], press("1C"), ["step", 1000], // factory reset, which restarts the firmware
   ["set", "button", 1], ["set", "button", 0], ["step", 700],
+  // another LED: the light starts anew with what it had, and the events are those from then on
+  ["set", "sensor_offset", -2], ["cell", 0.6], ["step", 1000.3], ["led"], ["step", 2000], press("1C"), ["step", 1500.7], press("2C"), ["step", 2000], ["tailcap", "open"], ["step", 300], ["tailcap", "closed"], ["step", 1000],
 ];
+const otherLED = (target) => Object.keys(data.lights.find((l) => l.target === target).other_leds).at(-1);
 
 // values as the bus carries them, without what belongs to the instance
 const plain = (e) => JSON.stringify(e.k === "boot" ? [e.t, e.k, e.boots] : e.k === "end" ? [e.t, e.k, e.reason] : [e.t, e.k, e.ch, e.s ?? Math.fround(e.v)]);
@@ -39,21 +42,43 @@ async function inAsil(target, launcher) {
   const asil = (...args) => JSON.parse(execFileSync(path.join(root, "build", "asil"), args, { cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }));
   asil("up", "ops", "--target", target, "--fw", launcher, "--manual", "--web", "--fresh-eeprom");
   try {
-    const file = path.join(dir, "watch.ndjson"), fd = openSync(file, "w");
-    const watch = spawn(path.join(root, "build", "asil"), ["watch", "ops"], { cwd: root, env, stdio: ["ignore", fd, "inherit"] });
-    closeSync(fd);
-    while (!readFileSync(file, "utf8").includes("\n")) await new Promise((r) => setTimeout(r, 20));
+    const files = [], states = [];
+    let watch;
+    const listen = async () => {
+      const file = path.join(dir, `watch${files.length}.ndjson`), fd = openSync(file, "w");
+      files.push(file);
+      watch = spawn(path.join(root, "build", "asil"), ["watch", "ops"], { cwd: root, env, stdio: ["ignore", fd, "inherit"] });
+      closeSync(fd);
+      while (!readFileSync(file, "utf8").includes("\n")) await new Promise((r) => setTimeout(r, 20));
+    };
+    const ended = () => new Promise((r) => (watch.exitCode === null ? watch.once("exit", r) : r()));
+    // what happened until asil ended the firmware
+    const heard = (file) => {
+      const all = readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((e) => ["in", "out", "boot", "end"].includes(e.k));
+      const end = all.findLastIndex((e) => e.k === "end" && e.reason === "bye");
+      return all.slice(0, end < 0 ? undefined : end);
+    };
+    await listen();
     for (const [op, a, b] of SCRIPT) {
-      if (op === "step") asil("step", a + "ms");
+      if (op === "led") {
+        states.push(asil("live"));
+        asil("light", "--led", otherLED(target));
+        await ended();
+        for (;;) { // for a moment nobody answers
+          try { if (asil("live").phase === "ready") break; } catch { /* not yet */ }
+          await new Promise((r) => setTimeout(r, 50));
+        }
+        await listen();
+      } else if (op === "step") asil("step", a + "ms");
       else if (op === "set") asil("set", `${a}=${b}`);
       else if (op === "cell") asil("cell", "--soc", String(a));
       else if (op === "press") asil("press", a.seq, "--press", a.press_ms + "ms", "--gap", a.gap_ms + "ms", "--hold", a.hold_ms + "ms");
       else asil(op, a);
     }
-    const state = asil("live");
+    states.push(asil("live"));
     asil("down", "ops");
-    await new Promise((r) => (watch.exitCode === null ? watch.once("exit", r) : r()));
-    return { events: readFileSync(file, "utf8").trim().split("\n").map((l) => JSON.parse(l)).filter((e) => ["in", "out", "boot", "end"].includes(e.k)), state };
+    await ended();
+    return { events: files.flatMap(heard), states };
   } finally {
     try { asil("down", "ops"); } catch { /* it is down */ }
   }
@@ -64,12 +89,19 @@ async function inBrowser(target, fw) {
   const session = new Session({ data, event: (e) => events.push(e), wall: () => 0,
     load: async (chip) => ({ create: (await import(path.join(site, chip + ".mjs"))).default }) });
   await session.start(target, readFileSync(path.join(fw, "avr.bin")), { symbols: readFileSync(path.join(fw, "avr.nm"), "utf8") });
-  const began = events.length;
+  const all = [], states = [];
+  const look = () => states.push({ ...session.state(), marks: session.marks.filter((m) => m.k !== "pause" && m.k !== "resume") });
+  events.length = 0; // asil's list begins after the boot
   for (const [op, a, b] of SCRIPT) {
     if (op === "step") await session.advance(session.now + Math.round(a * 1000));
     else if (op === "set" && a === "button") { session.pause(true); session.button(b === 1); session.pause(false); }
     else if (op === "set") session.set({ values: [[a, b]] });
-    else if (op === "cell") await session.swap({ soc: a });
+    else if (op === "led") {
+      all.push(...events);
+      look();
+      await session.changeLED(otherLED(target));
+      events.length = 0;
+    } else if (op === "cell") await session.swap({ soc: a });
     else if (op === "tailcap") await session.tailcap({ closed: a === "closed" });
     else {
       let over = false;
@@ -77,22 +109,21 @@ async function inBrowser(target, fw) {
       while (!over) { await session.advance(session.queue.at(-1).t); await null; }
     }
   }
-  const state = session.state();
-  state.marks = session.marks.filter((m) => m.k !== "pause" && m.k !== "resume");
-  return { events: events.slice(began), state };
+  look();
+  return { events: [...all, ...events], states };
 }
 
 let bad = 0;
 for (const target of process.argv.length > 2 ? process.argv.slice(2) : LIGHTS) {
   const launcher = execFileSync(path.join(root, "bin", "build-fw.sh"), [target, "--backend", "yasimavr"], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] }).trim().split("\n").pop();
   const a = await inAsil(target, launcher), b = await inBrowser(target, path.dirname(launcher));
-  const end = a.events.findLastIndex((e) => e.k === "end" && e.reason === "bye"); // asil down
-  const want = a.events.slice(0, end < 0 ? undefined : end).map(plain), got = b.events.map(plain);
+  const want = a.events.map(plain), got = b.events.map(plain);
   const i = want.findIndex((l, n) => l !== got[n]);
   const marks = (s) => s.marks.map((m) => m.text).join(", ");
   if (i >= 0 || want.length !== got.length) { bad++; console.log(`DIFFERS  ${target}: event ${i} of ${want.length} (${got.length})\n  asil    ${want.slice(Math.max(0, i - 2), i + 3).join(" ")}\n  browser ${got.slice(Math.max(0, i - 2), i + 3).join(" ")}`); continue; }
-  for (const s of [a.state, b.state]) s.marks = s.marks.map(({ t, k, text }) => ({ t, k, text }));
-  if (view(a.state) !== view(b.state)) { bad++; console.log(`DIFFERS  ${target}: the state at the end\n  asil    ${view(a.state)}\n  browser ${view(b.state)}`); continue; }
-  console.log(`equal  ${target}: ${want.length} events, ${a.state.boots} boots, clicks ${a.state.clicks.map((c) => c.seq).join(" ")}; marks: ${marks(a.state)}`);
+  for (const s of [...a.states, ...b.states]) s.marks = s.marks.map(({ t, k, text }) => ({ t, k, text }));
+  const other = a.states.findIndex((s, n) => view(s) !== view(b.states[n]));
+  if (other >= 0) { bad++; console.log(`DIFFERS  ${target}: the state ${["before the change of the LED", "at the end"][other]}\n  asil    ${view(a.states[other])}\n  browser ${view(b.states[other])}`); continue; }
+  console.log(`equal  ${target}: ${want.length} events, ${a.states.map((s) => `${s.boots} boots, clicks ${s.clicks.map((c) => c.seq).join(" ")}; marks: ${marks(s)}`).join("; then with the " + otherLED(target) + " ")}`);
 }
 process.exitCode = bad ? 1 : 0;

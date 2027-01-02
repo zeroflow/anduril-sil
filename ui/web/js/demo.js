@@ -13,6 +13,11 @@ const LIGHTS = {
   "x4-stellar": { name: "FireflyLite X4 Stellar", target: "fireflies/lume-x1/attiny1616", led: "ffl351a", n: 4, max: 12, lm: 3400, aux: "front", cells: ["samsung-50s", "sony-vtc6"], head: 43, body: 80 },
   "emisar-d3aa": { name: "Emisar D3AA", target: "hank/emisar-d3aa", led: "nichia-519a", n: 3, max: 4, lm: 1500, aux: "front", cells: ["li-ion-14500", "nimh-aa", "alkaline-aa"], head: 30, body: 40 },
 };
+// Two LEDs to choose from: how much of the light and the current of the light's own they give is made up.
+const LEDS = {
+  "demo-a": { type: "LED A", lm: 1, max: 1, rated_a: 5, datasheet_to_a: 5, tested_to_a: 8 },
+  "demo-b": { type: "LED B", lm: 0.8, max: 1.15, rated_a: 2, datasheet_to_a: 3, tested_to_a: 4 },
+};
 const CELLS = {
   "sony-vtc6": { form_factor: "18650", capacity_ah: 3, full_v: 4.175, empty: 3.0, ri: 0.03 },
   "samsung-50s": { form_factor: "21700", capacity_ah: 5, full_v: 4.175, empty: 3.0, ri: 0.024 },
@@ -40,9 +45,10 @@ export class Demo {
     this.start(LIGHTS[id] ? id : "emisar-d1v2-nofet");
   }
 
-  start(id) {
+  start(id, led = "demo-a") {
     this.id = id;
-    this.l = LIGHTS[id];
+    this.led = led;
+    this.l = { ...LIGHTS[id], max: LIGHTS[id].max * LEDS[led].max, lm: LIGHTS[id].lm * LEDS[led].lm };
     this.runs++;
     this.paused = false;
     this.boots = 0;
@@ -74,20 +80,24 @@ export class Demo {
   }
 
   // change plays the change of the light, with pauses as long as those of a bench.
-  change(target) {
+  change(target = this.l.target, led = "demo-a") {
     const id = Object.keys(LIGHTS).find((k) => LIGHTS[k].target === target);
+    const cell = id === this.id ? this.cell : null; // the same light with another LED
     if (!id) {
       throw new ApiError("no_light_model", "The demo has no light " + target + ".");
     }
     if (this.switching) {
       throw new ApiError("light_switching", "Another change is under way.");
     }
-    this.switching = { target, phase: "building" };
+    this.switching = { target, ...(cell ? { led } : {}), phase: "building" };
     setTimeout(() => {
       this.h.stopped({ k: "stopped", restart: target });
       this.drop();
       this.switching = null;
-      this.start(id);
+      this.start(id, led);
+      if (cell) {
+        this.cell = { ...cell, sag: 0 };
+      }
       setTimeout(() => {
         this.step();
         this.sent = this.rows.length;
@@ -303,12 +313,17 @@ export class Demo {
       rate: this.paused ? 0 : this.speed, lag_us: 0, behind_us: 0, switching: this.switching, switch_error: null, boots: this.boots, last_end: null,
       tailcap: this.closed ? "closed" : "open", button: { down: this.pressed === true, since_t: us(this.since) },
       firmware: this.closed ? { state: f.mode + "_state", level: n.level, volts_v: null, temp_c: null, sleep: 0, ui: this.ui } : { state: null, level: null, volts_v: null, temp_c: null, sleep: null, ui: this.ui },
-      light: { lumens: n.lm, lumens_peak: this.peak || null, i_led_a: n.i, i_led_cmd_a: n.want, channels: {} },
+      light: { lumens: n.lm, lumens_peak: this.peak || null, i_led_a: n.i, i_led_cmd_a: n.want, channels: {}, leds: [this.ledState(n.i / this.l.n)] },
       heat: { head_c: this.heat.head, driver_c: this.heat.driver, sensor_c: this.heat.sensor + this.offset, sensor_offset_c: this.offset, ambient_c: this.ambient },
       cell: { id: this.cell.id, soc: this.cell.soc, volts_v: n.volts, i_a: n.i + 0.00002 },
       aux: this.l.aux ? rgb : null, aux1: this.closed ? (f.mode === "steady" ? "high" : "low") : "off",
       clicks: this.clicks.map(({ count, ...c }) => c), marks: this.marks.slice(-20),
     };
+  }
+
+  ledState(a) {
+    const o = LEDS[this.led];
+    return { model: this.led, name: "made-up " + o.type, count: this.l.n, channels: [], per_led_a: a, rated_a: o.rated_a, over_rated: a > o.rated_a, range: a <= o.datasheet_to_a ? "datasheet" : a <= o.tested_to_a ? "tested" : "beyond" };
   }
 
   // --- what the page sends ---
@@ -384,7 +399,7 @@ export class Demo {
         this.mark(name, name);
         return reply();
       case "light":
-        this.change(body.target);
+        this.change(body.target, body.led);
         return reply();
       case "speed":
         this.speed = body.speed;
@@ -399,13 +414,15 @@ export class Demo {
     const l = this.l;
     return {
       light: {
-        id: this.id, name: l.name, target: l.target, led: { model: l.led, count: l.n }, channels: [],
+        id: this.id, name: l.name, target: l.target, led: { model: this.led, count: l.n }, leds: [{ model: this.led, count: l.n, channels: [] }], channels: [],
         aux: l.aux ? { place: l.aux } : null, aux1: { place: "button" },
         fresh_ui: "advanced", lumens: { estimate: true, basis: "a guess made for this demo" }, measured: this.id === "emisar-d1v2-nofet" ? { sensor_offset_c: -8.1, source: "docs/hardware-checks/d1v2.md" } : null,
       },
+      leds: Object.entries(LEDS).map(([id, o]) => ({ id, name: "made-up " + o.type, type: o.type, voltage_v: 3, rated_a: o.rated_a, datasheet_to_a: o.datasheet_to_a, tested_to_a: o.tested_to_a, default: id === "demo-a",
+        sources: [{ kind: "estimate", document: "made up for this demo", from_a: 0, to_a: o.tested_to_a }] })),
       cells: l.cells.map((id, i) => ({ id, form_factor: CELLS[id].form_factor, capacity_ah: CELLS[id].capacity_ah, full_v: CELLS[id].full_v, default: i === 0 })),
       lights: Object.entries(LIGHTS).map(([id, o]) => ({ id, name: o.name, target: o.target, running: [{ instance: "demo", url: "?demo=" + id }], command: "" })),
-      recordings: [{ id: "demo-turbo", title: "made-up turbo run", date: "", level: 150, start_s: 0, end_s: 300, note: "computed, not measured" }],
+      recordings: this.led !== "demo-a" ? [] : [{ id: "demo-turbo", title: "made-up turbo run", date: "", level: 150, start_s: 0, end_s: 300, note: "computed, not measured" }],
     };
   }
 

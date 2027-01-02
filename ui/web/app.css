@@ -124,6 +124,8 @@ dialog p { margin: 10px 0 16px; line-height: 1.45; }
 #section .cap { fill: var(--dim); font-family: var(--narrow); font-stretch: 75%; font-size: 13px; letter-spacing: .03em; }
 #section .sub { fill: var(--dim); font-family: var(--narrow); font-stretch: 75%; font-size: 13px; }
 #section .val { font-size: 20px; }
+#section .sub.over { fill: var(--error); cursor: pointer; }
+.stale #section .sub.over { fill: #5d656d; }
 #section .est { cursor: pointer; }
 #section .est text { fill: var(--dim); font-family: var(--narrow); font-stretch: 75%; font-size: 12px; }
 #section .est .box { fill: var(--screen); stroke: #69717a; stroke-width: 1; }
@@ -199,8 +201,13 @@ button.chip[aria-pressed="false"] { background: transparent; }
 #clicks li:first-child span:last-child { font-size: 13px; }
 .group-cell { width: 356px; }
 .fields { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
+.group-cell .fields { margin-top: 5px; }
 .field { display: inline-flex; align-items: center; gap: 5px; }
-#cell-type { flex: 1; min-width: 0; }
+#cell-type, #led { flex: 1; min-width: 0; }
+#led-about.over { color: var(--error); border-color: var(--error); }
+#led-sources { margin: 0 0 16px; padding: 0 0 0 18px; line-height: 1.45; }
+#led-sources a { color: inherit; }
+#led-box p, #led-sources li { overflow-wrap: anywhere; }
 .group-cell input { width: 46px; padding: 0 6px; }
 .group-room { width: 170px; }
 #sensor { margin-top: 7px; }
@@ -295,11 +302,11 @@ button.chip[aria-pressed="false"] { background: transparent; }
   #sensor:not([hidden]) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
   #sensor button { height: 44px; }
   .group-cell input, .group-room input { width: 62px; }
-  .group-cell .fields + .fields .label { margin-right: auto; }
+  .group-cell .fields + .fields:not(.led-row) .label { margin-right: auto; }
 
   /* softkeys */
   #softkeys { grid-area: soft; display: flex; }
-  #softkeys button { flex: 1; min-width: 0; padding: 0; }
+  #softkeys button { flex: 1; min-width: 0; padding: 0 1px; white-space: normal; line-height: 1.15; }
   #softkeys button + button { margin-left: -1px; }
 
   /* the key, and the last clicks beside it */
@@ -372,6 +379,13 @@ button.chip[aria-pressed="false"] { background: transparent; }
 @media (max-width: 1239.98px) and (orientation: portrait) and (max-height: 699.98px) {
   body { grid-template-rows: auto minmax(0, 1fr) auto auto 46px 76px; }
   #strip > section { padding: 5px 8px; }
+  .group-cell > .label { display: none; }
+  .group-cell .fields:first-of-type { margin-top: 0; }
+  /* three rows for cell, LED and tailcap: the drawing keeps its values all the same */
+  body[data-view="cell"] { grid-template-rows: auto minmax(0, 1fr) auto auto 46px 66px; }
+  [data-view="cell"] #strip > .group-cell, [data-view="cell"] #strip > .group-room { padding: 3px 8px; }
+  [data-view="cell"] #strip > .group-room { row-gap: 3px; }
+  [data-view="cell"] .group-cell .fields + .fields { margin-top: 3px; }
   #clicks li:nth-child(n+3) { display: none; }
   #sequences button { height: 44px; }
 }
@@ -416,8 +430,16 @@ button.chip[aria-pressed="false"] { background: transparent; }
   .ch-keys .keys:first-child { grid-area: 3 / 1 / 4 / 4; }
   #clicks li span:last-child { display: none; }
   #strip > .group-cell, #strip > .group-room { padding: 4px 8px; }
-  .group-cell > .label { display: none; }
-  .group-cell .fields:first-of-type { margin-top: 0; }
+  /* cell and SWAP, charge and tailcap, LED: three rows, and no room for more */
+  [data-view="cell"] #strip > .group-cell { display: flex; flex-wrap: wrap; align-content: flex-start; align-items: center; gap: 5px 6px; }
+  .group-cell .fields:not(.led-row) { display: contents; }
+  .group-cell > .label, .group-cell .fields:not(.led-row) .label { display: none; }
+  .group-cell .led-row { order: 1; width: 100%; margin: 0; }
+  #cell-type { min-width: 100px; flex: 1 1 100px; }
+  #swap { order: -1; padding: 0 8px; }
+  #cell-type { order: -2; }
+  .group-cell .keys { margin-left: auto; }
+  .group-cell .keys button { padding: 0 8px; }
   [data-view="sim"] .cell-speed { top: 136px; left: calc(var(--draw) + 6px); }
   [data-view="sim"] .cell-backend, [data-view="sim"] .cell-actual { top: 212px; }
   [data-view="sim"] .cell-actual { left: calc(var(--draw) + 100px); }

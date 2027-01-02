@@ -28,7 +28,7 @@ const TIMING = { press_ms: 60, gap_ms: 120, hold_ms: 800 };
 let state = null;
 let catalog = null;
 let session = null;
-let shown = null; // target of that session
+let shown = null; // target and LED of that session
 let columns = [];
 let link = "connecting";
 let hundredFit = ""; // what the text of the 100 % key was last fitted for
@@ -110,10 +110,12 @@ async function onSnapshot(m) {
   const fresh = state.session !== session;
   restart = null;
   if (fresh) {
-    if (shown !== null && shown !== state.target) {
-      scope.setRef(null); // a recording of the light before
+    const now = { target: state.target, led: ledNow() };
+    // a recording of the light before; a file of somebody's own stays when only the LED changes
+    if (shown !== null && (shown.target !== now.target || (shown.led !== now.led && $("ref-pick").value !== "file"))) {
+      scope.setRef(null);
     }
-    shown = state.target;
+    shown = now;
     session = state.session;
     scope.clear();
     catalog = null;
@@ -195,9 +197,11 @@ function fillCatalog() {
     $("light").prepend(option(state.target, state.target));
   }
   $("cell-type").replaceChildren(...catalog.cells.map((c) => option(c.id, c.id + ", " + c.form_factor)));
+  const leds = catalog.leds || [];
+  $("led").replaceChildren(...leds.map((l) => option(l.id, l.type + (l.default ? ", own" : ""))));
   last.cell = null; // the list is new: choose again what is in the light
   const ref = [...$("ref-pick").selectedOptions].filter((o) => o.value !== "" && scope.ref !== null);
-  $("ref-pick").replaceChildren(option("", "NONE"), ...catalog.recordings.map((r) => option(r.id, r.title + (r.date ? ", " + r.date : ""))));
+  $("ref-pick").replaceChildren(option("", otherLED() ? "NONE: OTHER LED" : "NONE"), ...catalog.recordings.map((r) => option(r.id, r.title + (r.date ? ", " + r.date : ""))));
   for (const o of ref) { // the same light again: what is on the screen stays chosen
     if (o.value === "file") {
       $("ref-pick").append(o);
@@ -256,8 +260,11 @@ function paint() {
     text("nolink", state ? words.lost + " The last values are from " + clockTime(state.t / 1e6) + "." : words.connecting);
   }
   const st = state;
-  for (const id of ["light", "press", "cell-type", "cell-soc", "swap", "tail-open", "tail-closed", "ambient", "ambient-set"]) {
+  for (const id of ["light", "press", "cell-type", "cell-soc", "swap", "tail-open", "tail-closed", "ambient", "ambient-set", "led", "led-about"]) {
     $(id).disabled = !live || !st || !catalog;
+  }
+  if (!catalog || !(catalog.leds || []).length) {
+    $("led").disabled = $("led-about").disabled = true;
   }
   paintNotice(live, next);
   const timed = live && st && st.mode === "realtime";
@@ -301,6 +308,49 @@ function paint() {
   (st.marks || []).forEach((m) => scope.addMark(m));
   follow(st);
   section.show({ state: st, catalog, stale: !live });
+  $("led-about").classList.toggle("over", live && (st.light && st.light.leds || []).some((l) => l.over_rated || l.range === "beyond"));
+  if ($("led-box").open) {
+    paintLED();
+  }
+}
+
+// --- the LED ---
+
+const ledNow = () => (state && state.light && state.light.leds && state.light.leds.length ? state.light.leds[0].model : null);
+const ledOf = (id) => (catalog && catalog.leds || []).find((l) => l.id === id);
+// Another LED than the light's own: then nothing here was measured on a real light.
+const otherLED = () => { const l = ledOf(ledNow()); return l !== undefined && !l.default; };
+const ledLabel = (id) => { const l = ledOf(id); return l ? l.type : id; };
+
+// paintLED says what is known of the LED, and where it is now.
+function paintLED() {
+  const l = ledOf(ledNow());
+  const now = state.light.leds[0];
+  if (!l) {
+    return;
+  }
+  text("led-title", l.name);
+  const rated = l.rated_a === null ? "No rated current is known" : "Rated " + l.rated_a + " A";
+  const where = { datasheet: "within its datasheet", tested: "within what somebody tested", beyond: "more than anybody tested; the curve is only extended" }[now.range];
+  text("led-now", now.count + (now.count === 1 ? " LED" : " LEDs") + ", " + fixed(now.per_led_a, 2) + " A each: " + where + ". " + rated + (now.over_rated ? ", so this is too much. A real LED may die; here nothing breaks." : "."));
+  const key = JSON.stringify(l.sources);
+  if ($("led-sources").dataset.key !== key) {
+    $("led-sources").dataset.key = key;
+    $("led-sources").replaceChildren(...l.sources.map((s) => {
+      const li = document.createElement("li");
+      li.append(fixed(s.from_a, 1) + " to " + fixed(s.to_a, 1) + " A, " + s.kind + ": ");
+      let doc = li;
+      if (/^https:\/\//.test(s.url || "")) {
+        doc = document.createElement("a");
+        Object.assign(doc, { href: s.url, target: "_blank", rel: "noopener" });
+        li.append(doc);
+      }
+      doc.append(s.document + (s.revision ? ", " + s.revision : ""));
+      return li;
+    }));
+  }
+  text("led-note", otherLED() ? "The light was never measured with this LED: light, current and heat are estimates, and the recordings are left out because they show the light with its own LED. Whether the LED fits under the optic is not checked."
+    : "This is the light's own LED.");
 }
 
 // paintUI names the UI that is on, and what the sequence keys mean in it.
@@ -326,7 +376,7 @@ function paintSensor(live, heat) {
   }
   const now = heat.sensor_offset_c;
   text("sensor-now", live ? signed(now) : DASH);
-  $("sensor-real").title = "The sensor of the measured light reads " + signed(m.sensor_offset_c) + " (" + m.source + "). Take this to compare with a REF trace.";
+  $("sensor-real").title = "The sensor of the measured light" + (otherLED() ? ", which has another LED," : "") + " reads " + signed(m.sensor_offset_c) + " (" + m.source + "). Take this to compare with a REF trace.";
   for (const [id, v] of [["sensor-ideal", 0], ["sensor-real", m.sensor_offset_c]]) {
     $(id).disabled = !live;
     pressed($(id), live && now === v);
@@ -350,10 +400,10 @@ function paintNotice(live, next) {
   const key = err ? JSON.stringify(err) + state.session : null;
   let s = "";
   if (sw) {
-    s = sw.phase === "building" ? words.loading + " " + lightName(sw.target) + ". The present light goes on until it is ready." : "Starting " + lightName(sw.target) + ".";
+    s = sw.led && sw.target === state.target ? "Changing the LED." : sw.phase === "building" ? words.loading + " " + lightName(sw.target) + ". The present light goes on until it is ready." : "Starting " + lightName(sw.target) + ".";
   } else if (err && key !== read) {
     const why = lastLine(err.detail || (refusal && refusal.message === err.message ? refusal.detail : null));
-    s = "Changing to " + lightName(err.target) + " failed: " + err.message + (why ? ": " + why : "");
+    s = "Changing " + (err.led && err.target === state.target ? "the LED" : "to " + lightName(err.target)) + " failed: " + err.message + (why ? ": " + why : "");
   }
   $("notice").hidden = s === "";
   $("notice").classList.toggle("error", !sw);
@@ -363,7 +413,13 @@ function paintNotice(live, next) {
   if (state && !$("switch").open) {
     $("light").value = sw ? sw.target : next || state.target;
   }
-  $("light").disabled ||= Boolean(sw);
+  const led = ledNow();
+  if (state && led !== null && !$("switch").open) {
+    $("led").value = sw && sw.led ? sw.led : led;
+  }
+  for (const id of ["light", "led"]) {
+    $(id).disabled ||= Boolean(sw);
+  }
 }
 
 // follow keeps the two inputs on what the light has, also after a change from the CLI. What somebody is
@@ -678,13 +734,26 @@ $("ref-file").addEventListener("change", async () => {
   }
 });
 
-// Another light ends the run of the present one, so it is asked first. What comes of it is in the state.
+// Another light or LED ends the run of the present one, so it is asked first. What comes of it is in the state.
+let change = null; // what was asked
+$("led").addEventListener("change", () => {
+  const led = $("led").value;
+  if (led === ledNow()) {
+    return;
+  }
+  change = { led };
+  text("switch-yes", "CHANGE LED");
+  text("switch-title", "Change the LED to " + ledLabel(led) + "?");
+  text("switch-text", "The light starts anew, and cold. Its settings, the cell and the charge stay." + (ledOf(led).default ? "" : " It was never measured with this LED: what you see then rests on " + (ledOf(led).datasheet_to_a ? "the LED's datasheet and tests." : "a test of the LED.")));
+  $("switch").showModal();
+});
 $("light").addEventListener("change", () => {
   const target = $("light").value;
   if (target === state.target) {
     return;
   }
-  $("switch").dataset.target = target;
+  change = { target };
+  text("switch-yes", "CHANGE LIGHT");
   text("switch-title", "Change to " + lightName(target) + "?");
   text("switch-text", "This ends the present run of " + lightName(state.target) + ". Each light keeps its own EEPROM, so its settings are still there when you come back to it.");
   $("switch").showModal();
@@ -693,7 +762,7 @@ $("switch").addEventListener("close", render); // the list goes back to the ligh
 click("switch-no", () => $("switch").close());
 click("switch-yes", () => {
   refusal = null;
-  source.op("light", { body: { target: $("switch").dataset.target } }).catch((err) => {
+  source.op("light", { body: change }).catch((err) => {
     refusal = err;
     if (err.code !== "build_failed") { // that one is in the state, for every page
       fail(err);
@@ -710,6 +779,15 @@ function explainEstimate() {
 }
 $("section").addEventListener("click", (ev) => ev.target.closest(".est") && explainEstimate());
 $("section").addEventListener("keydown", (ev) => ev.key === "Enter" && ev.target.closest(".est") && explainEstimate());
+function explainLED() {
+  if (ledOf(ledNow())) {
+    paintLED();
+    $("led-box").showModal();
+  }
+}
+click("led-about", explainLED);
+click("led-ok", () => $("led-box").close());
+$("section").addEventListener("click", (ev) => ev.target.closest(".over") && explainLED());
 click("estimate-ok", () => $("estimate").close());
 click("notice-ok", () => {
   read = $("notice-ok").dataset.key;

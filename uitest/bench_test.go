@@ -46,6 +46,8 @@ type bench struct {
 	nulls   bool
 
 	target   string
+	led      string
+	perLED   float64 // A through the LED
 	ui       any
 	speed    float64
 	rate     float64
@@ -58,7 +60,7 @@ var columns = []string{"t", "lumens", "head_c", "driver_c", "cell_v", "cell_a", 
 
 func startBench(t *testing.T) *bench {
 	t.Helper()
-	b := &bench{t: t, session: "s1", now: 4_000_000, closed: true, target: "hank/emisar-d1v2/nofet", ui: "advanced", speed: 1, rate: 1, cell: "sony-vtc6", soc: 0.9, peak: 1600, conns: map[*websocket.Conn]bool{}}
+	b := &bench{t: t, session: "s1", now: 4_000_000, closed: true, target: "hank/emisar-d1v2/nofet", led: "own-led", perLED: 2.9, ui: "advanced", speed: 1, rate: 1, cell: "sony-vtc6", soc: 0.9, peak: 1600, conns: map[*websocket.Conn]bool{}}
 	mux := http.NewServeMux()
 	mux.Handle("GET /", http.FileServerFS(ui.FS()))
 	mux.HandleFunc("GET /ws", b.stream)
@@ -105,10 +107,11 @@ func (b *bench) state() map[string]any {
 		"boots": 1, "last_end": nil, "tailcap": "closed",
 		"button":   map[string]any{"down": b.down, "since_t": 0},
 		"firmware": map[string]any{"state": "steady_state", "level": r[7], "volts_v": nil, "temp_c": nil, "sleep": 0, "ui": b.ui},
-		"light":    map[string]any{"lumens": r[1], "lumens_peak": b.peak, "i_led_a": r[6], "i_led_cmd_a": r[6], "channels": map[string]any{}},
-		"heat":     map[string]any{"head_c": r[2], "driver_c": r[3], "sensor_c": 31.7, "ambient_c": 23, "sensor_offset_c": b.offset},
-		"cell":     map[string]any{"id": b.cell, "soc": b.soc, "volts_v": r[4], "i_a": r[5]},
-		"aux":      map[string]any{"r": "off", "g": "high", "b": "off", "pwm": nil}, "aux1": nil,
+		"light": map[string]any{"lumens": r[1], "lumens_peak": b.peak, "i_led_a": r[6], "i_led_cmd_a": r[6], "channels": map[string]any{},
+			"leds": []any{map[string]any{"model": b.led, "name": "Maker " + b.led, "count": 1, "channels": []any{"linear"}, "per_led_a": b.perLED, "range": b.ledRange(), "rated_a": 3.0, "over_rated": b.perLED > 3.03}}},
+		"heat": map[string]any{"head_c": r[2], "driver_c": r[3], "sensor_c": 31.7, "ambient_c": 23, "sensor_offset_c": b.offset},
+		"cell": map[string]any{"id": b.cell, "soc": b.soc, "volts_v": r[4], "i_a": r[5]},
+		"aux":  map[string]any{"r": "off", "g": "high", "b": "off", "pwm": nil}, "aux1": nil,
 		"clicks": []any{map[string]any{"n": 1, "seq": "3C", "t": 1_500_000, "end_t": 1_900_000, "open": false, "powered": true}},
 		"marks":  []any{map[string]any{"n": 1, "t": 0, "k": "boot", "text": "boot 1"}},
 	}
@@ -120,6 +123,16 @@ func (b *bench) state() map[string]any {
 		st["tailcap"], st["phase"] = "open", "off"
 	}
 	return st
+}
+
+func (b *bench) ledRange() string {
+	switch {
+	case b.perLED <= 4:
+		return "datasheet"
+	case b.perLED <= 6:
+		return "tested"
+	}
+	return "beyond"
 }
 
 func (b *bench) stream(w http.ResponseWriter, r *http.Request) {
@@ -252,19 +265,31 @@ func (b *bench) catalog(w http.ResponseWriter, _ *http.Request) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	id, name := "emisar-d1v2-nofet", "Emisar D1 (linear)"
+	recs := recording1
+	if b.led != "own-led" {
+		recs = []any{}
+	}
+	led := func(id, typ string, own bool) map[string]any {
+		return map[string]any{"id": id, "name": "Maker " + id, "type": typ, "voltage_v": 3, "rated_a": 3.0, "datasheet_to_a": 4.0, "tested_to_a": 6.0, "default": own,
+			"sources": []any{map[string]any{"kind": "datasheet", "document": "Sheet 1", "revision": "Rev 2", "url": "https://example.com/sheet.pdf", "from_a": 0, "to_a": 4.0},
+				map[string]any{"kind": "test", "document": "somebody's test", "url": "javascript:alert(1)", "from_a": 4.0, "to_a": 6.0}}}
+	}
 	if b.target == "hank/emisar-d4v2" {
 		id, name = "emisar-d4v2", "Emisar D4v2 (FET+1)"
 	}
 	answer(w, 200, map[string]any{
 		"light": map[string]any{"id": id, "name": name, "target": b.target,
-			"led": map[string]any{"model": "luminus-sft40-6500k", "count": 1}, "channels": []any{}, "aux": map[string]any{"place": "button"}, "aux1": nil,
+			"led": map[string]any{"model": b.led, "count": 1}, "leds": []any{map[string]any{"model": b.led, "count": 1, "channels": []any{"linear"}}}, "channels": []any{}, "aux": map[string]any{"place": "button"}, "aux1": nil,
 			"fresh_ui": "simple", "lumens": map[string]any{"estimate": true, "basis": "a bench test of the LED, less 15 % for the optic"}, "measured": map[string]any{"sensor_offset_c": -8.1, "source": "docs/hardware-checks/d1v2.md"}},
+		"leds":  []any{led("own-led", "SFT-40", true), led("other-led", "519A", false)},
 		"cells": []any{map[string]any{"id": "sony-vtc6", "form_factor": "18650", "capacity_ah": 3.0, "full_v": 4.2, "default": true}, map[string]any{"id": "other-18650", "form_factor": "18650", "capacity_ah": 2.0, "full_v": 4.2, "default": false}},
 		"lights": []any{map[string]any{"id": "emisar-d1v2-nofet", "name": "Emisar D1 (linear)", "target": "hank/emisar-d1v2/nofet", "running": []any{map[string]any{"instance": "t", "url": b.url()}}, "command": ""},
 			map[string]any{"id": "emisar-d4v2", "name": "Emisar D4v2 (FET+1)", "target": "hank/emisar-d4v2", "running": []any{}, "command": "asil up NAME --target hank/emisar-d4v2 --web"}},
-		"recordings": []any{map[string]any{"id": "r1", "title": "turbo run", "date": "2026-12-31", "level": 130, "start_s": 50.0, "end_s": 60.0, "note": "", "doc": ""}},
+		"recordings": recs,
 	})
 }
+
+var recording1 = []any{map[string]any{"id": "r1", "title": "turbo run", "date": "2026-12-31", "level": 130, "start_s": 50.0, "end_s": 60.0, "note": "", "doc": ""}}
 
 func (b *bench) history(w http.ResponseWriter, r *http.Request) {
 	b.mu.Lock()
@@ -292,6 +317,7 @@ func (b *bench) post(w http.ResponseWriter, r *http.Request) {
 	b.posts = append(b.posts, op+" "+string(raw))
 	var body struct {
 		Target  string   `json:"target"`
+		LED     string   `json:"led"`
 		Battery string   `json:"battery"`
 		Soc     *float64 `json:"soc"`
 		Closed  bool     `json:"closed"`
@@ -307,6 +333,9 @@ func (b *bench) post(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		b.switchTo, b.switchEr = map[string]any{"target": body.Target, "phase": "building"}, nil
+		if body.Target == "" {
+			b.switchTo = map[string]any{"target": b.target, "led": body.LED, "phase": "building"}
+		}
 	case "cell":
 		b.cell, b.soc = body.Battery, *body.Soc
 	case "tailcap":

@@ -67,18 +67,19 @@ const OPS = {
     session = new Session({ data, load: core, wall });
   },
   // start: what can be loaded before is loaded while the present light goes on.
-  async start({ target, image, about }) {
+  async start({ target, image, about, led }) {
     await core(data.lights.find((l) => l.target === target).mcu);
     const key = target + " " + sha256(image);
     await inLine(async () => {
       if (kept) eeproms.set(kept, session.eeprom);
-      await session.start(target, image, { about, ready: READY_US, eeprom: eeproms.get(key) ?? null });
+      await session.start(target, image, { about, led, ready: READY_US, eeprom: eeproms.get(key) ?? null });
       kept = key;
       session.switching = session.switchError = null;
       snapshot();
     });
     if (!began) { began = true; turn(); }
   },
+  led: ({ led }) => inLine(async () => { await session.changeLED(led, { ready: READY_US }); snapshot(); }),
   switching: (v) => inLine(() => { session.switching = v.switching; session.switchError = v.error; if (began) live(); }),
   button: ({ down, at }) => inLine(() => { session.button(down, at); live(); }),
   // the line must not wait for the end of the sequence, which the session reaches by running

@@ -86,6 +86,26 @@ test("pause and speed stay with a change of the light", async () => {
   assert.deepEqual([s.target, s.paused, s.speed, s.cell.soc], [D4K, true, 20, 1]);
 });
 
+test("another LED: cold, with all that was set; one that does not fit changes nothing", async () => {
+  const { session, pass } = await start();
+  const before = session.now, own = session.led;
+  await assert.rejects(session.changeLED("cree-xhp70-3-hi-6v"), (e) => e.code === "led_incompatible");
+  assert.deepEqual([session.led, session.now], [own, before]);
+  await session.swap({ soc: 0.7 });
+  session.set({ values: [["ambient", 31], ["sensor_offset", -2]] });
+  session.button(true);
+  await pass(4000); // it ramps up, and the head gets a little warmer, on the way to 31 C
+  session.button(false);
+  const eeprom = session.eeprom, soc = session.state().cell.soc;
+  assert(session.catalog().recordings.length > 0);
+  assert(session.state().heat.head_c > 25 && session.state().heat.head_c < 30, `the head has ${session.state().heat.head_c} C`);
+  await session.changeLED("nichia-519a-5000k-r9080");
+  const s = session.state(), c = session.catalog();
+  assert.deepEqual([s.light.leds[0].model, s.light.leds[0].count, s.heat.head_c, s.heat.ambient_c, s.heat.sensor_offset_c, s.cell.soc], ["nichia-519a-5000k-r9080", 4, 31, 31, -2, soc]);
+  assert.deepEqual(session.eeprom, eeprom);
+  assert(c.recordings.length === 0 && c.light.led.model === "nichia-519a-5000k-r9080" && /not measured with this LED/.test(c.light.lumens.basis));
+});
+
 test("refusals", async () => {
   const { session } = await start();
   const code = (code) => (e) => e.code === code;

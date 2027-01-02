@@ -147,8 +147,9 @@ func (p *page) layout(font string) {
 			p.wait(fmt.Sprintf(`document.body.dataset.view === %q`, view))
 			p.eval(`new Promise((r) => setTimeout(r, 120))`)
 			problems := p.eval(`(() => {
-				// the longest words of the lamps, whatever they do just now; no frame comes between this and the checks
-				asil.section.show({ state: { ...asil.state, aux: { r: "high", g: "off", b: "high", pwm: null }, aux1: asil.state.aux1 && "high" }, catalog: asil.catalog, stale: false });
+				// the longest words of the lamps and the longest mark at the LED, whatever they do just now; no frame comes between this and the checks
+				asil.section.show({ state: { ...asil.state, aux: { r: "high", g: "off", b: "high", pwm: null }, aux1: asil.state.aux1 && "high",
+					light: { ...asil.state.light, leds: [{ ...asil.state.light.leds[0], per_led_a: 16.87, rated_a: 2.2, over_rated: true }] } }, catalog: asil.catalog, stale: false });
 				const out = [], W = innerWidth, H = innerHeight, name = (e) => e.id || e.className || e.textContent || e.tagName;
 				if (document.documentElement.scrollWidth > W || scrollX || scrollY) out.push("the page scrolls");
 				const seen = (e) => e.checkVisibility() && e.getBoundingClientRect().width > 0;
@@ -172,6 +173,9 @@ func (p *page) layout(font string) {
 					if (!seen(e) || e.id === "hundred") continue; // that one has a larger area around it
 					if (r.height < 43.5 || r.width < 43.5) out.push(name(e) + " is " + r.width.toFixed() + "x" + r.height.toFixed());
 					if (e.tagName !== "BUTTON" && parseFloat(getComputedStyle(e).fontSize) < 16) out.push(name(e) + " would zoom");
+				}
+				for (const e of document.querySelectorAll("#softkeys button, .group-cell button")) {
+					if (seen(e) && (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 1)) out.push(name(e) + " does not hold its text");
 				}
 				const edge = document.querySelector("#section").getBoundingClientRect();
 				for (const e of document.querySelectorAll("#section text")) {
