@@ -11,7 +11,7 @@
 - [x] 1.5 Presses with their own time and work in slices (D4). Verify with the test of a press during loading and during the measurement.
 - [x] 1.6 The page: build from `ui/web`, choice of light, speed display. Verify in headless Chrome for all seven lights: loads, clicks on, no console error.
 - [x] 1.7 Official firmware from the catalogue with its check (D6). Tests use a local copy, CI needs no network for it.
-- [x] 1.8 Extend the CI job `browser`; README.
+- [x] 1.8 Extend the CI job `browser`; README. Split it, as 2.9 of `p14-shared-plant` demands: built once, compared in two parts, every scenario exactly once.
 - [x] 1.9 **[user OK]** Show it on the local network for a trial on a phone.
 - [ ] 1.10 **[user OK]** Push, PR, merge on green CI.
 

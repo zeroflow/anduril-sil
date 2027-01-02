@@ -12,7 +12,7 @@ E2E_GOLDEN = Goldens$$|Compare$$
 PART ?= 1/1
 E2E_REPORT ?= build/e2e-report.json
 
-.PHONY: asil fw fw-ubsan test-c test e2e e2e-golden e2e-rest uitest browser browser-check check-avr
+.PHONY: asil fw fw-ubsan test-c test e2e e2e-golden e2e-rest uitest browser browser-check browser-compare browser-session browser-page browser-firmware check-avr
 
 # the asil command line
 asil:
@@ -49,11 +49,22 @@ browser:
 # is the browser core equal to asil? The plant's recorded states, and every suite scenario of every light
 # with the same firmware. Then the operations of the page, and the page itself in a headless Chrome. Needs Node and Chrome
 browser-check: asil browser
-	node --test browser/*.test.mjs
+	$(MAKE) browser-compare browser-session browser-page
+
+# The parts of it on a finished `make browser`, for CI. browser-compare: PART=K/N takes some of the lights, and then
+# BROWSER_REPORT names the file that says what was compared
+browser-compare: asil
+	node browser/compare.mjs $(if $(PART),--part $(PART)) $(if $(BROWSER_REPORT),--report $(BROWSER_REPORT))
+# the image of every light, one build after the other: the tests read them
+browser-firmware:
+	for t in $$(node -p 'JSON.parse(fs.readFileSync("build/browser/site/data.json")).lights.map((l) => l.target).join(" ")'); do \
+	    bin/build-fw.sh $$t --backend yasimavr > /dev/null || exit 1; done
+browser-session: asil browser-firmware
 	node build/browser/replay.cjs internal/plant/testdata/checks/*.txt
-	node browser/compare.mjs
 	node browser/operations.mjs
-	ASIL_BROWSER_PAGE=$(CURDIR)/build/browser/page go test -count=1 -tags uitest -run TestBrowser -v ./uitest
+	node --test browser/*.test.mjs
+browser-page: browser-firmware
+	ASIL_BROWSER_PAGE=$(CURDIR)/build/browser/page go test -count=1 -tags uitest -parallel 4 -run TestBrowser -v ./uitest
 
 # end-to-end scenarios against the real firmware
 # -timeout: on a slow CI runner the set takes longer than go test's default of 10 minutes

@@ -142,6 +142,7 @@ func TestBrowserLights(t *testing.T) {
 	}{{"0125", 1901}, {"0113", 3959}, {"0273", 2093}, {"0151", 2052}, {"0131", 3417}, {"0161", 1539}, {"0461", 2495}} {
 		for _, form := range []string{"desk", "phone"} {
 			t.Run(l.model+"-"+form, func(t *testing.T) {
+				t.Parallel()
 				p := openPage(t, b.url+"&light="+l.model)
 				p.wait(browserLive)
 				if form == "phone" {

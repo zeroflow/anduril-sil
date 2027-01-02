@@ -10,7 +10,7 @@
 # These jobs start also when the build failed, and fail in their setup step: GitHub
 # would otherwise skip them, and a skipped job does not look like a failure.
 #
-# The job browser compares the browser core (browser/) with asil; no other job needs it.
+# The jobs browser* build the browser core (browser/), compare it with asil and test its page; no other job needs them.
 name: sil
 
 on:
@@ -173,10 +173,10 @@ jobs:
         if: always()
         run: go run ./cmd/e2epart check e2e-reports/*/e2e-report.json
 
-  # Emulator and plant as WebAssembly, compared with asil for every scenario of every light: the
-  # traces must be identical. No job needs this one: a compiler image that cannot be
-  # fetched must not hold up the firmware tests
-  browser:
+  # Emulator and plant as WebAssembly, and the page that runs on them: built once, because that takes longer
+  # than everything that each of the parts below needs before it starts. No firmware job needs any of the browser jobs:
+  # a compiler image that cannot be fetched must not hold up the firmware tests
+  browser-build:
     needs: yasimavr
     if: ${{ !cancelled() }}
     runs-on: ubuntu-26.04
@@ -185,16 +185,93 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           yasimavr: ${{ needs.yasimavr.result }}
-      - name: Build the browser core, compare it with asil, and test its page
-        run: make browser-check
-      - name: Keep the traces of a difference
-        if: failure()
+      - name: Build the browser core and the page
+        run: make browser
+      - name: Hand them to the other browser jobs
         uses: actions/upload-artifact@v7
         with:
-          name: browser-traces
+          name: browser-build
+          path: |
+            build/browser/site
+            build/browser/page
+            build/browser/replay.cjs
+          if-no-files-found: error
+          retention-days: 7
+
+  # compare: the core must give the traces of asil for every scenario of every light, some of the lights in each part.
+  # session: presses, tailcap, cell and time as in asil. page: the page in the Chrome of the runner image
+  browser-check:
+    name: browser-check (${{ matrix.check }}${{ matrix.part && format(' {0}', matrix.part) }})
+    needs: [yasimavr, browser-build]
+    if: ${{ !cancelled() && needs.browser-build.result == 'success' }}
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { check: compare, part: 1/2 }
+          - { check: compare, part: 2/2 }
+          - { check: session }
+          - { check: page }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+        with:
+          yasimavr: ${{ needs.yasimavr.result }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: browser-build
+          path: build/browser
+      - name: Check
+        env:
+          CHECK: ${{ matrix.check }}
+          PART: ${{ matrix.part }}
+        run: make "browser-$CHECK" PART="$PART" BROWSER_REPORT=build/browser/report.json
+      - name: Hand the list of compared scenarios to the job browser
+        if: always() && matrix.check == 'compare'
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-report-${{ strategy.job-index }}
+          path: build/browser/report.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Keep the traces of a difference
+        if: failure() && matrix.check == 'compare'
+        uses: actions/upload-artifact@v7
+        with:
+          name: browser-traces-${{ strategy.job-index }}
           path: build/browser/traces
           if-no-files-found: ignore
           retention-days: 7
+
+  # all browser jobs passed, and together they compared every scenario of every light exactly once
+  browser:
+    needs: [browser-build, browser-check]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Did every browser job succeed?
+        env:
+          BUILD: ${{ needs.browser-build.result }}
+          CHECK: ${{ needs.browser-check.result }}
+        run: |
+          echo "browser-build: $BUILD, browser-check: $CHECK"
+          [ "$BUILD" = success ] && [ "$CHECK" = success ]
+      - uses: actions/checkout@v7
+        if: always()
+      - uses: actions/download-artifact@v8
+        if: always()
+        with:
+          name: browser-build
+          path: build/browser
+      - uses: actions/download-artifact@v8
+        if: always()
+        with:
+          pattern: browser-report-*
+          path: browser-reports
+      - name: Was every scenario compared exactly once?
+        if: always()
+        run: node browser/compare.mjs --check browser-reports/*/report.json
 
   # the suites on the host build need no emulator, so they do not wait
   sil-host:

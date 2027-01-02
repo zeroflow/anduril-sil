@@ -30,6 +30,7 @@ Two steps, each merged alone.
 - `browser-core`: start with given heat, charge and EEPROM; time without power; cell swap; PWM registers in place of
   a level that has no symbol.
 - `plant-model`: a plant can start from a given state.
+- `sil-ci`: the browser job in parts, with the tests of the page.
 
 ## Impact
 

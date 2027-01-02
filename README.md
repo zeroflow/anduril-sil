@@ -805,8 +805,11 @@ built yasimavr, and set `ANDURIL_DIR`, `SIMAVR_DIR` and `YASIMAVR_DIR`
   `summary.md` becomes the job summary, also when checks fail.
   The two entries on the host build are the job `sil-host` and do not wait.
   The five suites in simavr do not run in CI; `compare` covers the same scenarios.
-- `browser`: `make browser-check`, with the Chrome of the runner image. Waits for `yasimavr`, and no job waits for it: when Emscripten cannot be
-  fetched, the firmware jobs still give their results. The traces of a difference are the artifact `browser-traces`.
+- `browser-build`, `browser-check`, `browser`: `make browser-check` in parts. The first builds core and page once; the
+  second compares half of the lights in each of two entries (`browser/compare.mjs --part`), and runs the session and the page's tests in two
+  more; the last fails unless all of them succeeded and every scenario was compared exactly once. No other job waits
+  for these: when Emscripten cannot be fetched, the firmware jobs still give their results. The traces of a difference are
+  the artifacts `browser-traces-*`.
 - `compare`: `asil compare` for `fireflies/lume-x1/attiny1616`,
   `hank/emisar-d3aa`, `hank/emisar-d4k-3ch`, `hank/emisar-d4s`, `hank/emisar-d4v2`, `hank/noctigon-dm11/boost`
   and `hank/emisar-d1v2/nofet`, with report and job summary. A difference beyond the limits fails the workflow.
