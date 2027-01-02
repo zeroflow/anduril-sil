@@ -81,3 +81,8 @@ default = true
 [measured]
 sensor_offset = -8.1
 source = "docs/hardware-checks/d1v2.md"
+
+# Sourced (MODELS of the fork).
+[anduril]
+model = "0125"
+mcu = "attiny1634"

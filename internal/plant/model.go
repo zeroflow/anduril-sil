@@ -195,6 +195,26 @@ type Light struct {
 	Measured *Measured `toml:"measured" json:"measured,omitempty"`
 	// SimpleUI is where the firmware keeps whether its simple UI is on.
 	SimpleUI *SimpleUI `toml:"simple_ui" json:"simple_ui,omitempty"`
+	// Anduril and Dither are for the browser core only, which needs the first of every light and the
+	// second where the plant reads a level.
+	Anduril *Anduril `toml:"anduril" json:"-"`
+	Dither  *Dither  `toml:"dither" json:"-"`
+}
+
+// Anduril names the firmware of the light as an image shows it: the model number in its version
+// string, and the chip that it is for.
+type Anduril struct {
+	Model string `toml:"model" json:"model_number"`
+	MCU   string `toml:"mcu" json:"mcu"`
+}
+
+// Dither says how to find a level (a channel pwm.*) without the firmware's variable, for an image without symbols:
+// an interrupt dithers the PWM register to it. Registers has the register of each level. The mean of one over
+// Steps periods of PeriodCycles CPU cycles, times Steps, is the level.
+type Dither struct {
+	Steps        int               `toml:"steps" json:"steps"`
+	PeriodCycles int               `toml:"period_cycles" json:"period_cycles"`
+	Registers    map[string]string `toml:"registers" json:"registers"`
 }
 
 // Measured are the traits of one real light that do not belong to its type.

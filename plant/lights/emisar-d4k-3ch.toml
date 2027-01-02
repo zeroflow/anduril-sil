@@ -74,3 +74,15 @@ pin = { ch = "reg.ddra", out = "reg.porta", pull = "reg.puea", bit = 2 }
 [simple_ui]
 eeprom = 12
 default = true
+
+# Sourced (MODELS of the fork).
+[anduril]
+model = "0151"
+mcu = "attiny1634"
+
+# Sourced (hwdef.h, hwdef.c): registers and the 7 bits of the dithering. The interrupt comes once in a period of the
+# phase-correct 8-bit PWM, 2 * 255 cycles.
+[dither]
+steps = 128
+period_cycles = 510
+registers = { "pwm.main2" = "reg.ocr0a", "pwm.led3" = "reg.ocr1a", "pwm.led4" = "reg.ocr1b" }

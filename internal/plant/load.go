@@ -42,6 +42,8 @@ type Library struct {
 	Root string
 }
 
+var modelRE = regexp.MustCompile(`^[0-9a-f]{4,8}$`)
+
 var idRE = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 
 // invalid is the invalid_model error for one parameter of one file.
@@ -503,6 +505,21 @@ func validateLight(file string, m *Light) error {
 	}
 	if m.Clamp != nil {
 		c.pin("clamp.pin", m.Clamp.Pin)
+	}
+	if a := m.Anduril; a != nil {
+		if !modelRE.MatchString(a.Model) {
+			c.fail("anduril.model", "must be the digits of the model number, got %q", a.Model)
+		}
+		c.str("anduril.mcu", a.MCU)
+	}
+	if d := m.Dither; d != nil {
+		c.positive("dither.steps", float64(d.Steps))
+		c.positive("dither.period_cycles", float64(d.PeriodCycles))
+		for _, ch := range m.Outputs() {
+			if strings.HasPrefix(ch, "pwm.") && d.Registers[ch] == "" {
+				c.fail("dither.registers", "%s has no PWM register", ch)
+			}
+		}
 	}
 	c.str("battery.default", m.Battery.Default)
 	if len(m.Battery.FormFactors) == 0 {
